@@ -24,8 +24,8 @@ You wake up in a fantasy world as an adventurer. The world is open in the *Breat
 | 5 | Mirefen | Swamp, poison, sunken temple | Stilt village | Lizardmen, toads, poison slimes, undead | Hydra | Rank B |
 | 6 | Ember Wastes | Volcano, demon ruins | Demon outpost (neutral) | Fire elementals, demons, salamanders | Elder Dragon (final) | Rank A, main quest finale |
 
-- A region is one large streamed terrain with points of interest. Fog covers the map until you climb a **watchtower** in that region, as with BotW's towers.
-- **Waystones** in every settlement and at some landmarks give fast travel once you have visited them.
+- A region is one large streamed terrain with points of interest. The map fills in as you explore: fog clears around everywhere you have been (no watchtowers).
+- **Town signposts:** every village, town and city has a signpost at its entrance with its name. Reaching it registers the settlement, and fast travel always lands there. There are no fast-travel points outside settlements.
 - Monsters are levelled by region. Straying into a later area is possible in places but dangerous.
 - Day and night: some monsters only come out at night, and shops close.
 
@@ -145,7 +145,7 @@ Each phase ends playable and deployed.
 | 2 | Gear and money | Inventory, equipment slots and looks, loot drops, currency, item shop, equipment shop, blacksmith upgrades; Aldwick rebuilt as a fantasy village (replace the current plaza) |
 | 3 | Guild and quests | Adventurer's guild (board, ranks, exams), quest log and markers, the first main quest, the first region gate |
 | 4 | Magic and skills | Spells and elements, resistances and weaknesses, MP, skill trees, hotbar, status effects, magic shop |
-| 5 | Open world | Meadowlands as a full region: terrain, roaming packs, day and night, watchtower map reveal, waystones, Hill Giant |
+| 5 | Open world | Meadowlands as a full region: terrain, roaming packs, day and night, the map filling in as you explore, town signposts and fast travel, Hill Giant |
 | 6 | Mounts | Horse at the stable, riding controls, taming (wolf), whistle |
 | 7 | Party | Tavern recruitment, companions with classes, simple AI orders |
 | 8+ | More world | Regions 2–6, cities, dungeons, bosses, story chapters, flying mount |

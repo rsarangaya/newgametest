@@ -2,6 +2,10 @@
 
 Where the game stands. Newest first; update with every change. The long log from the ComboTest days is in `history/`.
 
+## 2026-12-09: fast travel by town signposts
+
+- PLANS.md: no watchtowers or waystones. Each settlement has a signpost at its entrance; reaching it registers the settlement and fast travel lands there. The map fills in as you explore.
+
 ## 2026-12-09: plan for the isekai open-world RPG
 
 - **PLANS.md** written: the game is now an isekai open-world action RPG. It covers regions that unlock with progress, towns and shops, the guild, quests, economy, levelling, stats and resistances, skills, magic, party, mounts and weapons, plus the art direction, a vetted list of free (CC0) asset packs and a phased roadmap.
