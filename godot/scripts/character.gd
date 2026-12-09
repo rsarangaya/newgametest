@@ -1,5 +1,7 @@
 extends Node3D
-# A VRoid character (.glb from tools/blender) brought to life procedurally: cel-shaded materials with outlines, blinking, and poses
+# A VRoid character (.glb from tools/blender) brought to life: animation clips from the Quaternius Universal Animation Library
+# (retargeted to Godot's humanoid profile on import) for idle, walking, running, jumping, rolling, sword, spell, hits and death, and
+# procedural poses for the parkour moves the library lacks (slide, climb, mantle). Also: cel-shaded materials with outlines, blinking, and poses
 # blended per bone from whatever drives it (the player, or an NPC). The driver exposes: velocity, st (the player's movement states),
 # crouch_amt, inp, yaw, m_from/m_to (mantle), wall_n (climb), impact, and vis_pos().
 #
@@ -12,14 +14,22 @@ const P := preload("res://scripts/player.gd")
 const TOON_CUT := preload("res://shaders/toon_cutout.gdshader")
 const TOON_BLEND := preload("res://shaders/toon_blend.gdshader")
 
+const UAL := preload("res://assets/anim/ual_standard.glb")
+# actions a driver can ask for: clip, playback speed, fraction of the clip that must play before movement animation resumes
+const ACTIONS := {
+	"attack": ["Sword_Attack", 1.7, 0.62], "attack2": ["Punch_Cross", 1.4, 0.7], "heavy": ["Sword_Attack", 1.05, 0.8],
+	"roll": ["Roll", 1.35, 0.85], "hit": ["Hit_Chest", 1.4, 0.6], "spell": ["Spell_Simple_Shoot", 1.3, 0.8],
+	"death": ["Death01", 1.0, 99.0], "interact": ["Interact", 1.2, 0.8], "talk": ["Idle_Talking_Loop", 1.0, 0.0],
+}
+static var lib: AnimationLibrary = null
+
 const ARM_DOWN := 1.35            # radians from the file's T-pose down to hanging arms
 
-const BONES := {
-	"hips": "J_Bip_C_Hips", "spine": "J_Bip_C_Spine", "chest": "J_Bip_C_Chest", "upper": "J_Bip_C_UpperChest", "neck": "J_Bip_C_Neck",
-	"head": "J_Bip_C_Head", "shoulder.L": "J_Bip_L_Shoulder", "shoulder.R": "J_Bip_R_Shoulder",
-	"upperarm.L": "J_Bip_L_UpperArm", "upperarm.R": "J_Bip_R_UpperArm", "forearm.L": "J_Bip_L_LowerArm", "forearm.R": "J_Bip_R_LowerArm",
-	"hand.L": "J_Bip_L_Hand", "hand.R": "J_Bip_R_Hand", "thigh.L": "J_Bip_L_UpperLeg", "thigh.R": "J_Bip_R_UpperLeg",
-	"shin.L": "J_Bip_L_LowerLeg", "shin.R": "J_Bip_R_LowerLeg", "foot.L": "J_Bip_L_Foot", "foot.R": "J_Bip_R_Foot",
+const BONES := {                   # Godot's humanoid profile names (the models are retargeted on import, see godot/retarget/)
+	"hips": "Hips", "spine": "Spine", "chest": "Chest", "upper": "UpperChest", "neck": "Neck", "head": "Head",
+	"shoulder.L": "LeftShoulder", "shoulder.R": "RightShoulder", "upperarm.L": "LeftUpperArm", "upperarm.R": "RightUpperArm",
+	"forearm.L": "LeftLowerArm", "forearm.R": "RightLowerArm", "hand.L": "LeftHand", "hand.R": "RightHand",
+	"thigh.L": "LeftUpperLeg", "thigh.R": "RightUpperLeg", "shin.L": "LeftLowerLeg", "shin.R": "RightLowerLeg", "foot.L": "LeftFoot", "foot.R": "RightFoot",
 }
 
 # key poses, also previewed in Blender (tools/blender/make_characters.py): bone -> Vector3(x, z, y); "_drop" lowers the hips
@@ -55,6 +65,13 @@ var t := 0.0
 var blink_t := 2.0
 var land := 0.0
 var speed_ref := 8.8
+var ap: AnimationPlayer
+var last_aid := -1
+var action_left := 0.0
+var holding := false
+var air_t := 0.0
+var was_air := false
+var land_t := 9.0
 var turn_rate := 0.0
 
 func setup(scene: PackedScene, height_scale := 1.0) -> void:
@@ -84,9 +101,77 @@ func setup(scene: PackedScene, height_scale := 1.0) -> void:
 		ref_inv[i] = (ref_glob[i] as Basis).inverse()
 	if idx.has("hips"):
 		hips_rest = skel.get_bone_rest(idx["hips"]).origin
-	for i in ref_local:                              # bones the animation does not drive sit in the reference pose
-		skel.set_bone_pose_rotation(i, ref_local[i])
 	_materials(model)
+	_animations(model)
+
+# the shared, retargeted clip library on an AnimationPlayer inside the model (so %GeneralSkeleton resolves)
+func _animations(model: Node) -> void:
+	if lib == null:
+		var src: Node = UAL.instantiate()
+		var sap: AnimationPlayer = src.get_node("AnimationPlayer")
+		lib = sap.get_animation_library("")
+		for n in lib.get_animation_list():
+			var a := lib.get_animation(n)
+			a.loop_mode = Animation.LOOP_LINEAR if (n.ends_with("_Loop") or n == "Sword_Idle") else Animation.LOOP_NONE
+			for ti in range(a.get_track_count() - 1, -1, -1):       # no root motion: the movement code moves us
+				if str(a.track_get_path(ti)).ends_with(":Root"):
+					a.remove_track(ti)
+		src.free()
+	ap = AnimationPlayer.new()
+	model.add_child(ap)
+	ap.add_animation_library("", lib)
+	ap.play("Idle_Loop")
+
+func _play(clip: String, blend: float, speed: float) -> void:
+	if ap.current_animation != clip:
+		ap.play(clip, blend)
+	ap.speed_scale = speed
+
+# pick the clip for this frame; returns false when a procedural pose should drive the skeleton instead
+func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
+	var aid = driver.get("action_id")
+	if aid != null and int(aid) != last_aid:
+		last_aid = int(aid)
+		var act: String = str(driver.get("action"))
+		if ACTIONS.has(act):
+			var A: Array = ACTIONS[act]
+			ap.active = true
+			ap.play(A[0], 0.08)
+			ap.seek(0.0, true)
+			ap.speed_scale = A[1]
+			action_left = lib.get_animation(A[0]).length / A[1] * A[2]
+			holding = act == "death"
+	if holding or action_left > 0.0:
+		action_left -= dt
+		return true
+	if stn == P.SLIDE or stn == P.CLIMB or stn == P.MANTLE:
+		return false
+	var crouch: float = driver.crouch_amt
+	if stn == P.AIR:
+		air_t += dt
+		_play("Jump_Start" if (air_t < 0.25 and v.y > 1.0) else "Jump_Loop", 0.12, 1.2)
+		was_air = true
+		return true
+	if was_air:
+		was_air = false
+		air_t = 0.0
+		land_t = 0.0
+	land_t += dt
+	if land_t < 0.18:
+		_play("Jump_Land", 0.06, 1.6)
+		return true
+	var combat = driver.get("combat")
+	if crouch > 0.5:
+		_play("Crouch_Fwd_Loop" if hs > 0.5 else "Crouch_Idle_Loop", 0.2, maxf(hs / 1.6, 0.7))
+	elif hs < 0.35:
+		_play("Sword_Idle" if combat else "Idle_Loop", 0.25, 1.0)
+	elif hs < 2.7:
+		_play("Walk_Formal_Loop" if gait == "elderly" else "Walk_Loop", 0.2, hs / (1.0 if gait == "elderly" else 1.45))
+	elif hs < 6.9:
+		_play("Jog_Fwd_Loop", 0.2, hs / 4.3)
+	else:
+		_play("Sprint_Loop", 0.2, hs / 7.4)
+	return true
 
 func _find(n: Node, cls: String) -> Node:
 	if n.get_class() == cls:
@@ -188,6 +273,10 @@ func _process(dt: float) -> void:
 		if blink_t <= 0.0:
 			blink_t = randf_range(2.0, 5.0)
 		face_mi.set_blend_shape_value(blink_idx, b)
+	if _clips(dt, stn, v, hs):
+		ap.active = true
+		return
+	ap.active = false
 	var pose := _pose(dt, stn, v, hs, turn)
 	var k := 1.0 - exp(-dt * 15.0)
 	for key in idx:
@@ -285,6 +374,9 @@ func _blend(a: Dictionary, b: Dictionary, w: float) -> Dictionary:
 	return o
 
 func _apply() -> void:
+	for i in ref_local:                              # bones the procedural pose does not drive sit in the reference pose
+		if not idx.values().has(i):
+			skel.set_bone_pose_rotation(i, ref_local[i])
 	for key in idx:
 		var i: int = idx[key]
 		var a: Vector3 = cur.get(key, Vector3.ZERO)

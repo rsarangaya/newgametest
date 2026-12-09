@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0fj2fxr0htd0"
+uid="uid://bskvc0ei8pjc3"
 path="res://.godot/imported/npc_police_officer_f_F00_000_EyeWhite_00.png-4018ea0dfaf14762b40d8ac881097f15.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "4b257a0b55a98179eaebe73814604efd"
 }
 
 [deps]
@@ -24,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

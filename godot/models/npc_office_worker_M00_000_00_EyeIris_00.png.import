@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://68u6h1flpag1"
+uid="uid://c61bgbgpbkpcp"
 path="res://.godot/imported/npc_office_worker_M00_000_00_EyeIris_00.png-7c83ece370c31cfb95d6fffe3137944c.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "21b1e88d62896a570e06cf39179cb401"
 }
 
 [deps]
@@ -24,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

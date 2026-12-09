@@ -2,6 +2,25 @@
 
 Where the game stands. Newest first; update with every change. The long log from the ComboTest days is in `history/`.
 
+## IN PROGRESS: Phase 1 (combat core). Resume from here.
+
+Working rules (from the owner): after each major build, play-test as a player with real mouse and keyboard in the browser, hunt every kind of bug (visual, feature, clipping), then test performance, then move to the next step. Update this file and PLANS.md after every update; work from these files, not from chat history.
+
+Done so far:
+- Downloaded CC0 packs (from OpenGameArt; itch.io blocks automated access) to the scratchpad: Quaternius Universal Animation Library (standard, 46 clips), Cute Animated Monsters Aug 2020 (21 FBX: Alien, Alien_Tall, Bat, Bee, Cactus, Chicken, Crab, Cthulhu, Cyclops, Deer, Demon, Ghost, GreenDemon, Mushroom, Panda, Penguin, Pig, Skull, Tree, YellowDragon, Yeti), Animated Monster Pack 2018 (Bat, Dragon, Skeleton, Slime; FBX/Blend), Animal Pack Vol.2 (Cat, Dog, Eagle, Piranha, Wolf; FBX). Re-download from opengameart.org if the scratchpad is gone (wait between files, it rate-limits).
+- `godot/assets/anim/ual_standard.glb` (+ LICENSE-ual.txt). Clips: A_TPose, Crouch_Fwd_Loop, Crouch_Idle_Loop, Dance_Loop, Death01, Driving_Loop, Fixing_Kneeling, Hit_Chest, Hit_Head, Idle_Loop, Idle_Talking_Loop, Idle_Torch_Loop, Interact, Jog_Fwd_Loop, Jump_Land, Jump_Loop, Jump_Start, PickUp_Table, Pistol_*, Punch_Cross, Punch_Enter, Punch_Jab, Push_Loop, Roll, Roll_RM, Sitting_*, Spell_Simple_Enter/Exit/Idle_Loop/Shoot, Sprint_Loop, Swim_Fwd_Loop, Swim_Idle_Loop, Sword_Attack, Sword_Attack_RM, Sword_Idle, Walk_Formal_Loop, Walk_Loop. No bow/axe clips (only one sword attack).
+- Humanoid retarget on import: `godot/retarget/vroid_bonemap.tres` and `ual_bonemap.tres` (BoneMap to SkeletonProfileHumanoid), set in the `.import` files of ual_standard.glb (PATH:Rig/Skeleton3D) and every models/*.glb (PATH:<root>/Skeleton3D). Verified: skeletons become `%GeneralSkeleton` with profile bone names (Hips, LeftUpperArm...); clip tracks target `%GeneralSkeleton:<bone>`.
+- `godot/scripts/character.gd` edited (NOT yet tested): BONES use profile names; shared clip library from UAL on an AnimationPlayer inside each model (Root tracks removed = no root motion; *_Loop and Sword_Idle looped); `_clips()` picks idle/walk/jog/sprint (speed-scaled), crouch, jump start/loop/land, and actions requested by the driver via `action` + `action_id` (attack, attack2, heavy, roll, hit, spell, death, interact, talk); slide/climb/mantle fall back to the procedural poses (AnimationPlayer.active = false).
+
+Next steps, in order:
+1. Run tests/movetest.gd and the web build; fix errors; tune clip speed scales so feet don't slide (walk ~1.45 m/s, jog ~4.3, sprint ~7.4 per clip are guesses).
+2. Collision: player, NPCs and monsters all solid (NPCs and monsters become CharacterBody3D capsules on a "characters" layer; player masks it).
+3. Stats on player and monsters (HP, MP, stamina, level, XP, STR/VIT/AGI/DEX/INT/MND/LUK, resistances), status window (Tab).
+4. Sword combat: light combo, heavy, dodge roll (i-frames), block, lock-on; sword model on RightHand (BoneAttachment3D); damage numbers; hit reactions.
+5. Monsters: convert FBX to glb in Blender (slime, wolf, goblin-like: GreenDemon/Demon, skeleton, bat; Yeti/Cyclops as a big one), wander/notice/chase/attack AI, health bars, XP and loot.
+6. HUD: HP/MP/stamina bars, level and XP, lock-on reticle.
+7. Play-test with real input in the browser pane (click to focus; drag-to-look fallback still to add since pointer lock fails in the pane), fix bugs, check performance, deploy to docs/.
+
 ## 2026-12-09: fast travel by town signposts
 
 - PLANS.md: no watchtowers or waystones. Each settlement has a signpost at its entrance; reaching it registers the settlement and fast travel lands there. The map fills in as you explore.

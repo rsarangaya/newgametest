@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://8wshxsyntlti"
+uid="uid://dqg3fxst0tjpu"
 path="res://.godot/imported/npc_child_F00_000_EyeHighlight_00.png-4d45b59349dfbac9ec24c30c1074b509.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "5ef769f0045bd2f1baffcf9cac440341"
 }
 
 [deps]
@@ -24,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

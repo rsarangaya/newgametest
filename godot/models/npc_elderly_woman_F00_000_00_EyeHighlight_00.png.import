@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cv51vy3dmd5dy"
+uid="uid://bcyw2r11jwm5g"
 path="res://.godot/imported/npc_elderly_woman_F00_000_00_EyeHighlight_00.png-7a6e2b3c6a04df7231c9f37b6190afb6.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "6325717419ccc6589d3e7a5a2ea1f7e9"
 }
 
 [deps]
@@ -24,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
