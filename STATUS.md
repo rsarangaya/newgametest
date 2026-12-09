@@ -1,4 +1,8 @@
-# test2 branch: the Godot rewrite
+# newgametest (was the test2 branch of ComboTest)
+
+- **Moved to its own repo (2026-12-09):** this game now lives in github.com/rsarangaya/newgametest (main), published by GitHub Pages from main /docs at https://rsarangaya.github.io/newgametest/. The history before this point is shared with ComboTest. Publishing now means copying the web build into docs/ (see README.md), not into ComboTest's test2/ folder.
+
+## Earlier notes (as the test2 branch)
 
 This branch replaces the browser JavaScript game with a Godot 4.3 project in `godot/` (the JavaScript game lives on `main`).
 Its web export is published on main under `test2/` (https://rsarangaya.github.io/ComboTest/test2/).
