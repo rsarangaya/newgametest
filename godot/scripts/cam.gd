@@ -63,7 +63,7 @@ func _process(dt: float) -> void:
 		if close > 0.0:
 			want = close
 			base -= right * 0.5 + Vector3.UP * 0.1
-		var q := PhysicsRayQueryParameters3D.create(base, base + back * (want + 0.3))
+		var q := PhysicsRayQueryParameters3D.create(base, base + back * (want + 0.3), 1)
 		q.exclude = [player.get_rid()]
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		var lim := want

@@ -19,7 +19,7 @@ const UAL := preload("res://assets/anim/ual_standard.glb")
 const ACTIONS := {
 	"attack": ["Sword_Attack", 1.7, 0.62], "attack2": ["Punch_Cross", 1.4, 0.7], "heavy": ["Sword_Attack", 1.05, 0.8],
 	"roll": ["Roll", 1.35, 0.85], "hit": ["Hit_Chest", 1.4, 0.6], "spell": ["Spell_Simple_Shoot", 1.3, 0.8],
-	"death": ["Death01", 1.0, 99.0], "interact": ["Interact", 1.2, 0.8], "talk": ["Idle_Talking_Loop", 1.0, 0.0],
+	"death": ["Death01", 1.0, 99.0], "interact": ["Interact", 1.2, 0.8], "talk": ["Idle_Talking", 1.0, 0.0],
 }
 static var lib: AnimationLibrary = null
 
@@ -112,7 +112,8 @@ func _animations(model: Node) -> void:
 		lib = sap.get_animation_library("")
 		for n in lib.get_animation_list():
 			var a := lib.get_animation(n)
-			a.loop_mode = Animation.LOOP_LINEAR if (n.ends_with("_Loop") or n == "Sword_Idle") else Animation.LOOP_NONE
+			if n == "Sword_Idle":                                       # the importer loops the *_Loop clips (and drops the suffix)
+				a.loop_mode = Animation.LOOP_LINEAR
 			for ti in range(a.get_track_count() - 1, -1, -1):       # no root motion: the movement code moves us
 				if str(a.track_get_path(ti)).ends_with(":Root"):
 					a.remove_track(ti)
@@ -120,7 +121,7 @@ func _animations(model: Node) -> void:
 	ap = AnimationPlayer.new()
 	model.add_child(ap)
 	ap.add_animation_library("", lib)
-	ap.play("Idle_Loop")
+	ap.play("Idle")
 
 func _play(clip: String, blend: float, speed: float) -> void:
 	if ap.current_animation != clip:
@@ -149,7 +150,7 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 	var crouch: float = driver.crouch_amt
 	if stn == P.AIR:
 		air_t += dt
-		_play("Jump_Start" if (air_t < 0.25 and v.y > 1.0) else "Jump_Loop", 0.12, 1.2)
+		_play("Jump_Start" if (air_t < 0.25 and v.y > 1.0) else "Jump", 0.12, 1.2)
 		was_air = true
 		return true
 	if was_air:
@@ -162,15 +163,15 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 		return true
 	var combat = driver.get("combat")
 	if crouch > 0.5:
-		_play("Crouch_Fwd_Loop" if hs > 0.5 else "Crouch_Idle_Loop", 0.2, maxf(hs / 1.6, 0.7))
+		_play("Crouch_Fwd" if hs > 0.5 else "Crouch_Idle", 0.2, maxf(hs / 1.6, 0.7))
 	elif hs < 0.35:
-		_play("Sword_Idle" if combat else "Idle_Loop", 0.25, 1.0)
+		_play("Sword_Idle" if combat else "Idle", 0.25, 1.0)
 	elif hs < 2.7:
-		_play("Walk_Formal_Loop" if gait == "elderly" else "Walk_Loop", 0.2, hs / (1.0 if gait == "elderly" else 1.45))
+		_play("Walk_Formal" if gait == "elderly" else "Walk", 0.2, hs / (1.0 if gait == "elderly" else 1.45))
 	elif hs < 6.9:
-		_play("Jog_Fwd_Loop", 0.2, hs / 4.3)
+		_play("Jog_Fwd", 0.2, hs / 4.3)
 	else:
-		_play("Sprint_Loop", 0.2, hs / 7.4)
+		_play("Sprint", 0.2, hs / 7.4)
 	return true
 
 func _find(n: Node, cls: String) -> Node:

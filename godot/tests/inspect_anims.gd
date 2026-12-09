@@ -4,7 +4,7 @@ func _initialize() -> void:
 	var ap: AnimationPlayer = s.get_node("AnimationPlayer")
 	print("libraries ", ap.get_animation_library_list())
 	var lib := ap.get_animation_library("")
-	print("count ", lib.get_animation_list().size())
+	print("names ", lib.get_animation_list())
 	var a := lib.get_animation("Sword_Attack")
 	print("Sword_Attack length %.2f tracks %d" % [a.length, a.get_track_count()])
 	for i in mini(6, a.get_track_count()):

@@ -1,10 +1,9 @@
-extends Node3D
-# A town NPC: walks between points on the plaza and the four paths, stops to idle, keeps clear of the fountain, other people and the
+extends CharacterBody3D
+# A town NPC (a solid capsule: it collides with the world, the player and other characters): walks between points on the plaza and the four paths, stops to idle, keeps clear of the fountain, other people and the
 # player. It drives a character.gd with the same fields the player offers. The jogger runs laps round the plaza instead.
 
 const Character := preload("res://scripts/character.gd")
 
-var velocity := Vector3.ZERO
 var st := 0                         # always GROUND
 var crouch_amt := 0.0
 var inp := Vector2.ZERO
@@ -31,6 +30,16 @@ func setup(model: PackedScene, role_name: String, height: float, g: String, spee
 	gait = g
 	walk_speed = speed
 	rng.seed = seed
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.7 * height
+	cs.shape = cap
+	cs.position.y = cap.height * 0.5
+	add_child(cs)
+	collision_layer = 4
+	collision_mask = 1 | 2 | 4
+	floor_snap_length = 0.3
 	body = Character.new()
 	add_child(body)
 	body.setup(model, height)
@@ -102,10 +111,14 @@ func _physics_process(dt: float) -> void:
 		var lp := dp.length()
 		if lp < 1.1 and lp > 0.001:
 			push += dp / lp * (1.1 - lp) * 6.0
-	var v := want + push
-	velocity = velocity.lerp(v, 1.0 - exp(-dt * 6.0))
-	global_position = pos + velocity * dt
-	global_position.y = 0.0
-	if velocity.length() > 0.2:
+	var v := want + push * 0.5                     # soft steering away; the capsules do the rest
+	var h := Vector3(velocity.x, 0, velocity.z).lerp(v, 1.0 - exp(-dt * 6.0))
+	velocity.x = h.x
+	velocity.z = h.z
+	velocity.y = -1.0 if is_on_floor() else velocity.y - 19.0 * dt
+	move_and_slide()
+	if global_position.y < -5.0:
+		global_position = _random_point() + Vector3.UP
+	if Vector2(velocity.x, velocity.z).length() > 0.2:
 		yaw = atan2(-velocity.x, -velocity.z)
 	land_clock += dt

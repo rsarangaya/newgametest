@@ -79,6 +79,8 @@ func _ready() -> void:
 	col.shape = shape
 	col.position.y = STAND_H * 0.5
 	add_child(col)
+	collision_layer = 2                      # layers: 1 world, 2 player, 3 characters (NPCs, monsters)
+	collision_mask = 1 | 4
 	floor_max_angle = deg_to_rad(52.0)
 	floor_snap_length = 0.4
 	respawn()
@@ -363,7 +365,7 @@ func _set_crouch(on: bool) -> bool:
 	return true
 
 func _ray(a: Vector3, b: Vector3) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(a, b)
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)      # world only: no mantling onto people
 	q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(q)
 
@@ -386,6 +388,7 @@ func _room(at: Vector3) -> bool:
 	q.shape = c
 	q.transform = Transform3D(Basis(), at + Vector3.UP * (CROUCH_H * 0.5 + 0.06))
 	q.exclude = [get_rid()]
+	q.collision_mask = 1
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 # a ledge ahead whose top is within reach: pull up onto it

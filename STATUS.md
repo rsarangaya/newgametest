@@ -12,9 +12,11 @@ Done so far:
 - Humanoid retarget on import: `godot/retarget/vroid_bonemap.tres` and `ual_bonemap.tres` (BoneMap to SkeletonProfileHumanoid), set in the `.import` files of ual_standard.glb (PATH:Rig/Skeleton3D) and every models/*.glb (PATH:<root>/Skeleton3D). Verified: skeletons become `%GeneralSkeleton` with profile bone names (Hips, LeftUpperArm...); clip tracks target `%GeneralSkeleton:<bone>`.
 - `godot/scripts/character.gd` edited (NOT yet tested): BONES use profile names; shared clip library from UAL on an AnimationPlayer inside each model (Root tracks removed = no root motion; *_Loop and Sword_Idle looped); `_clips()` picks idle/walk/jog/sprint (speed-scaled), crouch, jump start/loop/land, and actions requested by the driver via `action` + `action_id` (attack, attack2, heavy, roll, hit, spell, death, interact, talk); slide/climb/mantle fall back to the procedural poses (AnimationPlayer.active = false).
 
+- Clip-driven character runs without errors (headless). Note: the importer drops the _Loop suffix (Idle, Walk, Jog_Fwd, Sprint, Jump, Crouch_Fwd...) and loops those clips itself.
+- Collision layers: 1 world, 2 player (mask 1|3), 3 characters (NPCs now CharacterBody3D capsules r 0.3, mask world+player+characters; monsters will use it too). Player mantle/climb rays, the room check and the camera ray test the world only; jump pads detect players and characters. NPC test and movement test unchanged.
+
 Next steps, in order:
-1. Run tests/movetest.gd and the web build; fix errors; tune clip speed scales so feet don't slide (walk ~1.45 m/s, jog ~4.3, sprint ~7.4 per clip are guesses).
-2. Collision: player, NPCs and monsters all solid (NPCs and monsters become CharacterBody3D capsules on a "characters" layer; player masks it).
+1. Tune clip speed scales in the browser (feet sliding): walk 1.45, jog 4.3, sprint 7.4 m/s per clip are guesses.
 3. Stats on player and monsters (HP, MP, stamina, level, XP, STR/VIT/AGI/DEX/INT/MND/LUK, resistances), status window (Tab).
 4. Sword combat: light combo, heavy, dodge roll (i-frames), block, lock-on; sword model on RightHand (BoneAttachment3D); damage numbers; hit reactions.
 5. Monsters: convert FBX to glb in Blender (slime, wolf, goblin-like: GreenDemon/Demon, skeleton, bat; Yeti/Cyclops as a big one), wander/notice/chase/attack AI, health bars, XP and loot.

@@ -405,6 +405,7 @@ func pad(p: Vector3, launch: Vector3) -> void:
 	cyl(p + Vector3(0, 0.14, 0), 1.25, 1.25, 0.06, PAD, false, {"emission": 0.7, "outline": false})
 	var a := Area3D.new()
 	a.position = p + Vector3(0, 0.6, 0)
+	a.collision_mask = 2 | 4
 	var cs := CollisionShape3D.new()
 	var sh := CylinderShape3D.new()
 	sh.radius = 1.3
