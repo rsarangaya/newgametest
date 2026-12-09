@@ -29,8 +29,15 @@ uniform vec4 panel2_rect = vec4(0.0);
 uniform float panel2_side = 0.0;
 uniform vec4 panel2_color : source_color = vec4(1.0);
 
+uniform float pattern_soft = 0.0;         // > 0: soft painted edges on the pattern instead of hard blotches
+uniform bool use_tri = false;              // a texture mapped in world space (cobbles, stone blocks) on any shape
+uniform sampler2D tri_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform float tri_scale = 0.5;
+uniform float tex_gray = 0.0;              // 1: the texture gives only light and dark, the colour comes from albedo (pink blossom)
+
 varying vec3 wpos;
 varying vec3 opos;
+varying vec3 wnrm;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -41,12 +48,13 @@ float vnoise(vec2 p) {
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	opos = VERTEX;
+	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 
 void fragment() {
 	vec3 c = use_vcol ? COLOR.rgb : albedo.rgb;
 	vec4 tx = use_tex ? texture(albedo_tex, UV) : vec4(1.0);
-	c *= tx.rgb;
+	c *= mix(tx.rgb, vec3(dot(tx.rgb, vec3(0.333)) * 1.8), tex_gray);
 #ifdef CUTOUT
 	ALPHA = tx.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
@@ -57,7 +65,12 @@ void fragment() {
 	if (pattern > 0.0) {
 		vec2 q = wpos.xz + wpos.y * 0.5;
 		float n = vnoise(q * pattern_scale) * 0.65 + vnoise(q * pattern_scale * 3.7) * 0.35;
-		c = mix(c, pattern_color.rgb, step(0.57, n) * pattern);
+		c = mix(c, pattern_color.rgb, smoothstep(0.57 - pattern_soft, 0.57 + pattern_soft, n) * pattern);
+	}
+	if (use_tri) {
+		vec3 an = abs(normalize(wnrm));
+		vec2 tp = an.y > 0.6 ? wpos.xz : (an.x > an.z ? wpos.zy : wpos.xy);
+		c *= texture(tri_tex, tp * tri_scale).rgb;
 	}
 	if (panel1_side != 0.0 && opos.x > panel1_rect.x && opos.x < panel1_rect.y && opos.y > panel1_rect.z && opos.y < panel1_rect.w && opos.z * panel1_side > 0.0) c = panel1_color.rgb;
 	if (panel2_side != 0.0 && opos.x > panel2_rect.x && opos.x < panel2_rect.y && opos.y > panel2_rect.z && opos.y < panel2_rect.w && opos.z * panel2_side > 0.0) c = panel2_color.rgb;

@@ -2,7 +2,19 @@
 
 Where the game stands. Newest first; update with every change. The long log from the ComboTest days is in `history/`.
 
-## NEXT: Phase 2 (gear and money). Resume from here.
+## IN PROGRESS: environment rework (owner: "doesn't fit the aesthetic and vibe"). Resume from here. NOT deployed yet.
+
+Done (uncommitted work committed as WIP):
+- CC0 kits downloaded to the scratchpad (`assets/village/mvm`, `assets/nature/snm`) from OpenGameArt: Quaternius Medieval Village MegaKit and Stylized Nature MegaKit (standard). Re-download if the scratchpad is gone.
+- `tools/blender/make_village.py` assembles 7 whole houses (cottage, small, timber, plaster2, long, hall, shop) and 3 props from the modular pieces into `godot/assets/village/*.glb` (no images); colour textures are in `assets/village/tex/`. `tools/blender/make_nature.py` exports trees (with `_far` low-poly copies), bushes, grass, flowers, rocks and pebbles to `godot/assets/nature/` (textures in `tex/`, import size limit 1024).
+- `scripts/props.gd` gives kit meshes shared cel materials by material name (leaves/grass/flowers are cut-outs; "Blossom" = pink cherry leaves via `tex_gray`).
+- `level.gd`: kit houses round the square (+5 along the roads, wagon, crates, fences) with wall-box and roof-prism collision; cobbled square and stone fountain (`use_tri` world-mapped texture); dirt roads; sky deck, spire, climbing wall and arches in stone blocks; trees in groves (cherry near town) with trunk collision; 280 bushes, 70 rocks (convex collision), ~20k grass tufts, meadow flowers, pebbles; all batched as MultiMeshes per 40 m cell with visibility ranges. Grass ground uses soft patches (`pattern_soft`).
+- Checks: movetest passes; `tests/envshots.gd -- <dir>` (6 viewpoints): 102–121 fps native, but up to 1.25k draw calls / 1.5M triangles in town.
+
+**Bug to fix first:** the house walls and roofs show striped, wrong-looking textures (brown/blue bands). The kit's trim-sheet materials (MI_RoundTiles, MI_WoodTrim_Wear...) use a second UV set (TEXCOORD_1) and/or wear overlays; check which UV the base colour uses in the .gltf and whether `make_village.py`'s join/remove_doubles broke UVs, then map correctly in `props.gd`/the shader.
+Then: look at all envshots, tune colours toward the anime palette, cut draw calls (fewer grass cells or larger cells, outlines off on far houses), web perf check, play-test, deploy.
+
+## NEXT AFTER THAT: Phase 2 (gear and money).
 
 Working rules (from the owner): after each major build, play-test as a player with real mouse and keyboard, hunt every kind of bug (visual, feature, clipping), then test performance, then move to the next step. Update this file and PLANS.md after every update; work from these files, not from chat history.
 
