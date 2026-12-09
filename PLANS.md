@@ -1,61 +1,158 @@
-# test2 (Godot) plans
+# PLANS: an isekai open-world action RPG
 
-- Next for the Godot version: try mouse look and feel on a real machine; tune slide, air strafe and climb numbers by hand; more of the town (interiors, people); sound; a gamepad.
+Working title: **newgametest** (rename when there is a story). Godot 4.3, playable in the browser (GitHub Pages), anime cel-shaded look.
 
-# Plans
+## The game in one paragraph
 
-The next steps in order. Current state is in [STATUS.md](STATUS.md).
+You wake up in a fantasy world as an adventurer. The world is open in the *Breath of the Wild* sense (no loading screens inside a region, monsters roaming in packs, a few huge monsters you can see from far away and choose to fight or avoid), but it is split into regions that **unlock as you progress**: a barrier, a broken bridge, a sealed mountain pass or a guild rank gates each one. Each region has villages, towns and cities with NPCs, shops, an adventurer's guild and quests. You level up, spend points on stats and skills, fight with swords, axes, maces, bows and magic, recruit a party, and buy or tame monsters to ride.
 
-## Rules for every step
+## Pillars
 
-- **Lean first:** reuse what exists before adding files, libraries or assets. Generate textures and sounds in code. No per-frame allocations, and heavy work goes in workers or spread over frames.
-- **Detail near the player:** keep far things coarse and fogged. One combined draw beats many small ones.
-- **Test as a player:** the player bot plays each new feature with real input, as well as the unit checks. Fix what it finds before moving on.
-- **Measure:** check draw calls, triangles, JS time per frame and load time against the last version, and report real FPS from a real device when one is available.
-- **Ship each step playable:** update STATUS.md, commit and push.
+1. **Moving through the world feels great.** Keep the Apex-style movement (sprint, slide, mantle, climb, wall kick) and add riding.
+2. **The world reacts and is alive.** Monsters roam, hunt, sleep and flee. Towns have routines. Big monsters are landmarks.
+3. **Progress you can see.** New regions, a status screen with numbers going up, better gear, a growing party, a guild rank badge.
+4. **The isekai fantasy.** A status window, skills with names, an adventurer's guild with ranks F to S, appraisal, an item box, a tavern to recruit companions.
 
-## Done since the last plan (2026-12-03)
+## World and progression
 
-Tutorials as quests; colour grade and road wear; character clothes, hands and animation (torso twist, head look, breathing, blinking, pose blending); shop opening hours; rain behaviour; 90/190/330 population with rush hour and drunk night walkers; `?bench` benchmark.
+| # | Region | Theme | Settlements | Monsters (examples) | Big monster | Unlocked by |
+|---|---|---|---|---|---|---|
+| 1 | Meadowlands | Green hills, farms, lakes | Aldwick (starting village), Brookhaven (town) | Slimes, wolves, goblins, giant rats | Hill Giant | Start |
+| 2 | Whisperwood | Old forest, ruins, mist | Elf village of Lirien | Spiders, treants, goblin shamans, bandits | Ancient Treant | Guild rank E and main quest 1 (the barrier at the forest edge) |
+| 3 | Ironcrest | Hills, mines, a walled city | Ironcrest (city: castle, market, arena) | Orcs, golems, wyverns (young) | Stone Golem King | Rank D, main quest 2 (repair the bridge) |
+| 4 | Frostspire Peaks | Snow, ice caves | Mountain town of Hallow's Rest | Yetis, ice wolves, frost wraiths | Frost Wyrm | Rank C, cold-resistance gear |
+| 5 | Mirefen | Swamp, poison, sunken temple | Stilt village | Lizardmen, toads, poison slimes, undead | Hydra | Rank B |
+| 6 | Ember Wastes | Volcano, demon ruins | Demon outpost (neutral) | Fire elementals, demons, salamanders | Elder Dragon (final) | Rank A, main quest finale |
 
-## Done 2026-12-03b
+- A region is one large streamed terrain with points of interest. Fog covers the map until you climb a **watchtower** in that region, as with BotW's towers.
+- **Waystones** in every settlement and at some landmarks give fast travel once you have visited them.
+- Monsters are levelled by region. Straying into a later area is possible in places but dangerous.
+- Day and night: some monsters only come out at night, and shops close.
 
-Arrest by tackle or stopped-car pull-out, cops at civilian height, braver civilians, weapons held in the hand, gangs first pass. See STATUS.md.
+## Settlements and services
 
-## Done 2026-12-03 to 2026-12-04
+Every town has some of these, and cities have all of them:
 
-Smooth skinned bodies with a real clothing layer (hems, cuffs, seams, fabric-coloured trousers); keyed get-up and ragdoll; NPC behaviour (bystanders watch fights, only the person you hit fights back, people dodge cars and wait at kerbs, cars brake for people and walls and give way to sirens); traffic signals and stop signs; arrest by tackle; police fixes (NaN officers, blocked officers, stuck cars); a real-Chrome playtest and its fixes (solid interior people, weapon restored after a building, camera, save and load in place, played time); the fountain out of the road crossing; story steps finished by talking to named people in their buildings. See STATUS.md.
+- **Adventurer's Guild:** a quest board, rank-up exams, rewards, bounty hunts, monster material buy-back.
+- **Item shop:** potions (HP, MP, stamina), antidotes, food, camping kit, return scrolls.
+- **Equipment shop:** weapons and armour, which vary by town and region tier.
+- **Blacksmith:** upgrades weapons and armour with materials and repairs; later, crafting.
+- **Magic shop:** spell tomes, staves, accessories, enchanting.
+- **Inn:** rest (heal, pass time), save, rumours.
+- **Tavern:** recruit and dismiss party members, buy drinks for rumours.
+- **Stable / beast tamer:** buy a horse, keep and heal tamed monsters, buy saddles.
+- **Church / healer:** cure curses, revive fallen party members.
+- **Bank:** store money and items (not lost on death).
+- **Market stalls:** food, crafting materials, the occasional rare item.
 
-## Next
+## Systems
 
-K. **Finish the World Expansion workbook** (nine towns, turf, shops and save versioning are in). Next: events (market day, blasts, high water, night boats, shift horn), per-gang reputation, the job kinds ferry, salvage, tow, haul and smuggle, charters and the other shop stock, B03 to B05 and B08 to B15. Sites that failed the terrain check (Saltmarsh, Sheerwater, Hartfell, Tier B) need new land or a different spot.
-H. **More people with places:** side-job givers who live somewhere (a shop, an office) and keep hours, instead of standing on corners; recurring characters (Nora again later, the recruiter with new parcel jobs); a reason to go back. Reuse `questNpcFor` and the interior stand-up spot.
-I. **Playtest leftovers:** a hint for the tutorial Run step, smoke that does not look like net balls, the camera in tight spaces on a real device, boats and the ferry in real Chrome (the headless page crashes), the SMG, bat and launcher by hand, gang fights by hand.
-J. **Heads and faces:** build the head and neck into the smooth mesh with a nose and jaw; wrinkles and folds in the cloth; collars, pockets and zips.
-F. **Gangs, rest of it:** gang-versus-gang turf fights, gang quests, visible weapons while idle, reputation per gang that can be repaired, drive-bys, police reacting to gang fights.
-G. **Person models:** DONE for bodies, clothing and the police uniform (see J for faces and folds).
+### Stats (the "status window")
+- **Primary:** STR (physical power), VIT (HP, physical defence), AGI (speed, dodge, attack speed), DEX (crit, bows, precision), INT (magic power, MP), MND (magic defence, healing, MP regen), LUK (drops, crit).
+- **Derived:** HP, MP, Stamina, physical attack, magic attack, physical defence, magic defence, crit chance and damage, move speed, carry weight.
+- **Damage types:** physical slash, pierce and blunt; magical fire, ice, lightning, wind, earth, light and dark.
+- **Resistances:** per damage type, as a percentage (it can be negative, which is a weakness), from race, gear, buffs and skills. Monsters have weaknesses: skeletons take extra blunt, slimes resist blunt, ice monsters fear fire.
+- **Status effects:** poison, burn, freeze, shock, stun, bleed, curse, slow; buffs such as haste, barrier, regen and might.
 
-A. **Run `?bench` on a real GPU** (local session with the Chrome extension, or the user pastes the report) and act on the numbers: GPU time, round-shape cost, resolution scale.
-B. **Sound first** (item 10, promoted): engine note tied to speed, tyre squeal, sirens, gunshots, footsteps by surface, city and rain ambience, all generated in code.
-C. **Night life, rest of it:** closed-shop signs, sleepers on benches, emptier streets with a few night spots, more lit shop signs (item 6).
-D. **Police depth:** roadblocks, officers shooting back at 4+ stars, a helicopter at 5.
-E. **Car feel on a real device** (item 0), then skid marks and tyre smoke.
+### Levelling
+- XP from kills, quests, discovery and crafting. Level cap 60, smooth curve.
+- Each level gives stat points (3) to spend freely, plus small automatic growth.
+- Guild rank is a separate track (F, E, D, C, B, A, S): it rises with quests and rank exams and gates regions and some quests.
 
-0. **Car handling to Forza level (asked 2026-12-02; first pass done).** Tyre-force model is in. Left: tune by feel on a real device, tyre squeal sound (`S.sound.skid` hook exists, no sound yet), skid marks, a gear and RPM engine note, and a check that AI traffic cornering is smooth.
+### Skills
+- **Weapon skills** improve with use: sword, greatsword, axe, mace and hammer, spear, dagger, bow, crossbow, staff. Use unlocks active arts, such as a sword's dash slash, a bow's charged shot or an axe's whirlwind.
+- **Magic schools:** fire, ice, lightning, wind, earth, light (healing, holy), dark (curses, drain). Learned from tomes or trainers, levelled by casting.
+- **Skill points** from levels unlock passive and active nodes in small trees per weapon and school.
+- **Isekai unique skills** (rare, from story or hidden quests): Appraisal (see enemy stats and weaknesses), Item Box (a bigger inventory, kept on death), Mana Sense (shows hidden things), Language Comprehension (a story flavour).
+- Hotbar of 4 active skills plus 2 spells, swapped from the skill menu.
 
-1. **Play-test pass (done 2026-12-02).** `tools/flight.cjs`, `sea.cjs`, `story.cjs` and `twist.cjs` cover take-off to landing, the boat, the ferry, the lighthouse, the tower and every side-job kind with its choices. Re-run them after big changes.
-2. **Fights with consequences.** Hit points, knockdowns, fight-back and indoor fights are in (see STATUS.md). Left: the switch kick, crowds that react together, and weapons for civilians.
-3. **Player health.** Punches, bar, regeneration and knock-out are in. Left: damage from falls, crashes and blasts, and waking at a clinic.
-4. **Police.** DONE (first pass, `src/police.js`): crimes add heat (punch 5, knock-out 9, car-jack 22, police car-jack 45, run over 18, rocket 14), heat sets 1-5 stars, patrol cars spawn 100-190 m out and chase along the road graph, officers step out and arrest ($ fine of 20%, released at the nearest station), lose them by staying out of sight 10 s (faster in another vehicle, fastest indoors). Each town has one Police Station with an interior. Crimes only count when witnessed (a civilian or driver with a clear line within 34 m, someone in the room, or police already on you). Still open: sirens sound, roadblocks at 4-5 stars, tuning by hand on a real device.
-5. **Flying aids.** Part done: the gauge shows a landing guide within 7 km of the runway (runway number, distance, height above or below the 3 degree slope, offset from the centreline, speed and flare hints). Still open: a 3D glide-slope marker, auto-flaps, and AI planes. Original goal: approach guidance to the runway (a glide-slope marker), auto-flaps, and AI planes that take off and land at the airport.
-6. **Night streets.** Headlight cones and street-light pools as cheap additive decals, plus lit shop signs.
-7. **More to do inside.** Shops that sell things (vehicles, the launcher, clothes), a garage to keep a car, and elevators in tall buildings leading to a roof view.
-8. **Saves.** Keep the active job and owned vehicles. Add export and import of a save as a file so it can move between browsers.
-9. **Performance pass on real hardware.** GPU timestamp queries for real GPU time, distance culling of dynamic instances, and a tree LOD. Keep 60 fps on integrated graphics at Medium.
-10. **Sound.** Car radio stations (generated music), city ambience, and footsteps by surface.
+### Combat
+- Light and heavy attacks, combos, a charged attack, dodge roll with brief invulnerability, block and parry with a shield, lock-on, and stamina for dodging, sprinting and heavy attacks.
+- **Weapons:** one-handed sword, greatsword, katana, rapier, dagger and dual daggers, axe, battle axe, mace, war hammer, spear and halberd, bow, crossbow, staff and wand, shield, plus magic tomes as off-hand.
+- Monster AI: patrol, notice (by sight and sound), chase, attack patterns, flee at low HP (wolves), call for help (goblins). Big monsters have phases and breakable parts.
+- Loot: materials, money, gear with rarity (common to legendary) and random bonus stats on rarer drops.
 
-## Later
+### Quests
+- **Main story:** each chapter opens the next region.
+- **Guild board:** hunts (kill N), bounties (a named monster), gathering, escort, delivery and investigation. Repeatable, scaled by rank.
+- **NPC side quests:** small stories with choices and rewards.
+- Quest log with tracking, map markers and objective steps.
 
-- A third island or realm reachable only by sea or air.
-- Day-specific events: a market day, a race on the highway, a storm warning that clears the beaches.
-- Online co-op, peer to peer as in maneuvertest.
+### Economy
+- Currency: copper, silver and gold (100 copper = 1 silver, 100 silver = 1 gold).
+- Prices vary a little by town, and some goods are regional (furs sell well in the south).
+- Sources: monster materials sold to the guild or shops, quest rewards, treasure chests, bounties.
+- Sinks: gear, potions, upgrades, inn, stable fees, mounts, party wages, fast travel (small fee), respec.
+
+### Party
+- Recruit up to 3 companions at taverns, through quests or story. Each has a class (knight, ranger, cleric, mage, rogue), their own level, gear and skills.
+- Simple AI orders: follow, attack my target, defend me, hold position, use skills freely or only on command.
+- Companions can be knocked out and revived. Some have personal quests.
+
+### Mounts
+- **Buy:** a horse at the stable (the basic mount, fastest on roads).
+- **Tame:** weaken certain monsters and use a taming item (giant wolf, a riding lizard for swamps, a ram for mountains, a giant bird with a glide). Each has strengths by terrain.
+- **Late game:** a flying mount (a young wyvern) from a quest.
+- Mount stats: speed, stamina and level; they gain bond with use. Whistle to call your mount; it waits at stables when you fast travel.
+- Riding: gallop with stamina, jump, mounted attacks (bow and spear are best).
+
+### Inventory and equipment
+- Slots: main hand, off hand, head, body, hands, feet, cloak, two accessories.
+- Weight limit; the Item Box skill extends it. The armour look changes on the character, at least tinted pieces and attached items.
+
+## Art direction and assets
+
+The anime cel look stays. Humans are **VRoid** models, which suit an anime isekai. Monsters, weapons, props and buildings come from **Quaternius**, **KayKit** and **Kenney**, all CC0. Their low-poly stylised look sits well under the cel shader and outlines.
+
+### Asset sources (free and open)
+
+| Use | Pack | Licence | Notes |
+|---|---|---|---|
+| Humans (player, NPCs) | VRoid sample models via [madjin/vrm-samples](https://github.com/madjin/vrm-samples) | CC0 (HairSample M/F, Shibu, Vita, Vivi, Victoria); AvatarSample A–C: pixiv terms (free in games, no credit, do not resell the files) | Already in use |
+| More human races (elves, demons, goth) | [VRoid Studio CC0 models (OpenGameArt)](https://opengameart.org/content/vroid-studio-cc0-models) | CC0, released by pixiv | VRM 0.x; AvatarSample D–G, D Darkness, base male and female, hair samples. Tagged elf and demon |
+| Isekai outfits | Built in Blender: tunics, leather and plate armour pieces, cloaks, robes on the VRoid bodies (tools/blender) | Ours | VRoid's free "CLCT for FANTASY" items exist inside VRoid Studio, but their licence for reuse is unclear: avoid |
+| Adventurer characters, skeleton enemies | [KayKit Adventurers](https://godotengine.org/asset-library/asset/2129), [KayKit Skeletons](https://godotengine.org/asset-library/asset/2566) | CC0 | Knight, barbarian, mage, rogue; skeletons with 90+ animations; good reference rigs and weapons |
+| Monsters (50, animated) | [Quaternius Ultimate Monsters](https://quaternius.com/packs/ultimatemonsters.html) | CC0 | glTF; attack, death, walk and run animations. The exact list still needs checking after download |
+| More monsters | [Quaternius Animated Monsters](https://quaternius.itch.io/lowpoly-animated-monsters) | CC0 | Dragons, skeletons, slimes (FBX/Blend, convert in Blender) |
+| Animals and mount bases | [Quaternius animated animals (OpenGameArt)](https://opengameart.org/content/animated-animales-low-poly) and its farm animals (horse) | CC0 | Wolf, horse, eagle; a rider seat is added in Blender |
+| Weapons | [Quaternius Medieval Weapons](https://quaternius.itch.io/lowpoly-medieval-weapons), [Low Poly RPG Pack](https://opengameart.org/content/low-poly-rpg-pack), [medieval weapon pack](https://opengameart.org/content/medieval-weapon-pack) | CC0 | Swords, axes, hammers, bows, shields, daggers, staves, tomes; maces and spears may need modelling in Blender |
+| Props | [Quaternius Fantasy Props MegaKit](https://quaternius.com/packs/fantasypropsmegakit.html) | CC0 | 200+ props: potions, chests, market stalls, weapons, furniture (free standard tier) |
+| Villages and towns | [Quaternius Medieval Village MegaKit](https://quaternius.com/packs/medievalvillagemegakit.html), [Kenney Fantasy Town Kit](https://opengameart.org/content/fantasy-town-kit) | CC0 | Modular houses, walls, roofs (176 models in the free tier) |
+| Cities and castles | [Kenney Castle Kit](https://www.kenney.nl/assets/castle-kit) | CC0 | Walls, towers and gates, glTF |
+| Nature | [Kenney Nature Kit](https://kenney.nl/assets/nature-kit) | CC0 | 330 trees, rocks and plants |
+| Animations (humans) | [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) and [Library 2](https://quaternius.com/packs/universalanimationlibrary2.html) | CC0 | Humanoid rig, Godot-tested; melee and armed combos. Retargeted onto VRoid in Godot (SkeletonProfileHumanoid); the free tier is part of the set |
+| Magic effects | [Kenney Particle Pack](https://kenney.nl/assets/particle-pack), [spell effects (OpenGameArt)](https://opengameart.org/content/spell-effects-by-starsteelgaming) | CC0 | Fire, smoke, magic, sparks and electricity sprites for Godot particles |
+| Sound | ZzFX (MIT), already ported | MIT | Plus CC0 sound packs as needed (Kenney audio) |
+
+Rules: only CC0 or equally free licences; keep each pack's licence text in `godot/assets/<pack>/LICENSE`; list every pack used in README.md. itch.io pages block automated browsing, so packs hosted only there are downloaded by hand or from their quaternius.com, kenney.nl or OpenGameArt mirrors.
+
+## Technical plan
+
+- **Animation:** retarget the Quaternius humanoid animations onto the VRoid skeleton in Godot (both are humanoid: BoneMap with SkeletonProfileHumanoid), drive them with an AnimationTree (locomotion blend space, attack state machine, upper-body layer for attacking while moving). The current procedural poses stay as a fallback and for the parkour moves until retargeted clips replace them.
+- **World streaming:** each region is a set of terrain chunks (heightmap mesh plus props, batched like the current level) loaded around the player; far chunks use low-detail meshes; monster spawners only run near the player.
+- **Data:** items, monsters, skills, quests and shops are data files (JSON or Godot resources), so content can be added without code.
+- **Save:** browser localStorage through Godot's user:// (IndexedDB on the web): player, inventory, quests, unlocked regions, party, mounts.
+- **Performance budget (web):** at most about 25 animated characters on screen, models of 15k triangles or fewer, 256–512 px textures, merged static scenery, adaptive resolution (already in).
+
+## Roadmap
+
+Each phase ends playable and deployed.
+
+| Phase | Goal | Contents |
+|---|---|---|
+| 0 (done) | Foundation | Movement, cel look, water, GTA-style HUD, VRoid player and NPCs, ZzFX sounds, web build |
+| 1 | Combat core | Stats (HP, MP, stamina), sword combat with retargeted animations, lock-on, dodge, block; first monsters (slime, wolf, goblin) with AI; damage numbers; XP and level-ups; death and respawn |
+| 2 | Gear and money | Inventory, equipment slots and looks, loot drops, currency, item shop, equipment shop, blacksmith upgrades; Aldwick rebuilt as a fantasy village (replace the current plaza) |
+| 3 | Guild and quests | Adventurer's guild (board, ranks, exams), quest log and markers, the first main quest, the first region gate |
+| 4 | Magic and skills | Spells and elements, resistances and weaknesses, MP, skill trees, hotbar, status effects, magic shop |
+| 5 | Open world | Meadowlands as a full region: terrain, roaming packs, day and night, watchtower map reveal, waystones, Hill Giant |
+| 6 | Mounts | Horse at the stable, riding controls, taming (wolf), whistle |
+| 7 | Party | Tavern recruitment, companions with classes, simple AI orders |
+| 8+ | More world | Regions 2–6, cities, dungeons, bosses, story chapters, flying mount |
+
+## Open questions for the owner
+
+- Story premise: summoned hero, reincarnated, or transported by accident? Is there a demon lord?
+- A class choice at the start, or a free build from stats and skills only?
+- Is permadeath of party members allowed, or are they only knocked out?
+- How should the player character look: the current hoodie (the "just arrived from Earth" look) changing into adventurer gear early on, or start in fantasy gear?
