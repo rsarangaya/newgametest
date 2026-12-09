@@ -103,6 +103,7 @@ func setup(scene: PackedScene, height_scale := 1.0) -> void:
 		hips_rest = skel.get_bone_rest(idx["hips"]).origin
 	_materials(model)
 	_animations(model)
+	_sword()
 
 # the shared, retargeted clip library on an AnimationPlayer inside the model (so %GeneralSkeleton resolves)
 func _animations(model: Node) -> void:
@@ -122,6 +123,31 @@ func _animations(model: Node) -> void:
 	model.add_child(ap)
 	ap.add_animation_library("", lib)
 	ap.play("Idle")
+
+var sword: Node3D
+
+# a simple cel-shaded sword in the right hand, shown while the weapon is drawn (real weapon models come with the weapon packs)
+func _sword() -> void:
+	if skel.find_bone("RightHand") < 0:
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_name = "RightHand"
+	skel.add_child(att)
+	sword = Node3D.new()
+	att.add_child(sword)
+	var parts := [[Vector3(0.035, 0.82, 0.012), Vector3(0, 0.5, 0), Color("dfe6f0")], [Vector3(0.2, 0.025, 0.04), Vector3(0, 0.08, 0), Color("c8a04a")],
+		[Vector3(0.03, 0.16, 0.03), Vector3(0, -0.01, 0), Color("4a3020")], [Vector3(0.045, 0.045, 0.045), Vector3(0, -0.1, 0), Color("c8a04a")]]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[0]
+		mi.mesh = bm
+		mi.position = p[1]
+		mi.material_override = Toon.mat(p[2], true, {"width": 1.2, "spec": 0.8, "rim": 0.6})
+		sword.add_child(mi)
+	sword.position = Vector3(0.0, 0.06, 0.02)
+	sword.rotation = Vector3(PI * 0.5, 0, 0)       # blade out of the fist (tuned by eye)
+	sword.visible = false
 
 func _play(clip: String, blend: float, speed: float) -> void:
 	if ap.current_animation != clip:
@@ -253,6 +279,9 @@ func _process(dt: float) -> void:
 	elif stn == P.CLIMB:
 		var wn: Vector3 = driver.wall_n
 		want = atan2(wn.x, wn.z)
+	elif driver.get("face_dir") is Vector3 and (driver.get("face_dir") as Vector3).length() > 0.1:
+		var fd: Vector3 = driver.get("face_dir")
+		want = atan2(-fd.x, -fd.z)
 	elif hs > 0.5:
 		want = atan2(-v.x, -v.z)
 	var f0 := face
@@ -274,6 +303,8 @@ func _process(dt: float) -> void:
 		if blink_t <= 0.0:
 			blink_t = randf_range(2.0, 5.0)
 		face_mi.set_blend_shape_value(blink_idx, b)
+	if sword:
+		sword.visible = bool(driver.get("combat")) if driver.get("combat") != null else false
 	if _clips(dt, stn, v, hs):
 		ap.active = true
 		return

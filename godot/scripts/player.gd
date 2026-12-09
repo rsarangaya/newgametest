@@ -64,7 +64,32 @@ var sfx = null                        # sfx.gd, set by main
 var step_d := 0.0
 var scuff_t := 0.0
 const EVENT_SOUND := {"SLIDE": "slide", "SLIDE JUMP": "jump", "MANTLE": "mantle", "CLIMB": "climb", "WALL KICK": "kick", "LAUNCH": "launch", "SPLASH": "splash", "WASTED": "dead"}
-var hp := 100.0
+const Stats := preload("res://scripts/stats.gd")
+const FX := preload("res://scripts/fx.gd")
+var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
+var hp: float:                         # proxy for the HUD and fall damage
+	get: return stats.hp
+	set(v): stats.hp = v
+# combat (Phase 1)
+var combat_t := 0.0                    # > 0: weapon drawn
+var action := ""                       # asked of character.gd: attack, attack2, heavy, roll, hit, death
+var action_id := 0
+var atk_t := -1.0
+var atk_dur := 0.55
+var atk_hit_at := 0.22
+var atk_mult := 1.0
+var atk_hit := false
+var combo := 0
+var combo_t := 0.0
+var roll_t := 0.0
+var roll_dir := Vector3.ZERO
+var iframe := 0.0
+var blocking := false
+var lock_target: Node3D = null
+var dead_t := -1.0
+var face_dir := Vector3.ZERO
+var combat: bool:
+	get: return combat_t > 0.0
 var money := 0
 var cash_add := 0
 var cash_t := 0.0
@@ -93,11 +118,17 @@ func respawn() -> void:
 	st = AIR
 	prev_pos = spawn
 	cur_pos = spawn
-	hp = 100.0
+	if stats:
+		stats.full()
+	dead_t = -1.0
+	atk_t = -1.0
+	roll_t = 0.0
+	lock_target = null
 	_set_crouch(false)
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	var drag: bool = e is InputEventMouseMotion and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and (e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT != 0
+	if e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or drag):
 		var m := e as InputEventMouseMotion
 		yaw -= m.relative.x * sens
 		pitch = clampf(pitch - m.relative.y * sens, -1.45, 1.3)
@@ -139,12 +170,23 @@ func _physics_process(dt: float) -> void:
 	if Input.is_action_just_pressed("respawn"):
 		respawn()
 		return
+	if dead_t >= 0.0:                                   # down: wait, then wake up in town
+		dead_t += dt
+		velocity.x *= 0.9
+		velocity.z *= 0.9
+		velocity.y -= GRAV * dt
+		move_and_slide()
+		cur_pos = global_position
+		if dead_t > 3.2:
+			money = int(money * 0.9)
+			respawn()
+		return
+	_combat(dt)
 	jump_buf -= dt
 	land_clock += dt
 	cash_t -= dt
 	hurt_t += dt
-	if hurt_t > 4.0 and hp < 100.0:
-		hp = minf(hp + dt * 6.0, 100.0)
+	stats.regen(dt, combat_t > 0.0 or hurt_t < 4.0)
 	coyote -= dt
 	slide_cd -= dt
 	event_t -= dt
@@ -182,6 +224,14 @@ func _ground(dt: float, ch: bool, ctap: bool) -> void:
 	elif not ch and crouched:
 		_set_crouch(false)
 	var target := CROUCH_SPD if crouched else (SPRINT if sprint else RUN)
+	if blocking:
+		target = CROUCH_SPD
+	if roll_t > 0.0:
+		velocity.x = roll_dir.x * 8.5
+		velocity.z = roll_dir.z * 8.5
+		return
+	if atk_t >= 0.0:
+		target *= 0.15
 	_friction(dt, FRICTION)
 	if wish.length() > 0.01:
 		_accel(wish.normalized(), target * minf(wish.length(), 1.0), ACCEL, dt)
@@ -299,8 +349,7 @@ func _after_move(vy0: float, ch: bool) -> void:
 				hurt_t = 0.0
 				_snd("hurt")
 				if hp <= 0.0:
-					respawn()
-					event("WASTED")
+					_die()
 					return
 			if ch and hspeed() > SLIDE_MIN - 1.0:
 				_start_slide()
@@ -329,6 +378,153 @@ func launch(v: Vector3) -> void:
 	coyote = 0.0
 	global_position.y += 0.1
 	event("LAUNCH")
+
+func is_alive() -> bool:
+	return dead_t < 0.0
+
+func _act(a: String) -> void:
+	action = a
+	action_id += 1
+
+func _die() -> void:
+	if dead_t >= 0.0:
+		return
+	stats.hp = 0.0
+	dead_t = 0.0
+	atk_t = -1.0
+	lock_target = null
+	_act("death")
+	event("WASTED")
+
+func gain_xp(n: int, coins: int, at: Vector3) -> void:
+	money += coins
+	FX.popup(get_parent(), at, "+%d XP" % n + ("   +%d c" % coins if coins > 0 else ""), Color(0.55, 0.9, 1.0), 0.9)
+	var ups: int = stats.gain_xp(n)
+	if ups > 0:
+		event("LEVEL UP")
+		_snd("levelup")
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.2, "LEVEL %d!" % stats.level, Color(1.0, 0.85, 0.25), 1.6)
+
+func take_hit(dmg: float, crit: bool, from: Vector3) -> void:
+	if dead_t >= 0.0:
+		return
+	if iframe > 0.0:
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "dodge", Color(0.8, 0.8, 0.8), 0.8)
+		return
+	var to := from - global_position
+	to.y = 0
+	var fwd := Basis(Vector3.UP, yaw) * Vector3.FORWARD
+	if blocking and to.normalized().dot(fwd) > 0.2 and stats.sp > 5.0:
+		stats.sp -= dmg * 1.5
+		dmg = round(dmg * 0.2)
+		_snd("block")
+	else:
+		_snd("hurt", -4.0)
+		if atk_t < 0.0 and roll_t <= 0.0:
+			_act("hit")
+		velocity += -to.normalized() * 3.0
+	stats.hp -= dmg
+	hurt_t = 0.0
+	combat_t = 8.0
+	FX.popup(get_parent(), global_position + Vector3.UP * 2.0, str(int(dmg)), Color(1.0, 0.35, 0.3), 1.0)
+	if stats.hp <= 0.0:
+		_die()
+
+func _monsters_near(r: float) -> Array:
+	var out: Array = []
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if m.alive() and m.global_position.distance_to(global_position) < r:
+			out.append(m)
+	return out
+
+# attacks, dodge, block, lock-on (called every physics step before movement)
+func _combat(dt: float) -> void:
+	combat_t -= dt
+	combo_t -= dt
+	iframe -= dt
+	face_dir = Vector3.ZERO
+	if lock_target and (not is_instance_valid(lock_target) or not lock_target.alive() or lock_target.global_position.distance_to(global_position) > 28.0):
+		lock_target = null
+	if Input.is_action_just_pressed("lockon"):
+		if lock_target:
+			lock_target = null
+		else:
+			var best = null
+			var bs := 1e9
+			var look := Basis(Vector3.UP, yaw) * Vector3.FORWARD
+			for m in _monsters_near(24.0):
+				var d: Vector3 = m.global_position - global_position
+				var sc := d.length() * (2.0 - look.dot(d.normalized()))
+				if sc < bs:
+					bs = sc
+					best = m
+			lock_target = best
+	if lock_target:
+		var d := lock_target.global_position - global_position
+		yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-dt * 6.0))
+		combat_t = maxf(combat_t, 3.0)
+	blocking = Input.is_action_pressed("block") and st == GROUND and atk_t < 0.0 and roll_t <= 0.0 and stats.sp > 0.0
+	if blocking:
+		combat_t = maxf(combat_t, 3.0)
+		face_dir = Basis(Vector3.UP, yaw) * Vector3.FORWARD
+	# dodge roll: brief invulnerability
+	if roll_t > 0.0:
+		roll_t -= dt
+	elif Input.is_action_just_pressed("dodge") and (st == GROUND or st == SLIDE) and stats.sp >= 20.0 and atk_t < 0.0:
+		stats.sp -= 20.0
+		roll_dir = wish.normalized() if wish.length() > 0.2 else -(Basis(Vector3.UP, yaw) * Vector3.FORWARD)
+		roll_t = 0.5
+		iframe = 0.38
+		st = GROUND
+		_act("roll")
+		_snd("jump", -6.0, 0.7)
+	# attacks: a three-hit combo; from a sprint, a dash slash
+	if atk_t >= 0.0:
+		atk_t += dt
+		face_dir = _attack_dir()
+		if not atk_hit and atk_t >= atk_hit_at:
+			atk_hit = true
+			_strike()
+		if atk_t >= atk_dur:
+			atk_t = -1.0
+			combo_t = 0.45
+	elif Input.is_action_just_pressed("attack") and st == GROUND and roll_t <= 0.0 and stats.sp >= 8.0:
+		var dash := sprint and hspeed() > RUN
+		combo = (combo + 1) % 3 if combo_t > 0.0 else 0
+		atk_t = 0.0
+		atk_hit = false
+		atk_mult = 1.8 if dash else [1.0, 1.15, 1.5][combo]
+		atk_dur = 0.7 if dash else [0.5, 0.5, 0.75][combo]
+		atk_hit_at = 0.25 if dash else [0.2, 0.2, 0.33][combo]
+		stats.sp -= 14.0 if dash else 9.0
+		combat_t = 8.0
+		sprint = false
+		_act("heavy" if (dash or combo == 2) else ("attack" if combo == 0 else "attack2"))
+		_snd("jump", -8.0, 1.6)
+		var dir := _attack_dir()
+		velocity.x += dir.x * (6.0 if dash else 2.5)
+		velocity.z += dir.z * (6.0 if dash else 2.5)
+
+func _attack_dir() -> Vector3:
+	if lock_target:
+		var d := lock_target.global_position - global_position
+		d.y = 0
+		return d.normalized()
+	return Basis(Vector3.UP, yaw) * Vector3.FORWARD
+
+func _strike() -> void:
+	var dir := _attack_dir()
+	var hit_any := false
+	for m in _monsters_near(4.5):
+		var d: Vector3 = m.global_position - global_position
+		d.y = 0
+		var reach := 2.1 + float(m.spec.h) * 0.3
+		if d.length() < reach and (d.length() < 0.8 or dir.dot(d.normalized()) > 0.25):
+			var r: Array = Stats.roll(stats, m.stats, atk_mult, "slash")
+			m.take_hit(r[0], r[1], global_position, "slash")
+			hit_any = true
+	if hit_any:
+		_snd("kick", -4.0, 1.3)
 
 func _snd(n: String, db := 0.0, pitch := 1.0) -> void:
 	if sfx and n != "":

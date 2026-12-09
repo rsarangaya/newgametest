@@ -67,6 +67,7 @@ func _ready() -> void:
 	for npc in people:
 		npc.others = people
 	people_list = people
+	_spawn_monsters()
 	var hud: CanvasLayer = Hud.new()
 	hud.player = player
 	hud.rig = rig
@@ -110,7 +111,38 @@ var fps_t := 0.0
 var fps_low := 0
 var fps_high := 0
 
+const Monster := preload("res://scripts/monster.gd")
+# monster camps on the island: kind, centre, count (the yeti roams the southern meadow alone)
+const CAMPS := [["slime", Vector3(70, 0, -70), 5], ["slime", Vector3(-40, 0, 95), 4], ["wolf", Vector3(-110, 0, -95), 3], ["goblin", Vector3(110, 0, 60), 4],
+	["skeleton", Vector3(-30, 0, -140), 3], ["bat", Vector3(85, 0, -25), 3], ["yeti", Vector3(0, 0, 150), 1]]
+var camps: Array = []
+var camp_t := 0.0
+
+func _spawn_monsters() -> void:
+	for i in CAMPS.size():
+		camps.append({"def": CAMPS[i], "alive": []})
+		_fill_camp(i, true)
+
+func _fill_camp(i: int, initial: bool) -> void:
+	var c: Dictionary = camps[i]
+	var def: Array = c.def
+	c.alive = c.alive.filter(func(m): return is_instance_valid(m) and m.alive())
+	if not initial and player.global_position.distance_to(def[1]) < 35.0:
+		return                                             # never respawn in plain sight
+	while c.alive.size() < def[2]:
+		var m: CharacterBody3D = Monster.new()
+		add_child(m)
+		var a := randf() * TAU
+		m.setup(def[0], def[1] + Vector3(cos(a), 0.0, sin(a)) * randf_range(0.0, 6.0) + Vector3.UP * 0.2, randi())
+		m.player = player
+		c.alive.append(m)
+
 func _process(dt: float) -> void:
+	camp_t -= dt
+	if camp_t <= 0.0:
+		camp_t = 20.0
+		for i in camps.size():
+			_fill_camp(i, false)
 	var hs: float = player.hspeed()
 	post.set_shader_parameter("speed", clampf((hs - 10.5) / 9.0, 0.0, 1.0))
 	# adaptive resolution: if frames come in slow, render the 3D a little smaller (the HUD stays sharp); creep back up when there is room
@@ -129,7 +161,7 @@ func _process(dt: float) -> void:
 		get_viewport().scaling_3d_scale = res_scale
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (hud_node and hud_node.status_box and hud_node.status_box.visible):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -137,12 +169,18 @@ func _unhandled_input(e: InputEvent) -> void:
 func _inputs() -> void:
 	var map := {
 		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
-		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C], "view": [KEY_V], "respawn": [KEY_R], "help": [KEY_H],
+		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C], "view": [KEY_V], "respawn": [KEY_F9], "help": [KEY_H],
+		"attack": [KEY_F, -MOUSE_BUTTON_LEFT], "block": [KEY_G, -MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB],
 	}
 	for action in map:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
 		for k in map[action]:
+			if k < 0:                                  # negative: a mouse button
+				var mb := InputEventMouseButton.new()
+				mb.button_index = -k
+				InputMap.action_add_event(action, mb)
+				continue
 			var e := InputEventKey.new()
 			e.physical_keycode = k
 			InputMap.action_add_event(action, e)

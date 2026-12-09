@@ -15,13 +15,17 @@ Done so far:
 - Clip-driven character runs without errors (headless). Note: the importer drops the _Loop suffix (Idle, Walk, Jog_Fwd, Sprint, Jump, Crouch_Fwd...) and loops those clips itself.
 - Collision layers: 1 world, 2 player (mask 1|3), 3 characters (NPCs now CharacterBody3D capsules r 0.3, mask world+player+characters; monsters will use it too). Player mantle/climb rays, the room check and the camera ray test the world only; jump pads detect players and characters. NPC test and movement test unchanged.
 
+- Combat core built (headless-verified with tests/combattest.gd: 5 slimes killed in 16 s, XP/coins gained, level 2 reached, slimes deal damage):
+  - `scripts/stats.gd`: STR/VIT/AGI/DEX/INT/MND/LUK, level/XP (30*lv^1.55), 3 points per level, HP/MP/stamina, ATK/M.ATK/DEF/M.DEF/crit, resistances per damage type, damage roll, regen.
+  - `scripts/player.gd` _combat(): LMB/F attack (3-hit combo, sprint = dash slash), RMB/G block (80% less damage, costs stamina), R dodge roll (i-frames 0.38 s), Q lock-on (nearest in view, camera follows), take_hit, death (Death01, "Ya dead idiot", respawn after 3.2 s, lose 10% money), gain_xp with level-up popup and sound. Respawn moved to F9. LMB drag looks around when the pointer is not locked.
+  - `scripts/monster.gd`: kinds slime, wolf, goblin (greendemon), skeleton, bat (flies), yeti (big, 4.4 m, Lv10); wander/notice/chase/attack (hit at 45% of the swing)/stagger/return-and-heal/death; clips found by keyword; health bars; models scaled to height; resistances and weaknesses per kind. Models in `godot/assets/monsters/*.glb` (converted by `tools/blender/convert_fbx.py`).
+  - `scripts/main.gd` CAMPS: slimes (70,-70) and (-40,95), wolves (-110,-95), goblins (110,60), skeletons (-30,-140), bats (85,-25), yeti (0,150); refilled every 20 s when the player is 35 m+ away.
+  - `scripts/fx.gd` floating numbers; `character.gd` faces the attack/lock direction, shows a placeholder box sword on RightHand while the weapon is drawn, Sword_Idle in combat; HUD: HP/MP/stamina bars, level + XP bar above the minimap, lock-on mark; Tab status window with + buttons for points.
+
 Next steps, in order:
-1. Tune clip speed scales in the browser (feet sliding): walk 1.45, jog 4.3, sprint 7.4 m/s per clip are guesses.
-3. Stats on player and monsters (HP, MP, stamina, level, XP, STR/VIT/AGI/DEX/INT/MND/LUK, resistances), status window (Tab).
-4. Sword combat: light combo, heavy, dodge roll (i-frames), block, lock-on; sword model on RightHand (BoneAttachment3D); damage numbers; hit reactions.
-5. Monsters: convert FBX to glb in Blender (slime, wolf, goblin-like: GreenDemon/Demon, skeleton, bat; Yeti/Cyclops as a big one), wander/notice/chase/attack AI, health bars, XP and loot.
-6. HUD: HP/MP/stamina bars, level and XP, lock-on reticle.
-7. Play-test with real input in the browser pane (click to focus; drag-to-look fallback still to add since pointer lock fails in the pane), fix bugs, check performance, deploy to docs/.
+1. Web build and play-test with real input (click, keys, drag-look): check clip speeds/foot sliding, sword orientation in the hand, monster facing (model forward assumed +Z), monster scale, combat feel, HUD, collisions; fix bugs.
+2. Performance check with all monsters and NPCs.
+3. Deploy to docs/, commit, update PLANS (Phase 1 done) and start Phase 2.
 
 ## 2026-12-09: fast travel by town signposts
 

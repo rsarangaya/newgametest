@@ -1,0 +1,303 @@
+extends CharacterBody3D
+# A monster: a solid capsule on the characters layer with RPG stats and a simple AI: wander near home, notice the player, chase,
+# attack with a telegraphed wind-up, stagger when hit (big monsters shrug it off), die, drop XP and money. Models are Quaternius
+# CC0 packs converted by tools/blender/convert_fbx.py; clips are found by keyword so any of those models works.
+
+const Stats := preload("res://scripts/stats.gd")
+const FX := preload("res://scripts/fx.gd")
+
+# kind -> model, height (m), level, stats, walk/run speed, sight, attack range, attack power, xp, money, resistances, extras
+const KINDS := {
+	"slime": {"model": "slime", "h": 0.75, "lv": 1, "st": {"STR": 4, "VIT": 2}, "walk": 1.2, "run": 2.6, "sight": 7.0, "range": 1.3, "mult": 1.0,
+		"xp": 12, "money": 3, "res": {"blunt": 0.5, "slash": -0.15, "fire": -0.3}, "shy": true},
+	"wolf": {"model": "wolf", "h": 0.95, "lv": 3, "st": {"STR": 7, "VIT": 4, "AGI": 10}, "walk": 1.8, "run": 7.0, "sight": 16.0, "range": 1.7, "mult": 1.0,
+		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true},
+	"goblin": {"model": "greendemon", "h": 1.15, "lv": 4, "st": {"STR": 8, "VIT": 6, "DEX": 8}, "walk": 1.6, "run": 4.6, "sight": 14.0, "range": 1.5, "mult": 1.1,
+		"xp": 34, "money": 9, "res": {"dark": 0.3, "light": -0.3}},
+	"skeleton": {"model": "skeleton", "h": 1.8, "lv": 5, "st": {"STR": 10, "VIT": 6}, "walk": 1.4, "run": 3.8, "sight": 13.0, "range": 1.8, "mult": 1.2,
+		"xp": 44, "money": 6, "res": {"pierce": 0.4, "slash": 0.15, "blunt": -0.4, "light": -0.5, "dark": 0.5}},
+	"bat": {"model": "bat", "h": 0.55, "lv": 2, "st": {"STR": 5, "VIT": 2, "AGI": 12}, "walk": 2.5, "run": 5.0, "sight": 12.0, "range": 1.4, "mult": 0.8,
+		"xp": 16, "money": 1, "res": {"wind": -0.4, "earth": 0.5}, "fly": 2.2},
+	"yeti": {"model": "yeti", "h": 4.4, "lv": 10, "st": {"STR": 22, "VIT": 30}, "walk": 1.5, "run": 4.2, "sight": 22.0, "range": 3.4, "mult": 1.7,
+		"xp": 420, "money": 140, "res": {"ice": 0.8, "fire": -0.5}, "big": true},
+}
+
+var kind := ""
+var spec: Dictionary
+var stats
+var player
+var home := Vector3.ZERO
+var state := "wander"
+var target := Vector3.ZERO
+var wait := 0.0
+var atk_cd := 0.0
+var atk_t := -1.0
+var atk_hit := false
+var stagger := 0.0
+var dead_t := -1.0
+var yaw := 0.0
+var aggro := false
+var model: Node3D
+var ap: AnimationPlayer
+var clips := {}
+var bar: Node3D
+var bar_fg: MeshInstance3D
+var bar_t := 0.0
+var lunge := 0.0
+var rng := RandomNumberGenerator.new()
+
+func setup(k: String, at: Vector3, seed: int) -> void:
+	kind = k
+	spec = KINDS[k]
+	rng.seed = seed
+	stats = Stats.new(spec.lv, spec.st)
+	for t in spec.get("res", {}):
+		stats.resist[t] = spec.res[t]
+	home = at
+	position = at
+	add_to_group("monsters")
+	collision_layer = 4
+	collision_mask = 1 | 2 | 4
+	var r := clampf(spec.h * 0.32, 0.25, 1.3)
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = r
+	cap.height = maxf(spec.h, r * 2.0)
+	cs.shape = cap
+	cs.position.y = cap.height * 0.5
+	add_child(cs)
+	model = (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
+	add_child(model)
+	var aabb := _aabb(model)
+	var s: float = spec.h / maxf(aabb.size.y, 0.01)
+	model.scale = Vector3.ONE * s
+	model.position.y = -aabb.position.y * s
+	ap = model.find_child("AnimationPlayer", true, false)
+	if ap:
+		var names := ap.get_animation_list()
+		var roles := {"idle": ["Idle", "Flying"], "walk": ["Walk", "Flying", "Running"], "run": ["Run", "Running", "Walk", "Flying"],
+				"attack": ["Attack", "Bite_Front", "Punch", "Headbutt"], "hit": ["Hit"], "death": ["Death"]}
+		for role in roles:
+			for key in roles[role]:
+				var found := ""
+				for n in names:
+					if str(n).contains(key):
+						found = n
+						break
+				if found != "":
+					clips[role] = found
+					break
+		for n in names:
+			var a := ap.get_animation(n)
+			if str(n).contains("Death") or str(n).contains("Attack") or str(n).contains("Bite") or str(n).contains("Hit"):
+				a.loop_mode = Animation.LOOP_NONE
+			else:
+				a.loop_mode = Animation.LOOP_LINEAR
+	_toon(model)
+	_make_bar()
+	_anim("idle")
+	target = _wander_point()
+
+func _aabb(n: Node) -> AABB:
+	var box := AABB()
+	var first := true
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = (mi as MeshInstance3D).get_aabb()
+		var t: Transform3D = (mi as Node3D).transform
+		var p: Node = mi.get_parent()
+		while p and p != n:
+			if p is Node3D:
+				t = (p as Node3D).transform * t
+			p = p.get_parent()
+		b = t * b
+		box = b if first else box.merge(b)
+		first = false
+	return box
+
+func _toon(n: Node) -> void:
+	const Toon := preload("res://scripts/toon.gd")
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for s in m.mesh.get_surface_count():
+			var src = m.mesh.surface_get_material(s)
+			var col: Color = src.albedo_color if src is StandardMaterial3D else Color(0.7, 0.7, 0.7)
+			var tex: Texture2D = src.albedo_texture if src is StandardMaterial3D else null
+			var mat := Toon.mat(col, false, {"width": 1.6, "rim": 0.4})
+			if tex:
+				mat = mat.duplicate()
+				mat.set_shader_parameter("use_tex", true)
+				mat.set_shader_parameter("albedo_tex", tex)
+			m.set_surface_override_material(s, mat)
+
+func _make_bar() -> void:
+	bar = Node3D.new()
+	bar.position.y = spec.h + 0.35
+	add_child(bar)
+	for i in 2:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.9 if spec.get("big", false) == false else 2.0, 0.09)
+		q.mesh = qm
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.no_depth_test = true
+		mat.render_priority = 10 + i
+		mat.albedo_color = Color(0.1, 0.05, 0.08) if i == 0 else Color(0.85, 0.15, 0.15)
+		q.material_override = mat
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bar.add_child(q)
+		if i == 1:
+			bar_fg = q
+	bar.visible = false
+
+func _anim(role: String, speed := 1.0, restart := false) -> void:
+	if ap == null or not clips.has(role):
+		return
+	var c: String = clips[role]
+	if restart or ap.current_animation != c:
+		ap.play(c, 0.15)
+		if restart:
+			ap.seek(0.0, true)
+	ap.speed_scale = speed
+
+func _wander_point() -> Vector3:
+	var a := rng.randf() * TAU
+	return home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(2.0, 9.0)
+
+func alive() -> bool:
+	return dead_t < 0.0
+
+func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash") -> void:
+	if not alive():
+		return
+	stats.hp -= dmg
+	FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.2), str(int(dmg)) + ("!" if crit else ""), Color(1.0, 0.85, 0.2) if crit else Color.WHITE, 1.3 if crit else 1.0)
+	bar_t = 6.0
+	aggro = true
+	state = "chase"
+	if stats.hp <= 0.0:
+		_die()
+		return
+	if not spec.get("big", false):
+		stagger = 0.35
+		atk_t = -1.0
+		var away := (global_position - from)
+		away.y = 0
+		velocity += away.normalized() * 3.5
+		_anim("hit", 1.4, true)
+
+func _die() -> void:
+	dead_t = 0.0
+	stats.hp = 0.0
+	collision_layer = 0
+	collision_mask = 1
+	bar.visible = false
+	_anim("death", 1.0, true)
+	if player and player.has_method("gain_xp"):
+		player.gain_xp(spec.xp, spec.money, global_position + Vector3.UP * spec.h)
+
+func _physics_process(dt: float) -> void:
+	if not alive():
+		dead_t += dt
+		if not clips.has("death"):                     # no death clip: tip over
+			model.rotation.z = lerpf(model.rotation.z, PI * 0.5, 1.0 - exp(-dt * 6.0))
+		velocity = Vector3(0, velocity.y - 19.0 * dt, 0) if not is_on_floor() else Vector3.ZERO
+		move_and_slide()
+		if dead_t > 4.0:
+			model.position.y -= dt * 0.6
+		if dead_t > 6.0:
+			queue_free()
+		return
+	atk_cd -= dt
+	stagger -= dt
+	bar_t -= dt
+	var pp: Vector3 = player.global_position if player else global_position + Vector3(999, 0, 0)
+	var to_p := pp - global_position
+	to_p.y = 0
+	var dist := to_p.length()
+	var player_ok: bool = player != null and player.is_alive()
+	var want := Vector3.ZERO
+	var speed: float = spec.walk
+	# notice the player (shy monsters only when close or when hit)
+	if state != "chase" and player_ok and dist < (spec.sight * (0.45 if spec.get("shy", false) and not aggro else 1.0)):
+		state = "chase"
+	if state == "chase":
+		if not player_ok or dist > spec.sight * 2.0 or global_position.distance_to(home) > 40.0:
+			state = "return"
+			aggro = false
+		elif atk_t >= 0.0:
+			pass
+		elif dist <= spec.range and atk_cd <= 0.0 and stagger <= 0.0:
+			atk_t = 0.0
+			atk_hit = false
+			atk_cd = 1.4 + rng.randf() * 0.8
+			_anim("attack", 1.0, true)
+			if spec.get("lunge", false):
+				lunge = 0.25
+		elif dist > spec.range * 0.8:
+			want = to_p.normalized()
+			speed = spec.run
+	elif state == "return":
+		var th := home - global_position
+		th.y = 0
+		if th.length() < 2.0:
+			state = "wander"
+			stats.hp = stats.max_hp()
+		else:
+			want = th.normalized()
+			speed = spec.run * 0.7
+	else:
+		var tw := target - global_position
+		tw.y = 0
+		if wait > 0.0:
+			wait -= dt
+		elif tw.length() < 0.8:
+			wait = rng.randf_range(1.5, 5.0)
+			target = _wander_point()
+		else:
+			want = tw.normalized()
+	# attacking: wind-up, strike at 45%, recover
+	if atk_t >= 0.0:
+		atk_t += dt
+		if to_p.length() > 0.1:
+			yaw = lerp_angle(yaw, atan2(to_p.x, to_p.z), 1.0 - exp(-dt * 8.0))
+		if lunge > 0.0:
+			lunge -= dt
+			want = to_p.normalized() * 2.2
+			speed = spec.run
+		var dur := 0.9 if not spec.get("big", false) else 1.4
+		if not atk_hit and atk_t > dur * 0.45:
+			atk_hit = true
+			if player_ok and dist < spec.range * 1.3:
+				var r: Array = Stats.roll(stats, player.stats, spec.mult, "blunt")
+				player.take_hit(r[0], r[1], global_position)
+		if atk_t > dur:
+			atk_t = -1.0
+	if stagger > 0.0:
+		want = Vector3.ZERO
+	var h := Vector3(velocity.x, 0, velocity.z).lerp(want * speed, 1.0 - exp(-dt * 8.0))
+	velocity.x = h.x
+	velocity.z = h.z
+	if spec.has("fly"):
+		var gy := home.y + float(spec.fly) + (0.0 if state != "chase" else -0.8)
+		velocity.y = (gy - global_position.y) * 2.0
+	else:
+		velocity.y = -1.0 if is_on_floor() else velocity.y - 19.0 * dt
+	move_and_slide()
+	if h.length() > 0.3 and atk_t < 0.0:
+		yaw = lerp_angle(yaw, atan2(h.x, h.z), 1.0 - exp(-dt * 10.0))
+	rotation.y = yaw
+	if atk_t < 0.0 and stagger <= 0.0:
+		var hs := h.length()
+		if hs > spec.walk * 1.4:
+			_anim("run", hs / spec.run * 1.2)
+		elif hs > 0.3:
+			_anim("walk", hs / spec.walk)
+		else:
+			_anim("idle")
+	bar.visible = bar_t > 0.0 or (player and player.lock_target == self)
+	if bar.visible:
+		var f := clampf(stats.hp / stats.max_hp(), 0.0, 1.0)
+		bar_fg.scale.x = maxf(f, 0.001)
+		bar_fg.position.x = -(1.0 - f) * (bar_fg.mesh as QuadMesh).size.x * 0.5 * 0.0

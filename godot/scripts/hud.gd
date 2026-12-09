@@ -24,6 +24,11 @@ var help_t := 14.0
 var wasted_t := 0.0
 var last_event_t := 0.0
 var map_t := 0.0
+var status_box: PanelContainer
+var status_title: Label
+var status_lines: Label
+var stat_rows := {}
+var lock_ui: Control
 var shot := false                          # ?shot=1: no click-to-play box or help, for screenshots
 
 const MAP_W := 300.0
@@ -60,6 +65,11 @@ func _ready() -> void:
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bars.draw.connect(_draw_bars)
 	root.add_child(bars)
+	lock_ui = Control.new()
+	lock_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lock_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lock_ui.draw.connect(_draw_lock)
+	root.add_child(lock_ui)
 	money_lbl = _label(font_money, 40, Color("f0f0f0"), 10)
 	add_lbl = _label(font_money, 28, Color("7ecf6a"), 8)
 	sub_lbl = _label(font, 26, Color.WHITE, 7)
@@ -102,6 +112,14 @@ func _label(f: Font, size: int, c: Color, ow: int, parent: Node = null) -> Label
 	return l
 
 func _process(dt: float) -> void:
+	if status_box == null:
+		_build_status()
+	lock_ui.queue_redraw()
+	if Input.is_action_just_pressed("status"):
+		status_box.visible = not status_box.visible
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if status_box.visible else Input.MOUSE_MODE_CAPTURED
+	if status_box.visible:
+		_update_status()
 	var vs := root.get_viewport_rect().size
 	map.position = Vector2(28, vs.y - 34 - MAP_H)
 	bars.position = Vector2(28, vs.y - 28)
@@ -146,7 +164,7 @@ func _process(dt: float) -> void:
 		var ss := sub_lbl.get_minimum_size()
 		sub_lbl.position = Vector2(vs.x * 0.5 - ss.x * 0.5, vs.y - 92)
 	# click to play
-	card.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not shot
+	card.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not shot and not status_box.visible
 	if shot:
 		help_t = 0.0
 	if card.visible:
@@ -221,15 +239,75 @@ func _edge(centre: Vector2, rel: Vector2, inset: float) -> Vector2:
 	return centre + rel * k
 
 func _draw_bars() -> void:
+	var st = player.stats
 	var w := MAP_W
 	var h := 8.0
 	var gap := 3.0
 	var hw := w * 0.5 - gap
 	var qw := w * 0.25 - gap
-	var hp: float = player.hp
-	var ready := 1.0 - clampf(player.slide_cd / 1.5, 0.0, 1.0)
+	var hpf := clampf(st.hp / st.max_hp(), 0.0, 1.0)
 	bars.draw_rect(Rect2(0, 0, hw, h), Color(0.12, 0.25, 0.12, 0.85))
-	bars.draw_rect(Rect2(0, 0, hw * clampf(hp / 100.0, 0.0, 1.0), h), Color("57b04a") if hp > 30.0 else Color("c8282d"))
-	bars.draw_rect(Rect2(hw + gap, 0, qw, h), Color(0.1, 0.2, 0.3, 0.85))
+	bars.draw_rect(Rect2(0, 0, hw * hpf, h), Color("57b04a") if hpf > 0.3 else Color("c8282d"))
+	bars.draw_rect(Rect2(hw + gap, 0, qw, h), Color(0.08, 0.14, 0.3, 0.85))
+	bars.draw_rect(Rect2(hw + gap, 0, qw * clampf(st.mp / st.max_mp(), 0.0, 1.0), h), Color("3d7fe0"))
 	bars.draw_rect(Rect2(hw + qw + gap * 2.0, 0, qw, h), Color(0.3, 0.25, 0.05, 0.85))
-	bars.draw_rect(Rect2(hw + qw + gap * 2.0, 0, qw * ready, h), Color("f0c419"))
+	bars.draw_rect(Rect2(hw + qw + gap * 2.0, 0, qw * clampf(st.sp / st.max_sp(), 0.0, 1.0), h), Color("f0c419"))
+	# level and XP, just above the minimap
+	bars.draw_rect(Rect2(0, -MAP_H - 10.0, w, 4.0), Color(0.05, 0.05, 0.1, 0.8))
+	bars.draw_rect(Rect2(0, -MAP_H - 10.0, w * clampf(float(st.xp) / float(st.xp_next()), 0.0, 1.0), 4.0), Color("8fd8ff"))
+	bars.draw_string(font, Vector2(2, -MAP_H - 16.0), "Lv %d" % st.level + ("   +%d points (Tab)" % st.points if st.points > 0 else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+
+# the lock-on mark over the target
+func _draw_lock() -> void:
+	var t = player.lock_target
+	if t == null or not is_instance_valid(t):
+		return
+	var cam := root.get_viewport().get_camera_3d()
+	var p: Vector3 = t.global_position + Vector3.UP * float(t.spec.h) * 0.6
+	if cam == null or cam.is_position_behind(p):
+		return
+	var c := cam.unproject_position(p)
+	var r := 16.0 + sin(Time.get_ticks_msec() * 0.008) * 2.0
+	lock_ui.draw_arc(c, r, 0, TAU, 24, Color(1.0, 0.85, 0.3, 0.95), 2.5)
+	for k in 4:
+		var a := k * PI * 0.5 + PI * 0.25
+		lock_ui.draw_line(c + Vector2(cos(a), sin(a)) * (r + 3.0), c + Vector2(cos(a), sin(a)) * (r + 10.0), Color(1.0, 0.85, 0.3, 0.95), 2.5)
+
+# the status window (Tab): an isekai-style stat sheet; spend points with the + buttons
+func _build_status() -> void:
+	status_box = _box(Color(0.06, 0.1, 0.2, 0.88))
+	var sb := status_box.get_theme_stylebox("panel") as StyleBoxFlat
+	sb.border_color = Color("7fc8ff")
+	sb.set_border_width_all(2)
+	var v := VBoxContainer.new()
+	status_box.add_child(v)
+	status_title = _label(font_money, 26, Color("bfe6ff"), 6, v)
+	status_lines = _label(font, 17, Color.WHITE, 4, v)
+	for k in ["STR", "VIT", "AGI", "DEX", "INT", "MND", "LUK"]:
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		var l := _label(font, 18, Color.WHITE, 4, row)
+		l.custom_minimum_size = Vector2(170, 0)
+		var b := Button.new()
+		b.text = "+"
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func():
+			if player.stats.points > 0:
+				player.stats.points -= 1
+				player.stats.base[k] += 1)
+		row.add_child(b)
+		stat_rows[k] = [l, b]
+	status_box.visible = false
+
+func _update_status() -> void:
+	var st = player.stats
+	status_title.text = "STATUS    Lv %d" % st.level
+	status_lines.text = "HP %d / %d    MP %d / %d    Stamina %d
+ATK %d   M.ATK %d   DEF %d   M.DEF %d   Crit %d%%
+XP %d / %d    Points: %d" % [st.hp, st.max_hp(), st.mp, st.max_mp(), st.max_sp(), st.patk(), st.matk(), st.pdef(), st.mdef(), int(st.crit() * 100.0), st.xp, st.xp_next(), st.points]
+	for k in stat_rows:
+		stat_rows[k][0].text = "%s   %d" % [k, st.base[k]]
+		stat_rows[k][1].disabled = st.points <= 0
+	var vs := root.get_viewport_rect().size
+	var cs := status_box.get_combined_minimum_size()
+	status_box.position = Vector2(vs.x * 0.5 - cs.x * 0.5, vs.y * 0.45 - cs.y * 0.5)
