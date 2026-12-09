@@ -9,9 +9,9 @@ const FX := preload("res://scripts/fx.gd")
 # kind -> model, height (m), level, stats, walk/run speed, sight, attack range, attack power, xp, money, resistances, extras
 const KINDS := {
 	"slime": {"model": "slime", "h": 0.75, "lv": 1, "st": {"STR": 4, "VIT": 2}, "walk": 1.2, "run": 2.6, "sight": 7.0, "range": 1.3, "mult": 1.0,
-		"xp": 12, "money": 3, "res": {"blunt": 0.5, "slash": -0.15, "fire": -0.3}, "shy": true},
+		"xp": 12, "money": 3, "res": {"blunt": 0.5, "slash": -0.15, "fire": -0.3}, "shy": true, "hue": 0.57},
 	"wolf": {"model": "wolf", "h": 0.95, "lv": 3, "st": {"STR": 7, "VIT": 4, "AGI": 10}, "walk": 1.8, "run": 7.0, "sight": 16.0, "range": 1.7, "mult": 1.0,
-		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true},
+		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true, "color": Color(0.46, 0.43, 0.47)},
 	"goblin": {"model": "greendemon", "h": 1.15, "lv": 4, "st": {"STR": 8, "VIT": 6, "DEX": 8}, "walk": 1.6, "run": 4.6, "sight": 14.0, "range": 1.5, "mult": 1.1,
 		"xp": 34, "money": 9, "res": {"dark": 0.3, "light": -0.3}},
 	"skeleton": {"model": "skeleton", "h": 1.8, "lv": 5, "st": {"STR": 10, "VIT": 6}, "walk": 1.4, "run": 3.8, "sight": 13.0, "range": 1.8, "mult": 1.2,
@@ -44,6 +44,7 @@ var bar: Node3D
 var bar_fg: MeshInstance3D
 var bar_t := 0.0
 var lunge := 0.0
+var radius := 0.3
 var rng := RandomNumberGenerator.new()
 
 func setup(k: String, at: Vector3, seed: int) -> void:
@@ -58,20 +59,21 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	add_to_group("monsters")
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4
-	var r := clampf(spec.h * 0.32, 0.25, 1.3)
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = r
-	cap.height = maxf(spec.h, r * 2.0)
-	cs.shape = cap
-	cs.position.y = cap.height * 0.5
-	add_child(cs)
 	model = (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
 	add_child(model)
 	var aabb := _aabb(model)
 	var s: float = spec.h / maxf(aabb.size.y, 0.01)
 	model.scale = Vector3.ONE * s
 	model.position.y = -aabb.position.y * s
+	# the body is as wide as the model (long wolves, the round yeti), so nothing walks through its silhouette
+	radius = clampf(maxf(aabb.size.x, aabb.size.z) * s * 0.42, 0.25, 2.0)
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = radius
+	cap.height = maxf(spec.h if not spec.has("fly") else spec.h * 0.8, radius * 2.0)
+	cs.shape = cap
+	cs.position.y = cap.height * 0.5
+	add_child(cs)
 	ap = model.find_child("AnimationPlayer", true, false)
 	if ap:
 		var names := ap.get_animation_list()
@@ -122,12 +124,18 @@ func _toon(n: Node) -> void:
 			var src = m.mesh.surface_get_material(s)
 			var col: Color = src.albedo_color if src is StandardMaterial3D else Color(0.7, 0.7, 0.7)
 			var tex: Texture2D = src.albedo_texture if src is StandardMaterial3D else null
+			if spec.has("hue") and col.s > 0.25:          # recolour (e.g. blue slimes that stand out from the grass)
+				col = Color.from_hsv(spec.hue, maxf(col.s, 0.55), col.v)
+			if spec.has("color") and tex == null:          # models with no texture or colour of their own (the wolf)
+				col = spec.color
 			var mat := Toon.mat(col, false, {"width": 1.6, "rim": 0.4})
 			if tex:
 				mat = mat.duplicate()
 				mat.set_shader_parameter("use_tex", true)
 				mat.set_shader_parameter("albedo_tex", tex)
 			m.set_surface_override_material(s, mat)
+		m.visibility_range_end = 80.0 + spec.h * 15.0         # not drawn when far away (bosses stay visible longer)
+		m.visibility_range_end_margin = 5.0
 
 func _make_bar() -> void:
 	bar = Node3D.new()
@@ -216,6 +224,12 @@ func _physics_process(dt: float) -> void:
 	var to_p := pp - global_position
 	to_p.y = 0
 	var dist := to_p.length()
+	if dist > 90.0 and state == "wander" and is_on_floor():     # far from the player: sleep (saves physics and animation)
+		if ap:
+			ap.active = false
+		return
+	if ap and not ap.active:
+		ap.active = true
 	var player_ok: bool = player != null and player.is_alive()
 	var want := Vector3.ZERO
 	var speed: float = spec.walk

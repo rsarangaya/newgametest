@@ -117,7 +117,7 @@ const CAMPS := [["slime", Vector3(70, 0, -70), 5], ["slime", Vector3(-40, 0, 95)
 	["skeleton", Vector3(-30, 0, -140), 3], ["bat", Vector3(85, 0, -25), 3], ["yeti", Vector3(0, 0, 150), 1]]
 var camps: Array = []
 var camp_t := 0.0
-
+var was_captured := false
 func _spawn_monsters() -> void:
 	for i in CAMPS.size():
 		camps.append({"def": CAMPS[i], "alive": []})
@@ -138,6 +138,10 @@ func _fill_camp(i: int, initial: bool) -> void:
 		c.alive.append(m)
 
 func _process(dt: float) -> void:
+	var cap := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if was_captured and not cap and hud_node:       # the browser released the pointer (Esc): show the card again
+		hud_node.playing = false
+	was_captured = cap
 	camp_t -= dt
 	if camp_t <= 0.0:
 		camp_t = 20.0
@@ -162,15 +166,21 @@ func _process(dt: float) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (hud_node and hud_node.status_box and hud_node.status_box.visible):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if not Engine.has_meta("no_capture"):
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if hud_node and not hud_node.playing:
+			player.click_grace = 0.3                # the click that starts play is not an attack
+			hud_node.playing = true                 # hide the card even if the browser refuses pointer lock
 	elif e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if hud_node:
+			hud_node.playing = false
 
 func _inputs() -> void:
 	var map := {
 		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C], "view": [KEY_V], "respawn": [KEY_F9], "help": [KEY_H],
-		"attack": [KEY_F, -MOUSE_BUTTON_LEFT], "block": [KEY_G, -MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB],
+		"attack": [KEY_F], "attack_m": [-MOUSE_BUTTON_LEFT], "block": [KEY_G], "block_m": [-MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB],
 	}
 	for action in map:
 		if not InputMap.has_action(action):

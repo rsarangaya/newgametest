@@ -160,6 +160,8 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 	if aid != null and int(aid) != last_aid:
 		last_aid = int(aid)
 		var act: String = str(driver.get("action"))
+		holding = false                         # any new request (even "", e.g. on respawn) ends a held pose like death
+		action_left = 0.0
 		if ACTIONS.has(act):
 			var A: Array = ACTIONS[act]
 			ap.active = true

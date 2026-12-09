@@ -34,7 +34,8 @@ import_script/path=""
 _subresources={
 "nodes": {
 "PATH:npc_Office worker/Skeleton3D": {
-"retarget/bone_map": Resource("res://retarget/vroid_bonemap.tres")
+"retarget/bone_map": Resource("res://retarget/vroid_bonemap.tres"),
+"retarget/rest_fixer/fix_silhouette/enable": true
 }
 }
 }

@@ -6,6 +6,7 @@ extends CanvasLayer
 const P := preload("res://scripts/player.gd")
 
 var player
+var playing := false
 var rig
 var level
 var font: FontVariation
@@ -77,7 +78,7 @@ func _ready() -> void:
 	wasted_lbl.text = "Ya dead idiot"
 	help_box = _box(Color(0, 0, 0, 0.72))
 	help = _label(font, 17, Color.WHITE, 0, help_box)
-	help.text = "Move  WASD    Look  MOUSE    Jump  SPACE\nSprint  SHIFT    Slide / crouch  C\nHold SPACE into a wall to climb, tap it to kick off\nCamera  V    Respawn  R    This box  H"
+	help.text = "Move  WASD    Look  MOUSE (or drag)    Jump  SPACE    Sprint  SHIFT\nAttack  LEFT CLICK / F    Block  RIGHT CLICK / G    Dodge  R    Lock on  Q\nSlide / crouch  C    Climb: hold SPACE into a wall    Status  TAB\nCamera  V    Respawn  F9    This box  H"
 	card = _box(Color(0, 0, 0, 0.78))
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -117,7 +118,10 @@ func _process(dt: float) -> void:
 	lock_ui.queue_redraw()
 	if Input.is_action_just_pressed("status"):
 		status_box.visible = not status_box.visible
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if status_box.visible else Input.MOUSE_MODE_CAPTURED
+		if status_box.visible:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif playing and not Engine.has_meta("no_capture"):
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if status_box.visible:
 		_update_status()
 	var vs := root.get_viewport_rect().size
@@ -164,7 +168,7 @@ func _process(dt: float) -> void:
 		var ss := sub_lbl.get_minimum_size()
 		sub_lbl.position = Vector2(vs.x * 0.5 - ss.x * 0.5, vs.y - 92)
 	# click to play
-	card.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not shot and not status_box.visible
+	card.visible = not playing and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not shot and not status_box.visible
 	if shot:
 		help_t = 0.0
 	if card.visible:
@@ -201,6 +205,17 @@ func _draw_map() -> void:
 						q.append(q[0])
 						map.draw_polyline(q, Color(0.55, 0.55, 0.55), 1.0 / s)
 	map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# monsters: small red dots, only while on the map (bosses bigger)
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if not m.alive():
+			continue
+		var mp: Vector3 = m.global_position
+		var mr: Vector2 = (Vector2(mp.x, mp.z) - me).rotated(yaw) * s
+		var ma := centre + mr
+		if ma.x > 4 and ma.y > 4 and ma.x < MAP_W - 4 and ma.y < MAP_H - 4:
+			var big: bool = m.spec.get("big", false)
+			map.draw_circle(ma, 4.5 if big else 3.0, Color(0, 0, 0, 0.8))
+			map.draw_circle(ma, 3.3 if big else 2.0, Color(0.95, 0.2, 0.2))
 	# blips: on the map, or pinned to its edge in their direction
 	if level:
 		for b in level.blips:

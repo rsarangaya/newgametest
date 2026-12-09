@@ -88,6 +88,10 @@ var blocking := false
 var lock_target: Node3D = null
 var dead_t := -1.0
 var face_dir := Vector3.ZERO
+var click_grace := 0.0
+var free_press := 0                     # mouse not captured: click vs drag
+var free_drag := 0.0
+var free_click := false
 var combat: bool:
 	get: return combat_t > 0.0
 var money := 0
@@ -123,10 +127,21 @@ func respawn() -> void:
 	dead_t = -1.0
 	atk_t = -1.0
 	roll_t = 0.0
+	_act("")                                   # stand back up (clears the held death pose)
+	combat_t = 0.0                             # sword sheathed
 	lock_target = null
 	_set_crouch(false)
 
 func _unhandled_input(e: InputEvent) -> void:
+	# without pointer lock, a quick left click (no drag) is an attack and a drag looks around
+	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if e.pressed:
+			free_press = Time.get_ticks_msec()
+			free_drag = 0.0
+		elif free_drag < 8.0 and Time.get_ticks_msec() - free_press < 300 and click_grace <= 0.0:
+			free_click = true
+	if e is InputEventMouseMotion and (e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT != 0:
+		free_drag += (e as InputEventMouseMotion).relative.length()
 	var drag: bool = e is InputEventMouseMotion and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and (e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT != 0
 	if e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or drag):
 		var m := e as InputEventMouseMotion
@@ -426,7 +441,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3) -> void:
 	stats.hp -= dmg
 	hurt_t = 0.0
 	combat_t = 8.0
-	FX.popup(get_parent(), global_position + Vector3.UP * 2.0, str(int(dmg)), Color(1.0, 0.35, 0.3), 1.0)
+	FX.popup(get_parent(), global_position + Vector3.UP * 1.4, str(int(dmg)), Color(1.0, 0.35, 0.3), 1.0)   # at the shoulder: higher floats off screen
 	if stats.hp <= 0.0:
 		_die()
 
@@ -441,6 +456,11 @@ func _monsters_near(r: float) -> Array:
 func _combat(dt: float) -> void:
 	combat_t -= dt
 	combo_t -= dt
+	click_grace -= dt
+	var mouse_ok := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and click_grace <= 0.0     # without pointer lock, left-drag looks around
+	var attack_pressed := Input.is_action_just_pressed("attack") or (mouse_ok and Input.is_action_just_pressed("attack_m")) or free_click
+	free_click = false
+	var block_held := Input.is_action_pressed("block") or (mouse_ok and Input.is_action_pressed("block_m"))
 	iframe -= dt
 	face_dir = Vector3.ZERO
 	if lock_target and (not is_instance_valid(lock_target) or not lock_target.alive() or lock_target.global_position.distance_to(global_position) > 28.0):
@@ -463,7 +483,7 @@ func _combat(dt: float) -> void:
 		var d := lock_target.global_position - global_position
 		yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-dt * 6.0))
 		combat_t = maxf(combat_t, 3.0)
-	blocking = Input.is_action_pressed("block") and st == GROUND and atk_t < 0.0 and roll_t <= 0.0 and stats.sp > 0.0
+	blocking = block_held and st == GROUND and atk_t < 0.0 and roll_t <= 0.0 and stats.sp > 0.0
 	if blocking:
 		combat_t = maxf(combat_t, 3.0)
 		face_dir = Basis(Vector3.UP, yaw) * Vector3.FORWARD
@@ -488,7 +508,7 @@ func _combat(dt: float) -> void:
 		if atk_t >= atk_dur:
 			atk_t = -1.0
 			combo_t = 0.45
-	elif Input.is_action_just_pressed("attack") and st == GROUND and roll_t <= 0.0 and stats.sp >= 8.0:
+	elif attack_pressed and st == GROUND and roll_t <= 0.0 and stats.sp >= 8.0:
 		var dash := sprint and hspeed() > RUN
 		combo = (combo + 1) % 3 if combo_t > 0.0 else 0
 		atk_t = 0.0
@@ -515,10 +535,10 @@ func _attack_dir() -> Vector3:
 func _strike() -> void:
 	var dir := _attack_dir()
 	var hit_any := false
-	for m in _monsters_near(4.5):
+	for m in _monsters_near(6.0):
 		var d: Vector3 = m.global_position - global_position
 		d.y = 0
-		var reach := 2.1 + float(m.spec.h) * 0.3
+		var reach := 1.7 + float(m.radius)                 # sword reach past the monster's body
 		if d.length() < reach and (d.length() < 0.8 or dir.dot(d.normalized()) > 0.25):
 			var r: Array = Stats.roll(stats, m.stats, atk_mult, "slash")
 			m.take_hit(r[0], r[1], global_position, "slash")

@@ -34,7 +34,8 @@ import_script/path=""
 _subresources={
 "nodes": {
 "PATH:Rig/Skeleton3D": {
-"retarget/bone_map": Resource("res://retarget/ual_bonemap.tres")
+"retarget/bone_map": Resource("res://retarget/ual_bonemap.tres"),
+"retarget/rest_fixer/fix_silhouette/enable": true
 }
 }
 }

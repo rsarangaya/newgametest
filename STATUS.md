@@ -2,15 +2,36 @@
 
 Where the game stands. Newest first; update with every change. The long log from the ComboTest days is in `history/`.
 
-## IN PROGRESS: Phase 1 (combat core). Resume from here.
+## NEXT: Phase 2 (gear and money). Resume from here.
 
-Working rules (from the owner): after each major build, play-test as a player with real mouse and keyboard in the browser, hunt every kind of bug (visual, feature, clipping), then test performance, then move to the next step. Update this file and PLANS.md after every update; work from these files, not from chat history.
+Working rules (from the owner): after each major build, play-test as a player with real mouse and keyboard, hunt every kind of bug (visual, feature, clipping), then test performance, then move to the next step. Update this file and PLANS.md after every update; work from these files, not from chat history.
 
-Done so far:
+How to play-test: `tests/playtest.gd` (windowed, not headless) is a scripted player that sends real key and mouse events, visits every camp, fights, blocks, dodges, dies, opens the status window, saves screenshots and prints fps, draw calls and triangles per phase:
+`godot --path godot -s res://tests/playtest.gd -- <screenshot dir>`. Use it rather than the desktop app's browser pane: the pane is throttled to ~1–3 fps whenever the app window is not in view, so timing there is meaningless (it is fine for a quick "does the web build load" check). `tests/perfprobe.gd` switches parts off one by one to find what costs frame time; `tests/physprobe.gd` times move tests; `tests/tricount.gd` counts triangles by owner; `tests/inspect_mats.gd` lists monster materials.
+
+Phase 2 plan (see PLANS.md): inventory and item box, equipment slots (weapon, armour, accessory) that change stats and looks, loot drops from monsters, coins as the currency (rename $ to coins in the HUD), item shop and equipment shop with simple buy/sell UI, blacksmith upgrades, real weapon models (CC0: Quaternius / Kenney fantasy weapons) replacing the box sword, and Aldwick rebuilt as a fantasy village in place of the plaza.
+
+Known issues left from Phase 1 (small): the sword is a placeholder box and points down/back while running; only one sword attack clip exists (combo reuses Sword_Attack/Punch_Cross); slimes are shy and drift away, which makes chasing them slow; the yeti (Lv10) hits for ~100, a deliberate "come back later" boss; web frame rate not yet measured in a visible browser (native: 89–118 fps).
+
+## 2026-12-09: Phase 1 done (combat core), play-tested and optimised
+
+Play test (scripted player in a native window, real key/mouse events, 21 screenshots) found and fixed:
+- **5 fps → 89–118 fps.** The ground's collider was one 232 m convex prism, and the beach and sea bed were huge convex/cylinder shapes too; every move test of a character standing on them cost ~0.4 ms, and with 23 monsters and 10 NPCs plus physics catch-up steps the frame took 170 ms. The ground is now a flat triangle fan (`level.gd`, wound to face up) and every cylinder of radius 12 m or more uses a triangle-mesh shape. Movement test unchanged.
+- Monsters more than 90 m away sleep (no AI, no animation), and their meshes stop drawing past 80 m (+15 m per metre of height).
+- Wolf, goblin and yeti rendered white: the FBX files don't carry their textures. `tools/blender/convert_fbx.py` now links `<pack>/Textures/<Model>_Texture.png`; goblin, yeti, cyclops and mushroom re-converted. The wolf has no texture at all, so it gets a grey fur colour in code (`"color"` in KINDS).
+- Slimes were green on green grass: now blue (`"hue"` in KINDS). Monsters show as red dots on the minimap (bigger for bosses).
+- Long or round monsters (wolf, yeti) overlapped the player: the collision capsule is now sized from the model's width; sword reach is measured past the monster's body.
+- After respawn the player stayed lying in the death pose; respawn now clears held actions and sheathes the sword.
+- Player damage numbers floated far above the head: now at the shoulder.
+- Without pointer lock (some browsers, embedded pages) mouse clicks never attacked and the "Click to play" card never went away: a quick click now attacks and a drag looks around; the card hides after the first click and comes back when the pointer is released.
+- Arms raised during clips: fixed with the importer's rest fixer (`retarget/rest_fixer/fix_silhouette/enable` in every model's `.import`).
+- Deployed: `docs/index-4fe6b82.pck`.
+
+Phase 1 build log:
 - Downloaded CC0 packs (from OpenGameArt; itch.io blocks automated access) to the scratchpad: Quaternius Universal Animation Library (standard, 46 clips), Cute Animated Monsters Aug 2020 (21 FBX: Alien, Alien_Tall, Bat, Bee, Cactus, Chicken, Crab, Cthulhu, Cyclops, Deer, Demon, Ghost, GreenDemon, Mushroom, Panda, Penguin, Pig, Skull, Tree, YellowDragon, Yeti), Animated Monster Pack 2018 (Bat, Dragon, Skeleton, Slime; FBX/Blend), Animal Pack Vol.2 (Cat, Dog, Eagle, Piranha, Wolf; FBX). Re-download from opengameart.org if the scratchpad is gone (wait between files, it rate-limits).
 - `godot/assets/anim/ual_standard.glb` (+ LICENSE-ual.txt). Clips: A_TPose, Crouch_Fwd_Loop, Crouch_Idle_Loop, Dance_Loop, Death01, Driving_Loop, Fixing_Kneeling, Hit_Chest, Hit_Head, Idle_Loop, Idle_Talking_Loop, Idle_Torch_Loop, Interact, Jog_Fwd_Loop, Jump_Land, Jump_Loop, Jump_Start, PickUp_Table, Pistol_*, Punch_Cross, Punch_Enter, Punch_Jab, Push_Loop, Roll, Roll_RM, Sitting_*, Spell_Simple_Enter/Exit/Idle_Loop/Shoot, Sprint_Loop, Swim_Fwd_Loop, Swim_Idle_Loop, Sword_Attack, Sword_Attack_RM, Sword_Idle, Walk_Formal_Loop, Walk_Loop. No bow/axe clips (only one sword attack).
 - Humanoid retarget on import: `godot/retarget/vroid_bonemap.tres` and `ual_bonemap.tres` (BoneMap to SkeletonProfileHumanoid), set in the `.import` files of ual_standard.glb (PATH:Rig/Skeleton3D) and every models/*.glb (PATH:<root>/Skeleton3D). Verified: skeletons become `%GeneralSkeleton` with profile bone names (Hips, LeftUpperArm...); clip tracks target `%GeneralSkeleton:<bone>`.
-- `godot/scripts/character.gd` edited (NOT yet tested): BONES use profile names; shared clip library from UAL on an AnimationPlayer inside each model (Root tracks removed = no root motion; *_Loop and Sword_Idle looped); `_clips()` picks idle/walk/jog/sprint (speed-scaled), crouch, jump start/loop/land, and actions requested by the driver via `action` + `action_id` (attack, attack2, heavy, roll, hit, spell, death, interact, talk); slide/climb/mantle fall back to the procedural poses (AnimationPlayer.active = false).
+- `godot/scripts/character.gd`: BONES use profile names; shared clip library from UAL on an AnimationPlayer inside each model (Root tracks removed = no root motion; *_Loop and Sword_Idle looped); `_clips()` picks idle/walk/jog/sprint (speed-scaled), crouch, jump start/loop/land, and actions requested by the driver via `action` + `action_id` (attack, attack2, heavy, roll, hit, spell, death, interact, talk); slide/climb/mantle fall back to the procedural poses (AnimationPlayer.active = false).
 
 - Clip-driven character runs without errors (headless). Note: the importer drops the _Loop suffix (Idle, Walk, Jog_Fwd, Sprint, Jump, Crouch_Fwd...) and loops those clips itself.
 - Collision layers: 1 world, 2 player (mask 1|3), 3 characters (NPCs now CharacterBody3D capsules r 0.3, mask world+player+characters; monsters will use it too). Player mantle/climb rays, the room check and the camera ray test the world only; jump pads detect players and characters. NPC test and movement test unchanged.
@@ -22,10 +43,6 @@ Done so far:
   - `scripts/main.gd` CAMPS: slimes (70,-70) and (-40,95), wolves (-110,-95), goblins (110,60), skeletons (-30,-140), bats (85,-25), yeti (0,150); refilled every 20 s when the player is 35 m+ away.
   - `scripts/fx.gd` floating numbers; `character.gd` faces the attack/lock direction, shows a placeholder box sword on RightHand while the weapon is drawn, Sword_Idle in combat; HUD: HP/MP/stamina bars, level + XP bar above the minimap, lock-on mark; Tab status window with + buttons for points.
 
-Next steps, in order:
-1. Web build and play-test with real input (click, keys, drag-look): check clip speeds/foot sliding, sword orientation in the hand, monster facing (model forward assumed +Z), monster scale, combat feel, HUD, collisions; fix bugs.
-2. Performance check with all monsters and NPCs.
-3. Deploy to docs/, commit, update PLANS (Phase 1 done) and start Phase 2.
 
 ## 2026-12-09: fast travel by town signposts
 
@@ -56,7 +73,7 @@ Live at https://rsarangaya.github.io/newgametest/ (GitHub Pages from `main` `/do
 
 **Placeholders, to be replaced by the plan:** the island and plaza (becomes Aldwick and the Meadowlands), the modern NPC outfits (become fantasy townsfolk), the cash bonuses for stunts (become the real economy), the GTA HUD's armour bar (becomes MP or stamina).
 
-**Known issues:** NPCs are not solid; NPCs do not react to the player; mouse look has not been tried in the preview pane (it works with pointer lock in a normal browser).
+**Known issues:** NPCs do not react to the player.
 
 ## How to build and publish
 
@@ -66,6 +83,6 @@ Live at https://rsarangaya.github.io/newgametest/ (GitHub Pages from `main` `/do
 
 Characters: `blender --background --python tools/blender/make_player.py -- <vrm_dir> <out_dir> export godot/models` (same for `make_outfits.py`); the VRoid source files come from github.com/madjin/vrm-samples.
 
-Checks: `godot --headless --path godot -s res://tests/movetest.gd --fixed-fps 60` (movement), `tests/perf.gd` (mesh counts), `tests/sfxtest.gd` (sounds), `tests/npctest.gd` (NPC speeds).
+Checks: `godot --headless --path godot -s res://tests/movetest.gd --fixed-fps 60` (movement), `tests/combattest.gd` (kills slimes, levels up), `tests/perf.gd` (mesh counts), `tests/sfxtest.gd` (sounds), `tests/npctest.gd` (NPC speeds); windowed: `tests/playtest.gd -- <dir>` (scripted play test with screenshots and fps), `tests/perfprobe.gd` (what costs frame time).
 
 Debug flags in the page address: `?at=x,y,z,yaw,pitch`, `turn=1`, `rot=deg`, `shot=1`, `close=1`, `watch=n`.

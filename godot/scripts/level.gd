@@ -52,10 +52,21 @@ func _ready() -> void:
 func _build() -> void:
 	# the island: grass to 232 m, a sand beach falling under the sea, and the ocean all round
 	cyl(Vector3(0, -0.5, 0), ISLAND_R, ISLAND_R, 1.0, GRASS, false, {"pattern": 1.0, "pattern_color": GRASS2, "pattern_scale": 0.07, "outline": false, "noshadow": true}, 128)
-	var gb := StaticBody3D.new()                                   # the ground's collider is thick, so nothing falls through on a slow frame
-	gb.position = Vector3(0, -10.0, 0)
+	# the ground's collider: a flat triangle fan at y = 0. (A single 232 m convex prism made every move test of a character
+	# standing on it cost ~0.4 ms, which with 30+ monsters and NPCs sank the frame rate to 5 fps.)
+	var gb := StaticBody3D.new()
 	var gcs := CollisionShape3D.new()
-	gcs.shape = frustum_shape(ISLAND_R, ISLAND_R, 20.0, 48)
+	var fan := PackedVector3Array()
+	var segs := 64
+	for i in segs:
+		var a0 := TAU * i / segs
+		var a1 := TAU * (i + 1) / segs
+		fan.append(Vector3.ZERO)
+		fan.append(Vector3(cos(a0), 0, sin(a0)) * ISLAND_R)      # this winding faces up
+		fan.append(Vector3(cos(a1), 0, sin(a1)) * ISLAND_R)
+	var gshape := ConcavePolygonShape3D.new()
+	gshape.set_faces(fan)
+	gcs.shape = gshape
 	gb.add_child(gcs)
 	add_child(gb)
 	cyl(Vector3(0, -2.02, 0), ISLAND_R, 262.0, 4.0, SAND, true, {"pattern": 1.0, "pattern_color": SAND2, "pattern_scale": 0.2, "outline": false, "noshadow": true}, 128)
@@ -337,7 +348,10 @@ func cyl(pos: Vector3, top: float, bottom: float, h: float, col: Color, solid :=
 	if solid and maxf(top, bottom) >= 1.0 and maxf(top, bottom) < 100.0:
 		map_circles.append([Vector2(pos.x, pos.z), maxf(top, bottom), "road" if h < 0.45 else "building"])
 	if solid:
-		if is_equal_approx(top, bottom):
+		if maxf(top, bottom) >= 12.0:
+			# big discs (plaza, beach, sea bed): a triangle mesh. Huge convex or cylinder shapes made every character's move test slow.
+			sh = m.create_trimesh_shape()
+		elif is_equal_approx(top, bottom):
 			var cs := CylinderShape3D.new()
 			cs.radius = top
 			cs.height = h
