@@ -18,6 +18,20 @@ const ARTS := {
 		"text": "Brace for a second: a blow that lands is parried and answered with a crushing counter."},
 	"rally": {"name": "Rally", "class": "knight", "slot": 3, "sp": 0, "mp": 15, "cd": 25.0,
 		"text": "+40% defence and steady healing for 12 s."},
+	# Mage (spells use magic attack, INT; their element meets the monster's resistances)
+	"fire_bolt": {"name": "Fire Bolt", "class": "mage", "slot": 1, "sp": 0, "mp": 8, "cd": 1.2,
+		"text": "A bolt of fire (x2.2) that sets the target burning for 3 s."},
+	"ice_lance": {"name": "Ice Lance", "class": "mage", "slot": 2, "sp": 0, "mp": 12, "cd": 4.0,
+		"text": "A lance of ice (x1.8) that chills: slowed for 4 s."},
+	"thunder": {"name": "Thunder", "class": "mage", "slot": 3, "sp": 0, "mp": 20, "cd": 8.0,
+		"text": "Lightning strikes the target (x2.6, stuns) and leaps to two more nearby."},
+	# Cleric
+	"heal": {"name": "Heal", "class": "cleric", "slot": 1, "sp": 0, "mp": 14, "cd": 6.0,
+		"text": "Restore 35% of your HP (Blessing: +20%)."},
+	"barrier": {"name": "Barrier", "class": "cleric", "slot": 2, "sp": 0, "mp": 18, "cd": 18.0,
+		"text": "A shield that absorbs damage worth 40% of your HP, for 10 s."},
+	"holy_smite": {"name": "Holy Smite", "class": "cleric", "slot": 3, "sp": 0, "mp": 16, "cd": 5.0,
+		"text": "A column of holy light on the target (x2.4, light): hits everything around it."},
 }
 
 # the three arts of a class, by slot: [id, data] or [name, {"todo": true}] for ones not built yet (names from classes.gd)

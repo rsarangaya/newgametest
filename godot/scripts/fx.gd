@@ -119,3 +119,58 @@ static func ring(parent: Node, at: Vector3, col: Color, radius := 3.0, life := 0
 	tw.tween_property(mi, "scale", Vector3(radius, 0.4, radius), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.parallel().tween_property(mi.material_override, "albedo_color:a", 0.0, life)
 	tw.tween_callback(mi.queue_free)
+
+# a jagged bolt from the sky down to `at` (Thunder), fading fast
+static func lightning(parent: Node, at: Vector3, col := Color(1.0, 0.95, 0.6)) -> void:
+	if parent == null:
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	var mat := _glow_mat(col)
+	mat.vertex_color_use_as_albedo = false
+	var pts := [at + Vector3.UP * 14.0]
+	for i in range(1, 9):
+		var f := 1.0 - i / 8.0
+		pts.append(at + Vector3(randf_range(-0.7, 0.7) * f, 14.0 * f, randf_range(-0.7, 0.7) * f))
+	pts[pts.size() - 1] = at
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.12, 0.12, a.distance_to(b))
+		var mi := MeshInstance3D.new()
+		mi.mesh = bm
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		mi.global_position = (a + b) * 0.5
+		mi.look_at(b, Vector3.RIGHT if absf((b - a).normalized().y) > 0.99 else Vector3.UP)
+	var tw := root.create_tween()
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.3).set_delay(0.08)
+	tw.tween_callback(root.queue_free)
+
+# a column of light standing on `at` (Holy Smite), swelling and fading
+static func pillar(parent: Node, at: Vector3, col: Color, radius := 1.2, height := 6.0) -> void:
+	if parent == null:
+		return
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = height
+	cm.radial_segments = 16
+	cm.rings = 1
+	cm.cap_top = false
+	cm.cap_bottom = false
+	var mi := MeshInstance3D.new()
+	mi.mesh = cm
+	var mat := _glow_mat(col)
+	mat.vertex_color_use_as_albedo = false
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = at + Vector3.UP * height * 0.5
+	mi.scale = Vector3(0.2, 1.0, 0.2)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3.ONE, 0.15).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45)
+	tw.tween_callback(mi.queue_free)

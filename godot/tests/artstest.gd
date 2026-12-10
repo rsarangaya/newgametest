@@ -170,5 +170,74 @@ func _run() -> void:
 	var h0: float = p.stats.hp
 	await wait(1.5)
 	check(is_equal_approx(p.stats.def_buff, 1.4) and p.stats.hp > h0, "Rally: +40% defence and healing")
+	# ---- Mage ----
+	await clear()
+	p.stats.set_class("mage")
+	p.equip_class()
+	p.stats.full()
+	p.global_position = base
+	var t1 := spawn("goblin", base + Vector3(0, 0, -6.0))
+	var t2 := spawn("goblin", base + Vector3(2.0, 0, -7.0))
+	var t3 := spawn("goblin", base + Vector3(-2.0, 0, -7.0))
+	face(t1.global_position)
+	await wait(0.6)
+	var h1: float = t1.stats.hp
+	await tap(KEY_1)
+	await wait(0.18)
+	await shot("08_fire_bolt")
+	await wait(0.5)
+	check(t1.stats.hp < h1 and t1.burn_t > 0.0, "Fire Bolt flies, hits and sets the goblin burning")
+	await wait(1.4)
+	var h1b: float = t1.stats.hp
+	await tap(KEY_2)
+	await wait(0.6)
+	check(t1.slow_t > 0.0 or t2.slow_t > 0.0 or t3.slow_t > 0.0, "Ice Lance hits and chills (slowed): the first goblin in its path")
+	await shot("09_ice_lance")
+	var hs := [t1.stats.hp, t2.stats.hp, t3.stats.hp]
+	await tap(KEY_3)
+	await wait(0.12)
+	await shot("10_thunder")
+	await wait(0.4)
+	var zapped := 0
+	for i in 3:
+		if [t1, t2, t3][i].stats.hp < hs[i]:
+			zapped += 1
+	check(zapped >= 2, "Thunder strikes and leaps (%d of 3)" % zapped)
+	# ---- Cleric ----
+	await clear()
+	p.stats.set_class("cleric")
+	p.equip_class()
+	p.stats.full()
+	p.stats.hp = p.stats.max_hp() * 0.4
+	p.global_position = base
+	await wait(0.5)
+	var hh: float = p.stats.hp
+	await tap(KEY_1)
+	await wait(0.3)
+	await shot("11_heal")
+	check(p.stats.hp > hh + p.stats.max_hp() * 0.3, "Heal restores over 30%% (%d -> %d)" % [hh, p.stats.hp])
+	await tap(KEY_2)
+	await wait(0.3)
+	var w2 := spawn("wolf", base + Vector3(0, 0, -1.6), 25)
+	w2.state = "chase"
+	w2.aggro = true
+	var hb: float = p.stats.hp
+	var bar0: float = p.barrier_hp
+	var t9 := Time.get_ticks_msec()
+	while p.barrier_hp >= bar0 and Time.get_ticks_msec() - t9 < 6000:
+		await process_frame
+	await shot("12_barrier")
+	check(bar0 > 0.0 and p.barrier_hp < bar0 and p.stats.hp >= hb - 0.5, "Barrier soaks the bite (hp kept)")
+	await clear()
+	var s1 := spawn("goblin", base + Vector3(0, 0, -5.0))
+	var s2 := spawn("goblin", base + Vector3(1.0, 0, -5.6))
+	face(s1.global_position)
+	await wait(0.5)
+	var sh := [s1.stats.hp, s2.stats.hp]
+	await tap(KEY_3)
+	await wait(0.15)
+	await shot("13_holy_smite")
+	await wait(0.3)
+	check(s1.stats.hp < sh[0] and s2.stats.hp < sh[1], "Holy Smite hits both goblins around the target")
 	print("arts test: %d failed" % fails)
 	quit(1 if fails > 0 else 0)

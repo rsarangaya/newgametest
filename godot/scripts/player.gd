@@ -66,6 +66,7 @@ var scuff_t := 0.0
 const EVENT_SOUND := {"SLIDE": "slide", "SLIDE JUMP": "jump", "MANTLE": "mantle", "CLIMB": "climb", "WALL KICK": "kick", "LAUNCH": "launch", "SPLASH": "splash", "WASTED": "dead"}
 const Stats := preload("res://scripts/stats.gd")
 const Arts := preload("res://scripts/arts.gd")
+const Projectile := preload("res://scripts/projectile.gd")
 const FX := preload("res://scripts/fx.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
@@ -121,9 +122,14 @@ var hurt_stun := 0.0                   # after a flinch: no new attacks for this
 var poise_t := 0.0                     # after a flinch: further hits hurt but do not interrupt
 var art_cd := {}                       # art id -> seconds of cooldown left
 var art_hits: Array = []               # Whirlwind: times of its cuts
+var art_buf := 0                       # an art pressed while busy, and how long the press is kept
+var art_buf_t := 0.0
 var buff_atk_t := 0.0                  # War Cry
 var buff_def_t := 0.0                  # Rally
 var counter_stance_t := 0.0            # Parry Counter: braced
+var barrier_hp := 0.0                  # Barrier: damage it still absorbs
+var barrier_t := 0.0
+var bubble: MeshInstance3D
 var block_flash := 0.0                 # a blow was blocked: the guard jolts (character.gd)
 var stop_left := 0.0                   # hit-stop and slow motion, real seconds
 var slow_left := 0.0
@@ -176,6 +182,8 @@ func respawn() -> void:
 	buff_atk_t = 0.0
 	buff_def_t = 0.0
 	counter_stance_t = 0.0
+	barrier_hp = 0.0
+	barrier_t = 0.0
 	if stats:
 		stats.atk_buff = 1.0
 		stats.def_buff = 1.0
@@ -540,7 +548,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		_snd("hurt", -4.0)
 		# flinch: interrupts a swing that has not landed yet, then a moment before the next one; at most once every 1.2 s
 		# (poise), so a crowd cannot stun-lock you. Rolls, charges, plunges and spins carry on through it.
-		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "whirlwind", "bash", "cry", "stance", "counter"]   # arts and the spin power through
+		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "whirlwind", "bash", "cry", "stance", "counter", "cast"]   # arts and the spin power through
 		if poise_t <= 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and not armoured and not (atk_t >= 0.0 and atk_hit):
 			atk_t = -1.0
 			atk_queued = false
@@ -551,10 +559,19 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		velocity += -to.normalized() * 3.0
 		shake = maxf(shake, 0.4)
 		hitstop(0.04)
+	if barrier_hp > 0.0 and dmg > 0.0:                    # Barrier soaks the blow first
+		var soak := minf(dmg, barrier_hp)
+		barrier_hp -= soak
+		dmg -= soak
+		FX.popup(get_parent(), global_position + Vector3.UP * 1.8, "absorbed %d" % int(soak), Color(0.55, 0.8, 1.0), 0.9)
+		if barrier_hp <= 0.0:
+			FX.burst(get_parent(), global_position + Vector3.UP, Color(0.55, 0.8, 1.0), 24, 4.0)
+			_snd("block", -2.0, 1.5)
 	stats.hp -= dmg
 	hurt_t = 0.0
 	combat_t = 8.0
-	FX.popup(get_parent(), global_position + Vector3.UP * 1.4, str(int(dmg)), Color(1.0, 0.35, 0.3), 1.0)   # at the shoulder: higher floats off screen
+	if dmg > 0.0:                                         # (a blow the Barrier soaked whole shows only "absorbed")
+		FX.popup(get_parent(), global_position + Vector3.UP * 1.4, str(int(dmg)), Color(1.0, 0.35, 0.3), 1.0)   # at the shoulder: higher floats off screen
 	if stats.hp <= 0.0:
 		_die()
 
@@ -592,6 +609,10 @@ func _combat(dt: float) -> void:
 		if buff_def_t <= 0.0:
 			stats.def_buff = 1.0
 	counter_stance_t -= dt
+	if barrier_t > 0.0:
+		barrier_t -= dt
+		if barrier_t <= 0.0:
+			barrier_hp = 0.0
 	chain_t -= dt
 	if chain_t <= 0.0:
 		chain_n = 0
@@ -644,14 +665,18 @@ func _combat(dt: float) -> void:
 		st = GROUND
 		_act("roll")
 		_snd("jump", -6.0, 0.7)
-	# arts: 1, 2, 3 when free to act
-	if not ui_lock and atk_t < 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and hurt_stun <= 0.0 and (st == GROUND or st == SLIDE):
+	# arts: 1, 2, 3; a press while busy (a swing, a cast, a flinch) is kept for 0.4 s and fires as soon as you are free
+	art_buf_t -= dt
+	if not ui_lock:
 		for s in [1, 2, 3]:
 			if Input.is_action_just_pressed("art%d" % s):
-				if st == SLIDE:
-					st = GROUND
-				_use_art(s)
-				break
+				art_buf = s
+				art_buf_t = 0.4
+	if art_buf_t > 0.0 and not ui_lock and atk_t < 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and hurt_stun <= 0.0 and (st == GROUND or st == SLIDE):
+		if st == SLIDE:
+			st = GROUND
+		art_buf_t = 0.0
+		_use_art(art_buf)
 	if sweep_t > 0.0:                                      # slide kick: anything along the slide goes up
 		sweep_t -= dt
 		_sweep()
@@ -771,6 +796,92 @@ func _use_art(slot: int) -> void:
 			stats.def_buff = 1.4
 			FX.ring(get_parent(), global_position, Color(0.45, 0.75, 1.0), 5.0, 0.5)
 			_snd("parry", -4.0, 0.7)
+		"fire_bolt":
+			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+			_bolt("fire", 2.2, func(m): m.status("burn", 3.0, stats.matk() * 0.3))
+		"ice_lance":
+			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+			_bolt("ice", 1.8, func(m):
+				m.status("slow", 4.0)
+				m.stagger = maxf(m.stagger, 0.3))
+		"thunder":
+			_art_swing("cast", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+			_thunder()
+		"heal":
+			_art_swing("cast", 0.0, 0.5, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+			var amount: float = round(stats.max_hp() * 0.35 * stats.heal_mult())
+			stats.hp = minf(stats.max_hp(), stats.hp + amount)
+			FX.popup(get_parent(), global_position + Vector3.UP * 1.6, "+%d" % int(amount), Color(0.45, 1.0, 0.55), 1.2)
+			FX.pillar(get_parent(), global_position, Color(0.5, 1.0, 0.6), 0.8, 3.0)
+			FX.burst(get_parent(), global_position + Vector3.UP * 1.0, Color(0.6, 1.0, 0.6), 18, 2.5)
+			hurt_flash = 0.0
+			_snd("levelup", -6.0, 1.3)
+		"barrier":
+			_art_swing("cast", 0.0, 0.5, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+			barrier_hp = stats.max_hp() * 0.4
+			barrier_t = 10.0
+			FX.ring(get_parent(), global_position, Color(0.5, 0.8, 1.0), 2.5, 0.35)
+			_snd("parry", -5.0, 1.4)
+		"holy_smite":
+			_art_swing("cast", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+			var at := _spell_point(7.0)
+			FX.pillar(get_parent(), at, Color(1.0, 0.88, 0.45), 1.3, 7.0)
+			FX.ring(get_parent(), at, Color(1.0, 0.85, 0.4), 2.4, 0.3)
+			_snd("parry", -3.0, 0.8)
+			for m in _monsters_near(14.0):
+				var d: Vector3 = m.global_position - at
+				if Vector2(d.x, d.z).length() < 2.2 + float(m.radius) * 0.5:
+					_hit(m, 2.4, 3.0, 2.0, "light")
+
+# a spell bolt from the casting hand toward the art's target (or straight ahead); `effect(monster)` runs on a hit
+func _bolt(kind: String, mult: float, effect: Callable) -> void:
+	var pr: Node3D = Projectile.new()
+	get_parent().add_child(pr)
+	pr.caster = self
+	pr.kind = kind
+	pr.mult = mult
+	pr.target = atk_target
+	pr.on_hit = effect
+	var from := global_position + Vector3.UP * 1.35 + _attack_dir() * 0.6
+	var aim := _attack_dir()
+	if atk_target:
+		aim = (atk_target.global_position + Vector3.UP * float(atk_target.spec.h) * 0.5 - from).normalized()
+	pr.launch(from, aim)
+	_snd("swing", -4.0, 1.6 if kind == "ice" else 1.3)
+
+# where a ground spell lands: on the target, else `ahead` metres in front
+func _spell_point(ahead: float) -> Vector3:
+	if atk_target and is_instance_valid(atk_target) and atk_target.alive():
+		return atk_target.global_position
+	return global_position + _attack_dir() * ahead
+
+# Thunder: strike the target (or the ground ahead), then leap to up to two more within 5 m
+func _thunder() -> void:
+	var at := _spell_point(7.0)
+	FX.lightning(get_parent(), at)
+	FX.ring(get_parent(), at, Color(1.0, 0.95, 0.5), 2.0, 0.25)
+	_snd("slam", -3.0, 1.6)
+	shake = maxf(shake, 0.45)
+	var struck: Array = []
+	for m in _monsters_near(14.0):
+		var d: Vector3 = m.global_position - at
+		if Vector2(d.x, d.z).length() < 1.6 + float(m.radius):
+			_hit(m, 2.6, 2.0, 1.0, "lightning")
+			m.stagger = maxf(m.stagger, 0.8)
+			struck.append(m)
+			break
+	if struck.is_empty():
+		return
+	var from: Node3D = struck[0]
+	for m in _monsters_near(30.0):
+		if struck.size() >= 3:
+			break
+		if struck.has(m) or m.global_position.distance_to(from.global_position) > 5.0:
+			continue
+		FX.lightning(get_parent(), m.global_position)
+		_hit(m, 1.3, 1.5, 0.5, "lightning")
+		m.stagger = maxf(m.stagger, 0.5)
+		struck.append(m)
 
 # start an art that runs on the attack timer (the same strike, hit-stop and knockback as the combo)
 func _art_swing(kind: String, mult: float, dur: float, hit_at: float, push: float, lift: float, tilt: float, anim: String, lunge: float) -> void:
@@ -948,20 +1059,21 @@ func _strike() -> void:
 		shake = maxf(shake, 0.15)
 
 # one blow landing on a monster: damage (a counter crits), knockback and launch, sparks, sound, hit-stop and shake
-func _hit(m: Node3D, mult: float, push: float, lift: float) -> void:
+func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash") -> void:
 	var counter := counter_t > 0.0
-	var r: Array = Stats.roll(stats, m.stats, mult * (1.5 if counter else 1.0), "slash")
+	var r: Array = Stats.roll(stats, m.stats, mult * (1.5 if counter else 1.0), type)
 	var crit: bool = r[1] or counter
 	var dmg: float = r[0] * (1.6 if counter and not r[1] else 1.0)
 	if counter:
 		counter_t = 0.0
-	m.take_hit(round(dmg), crit, global_position, "slash", push, lift)
+	m.take_hit(round(dmg), crit, global_position, type, push, lift)
 	play.hits += 1
 	chain_n += 1
 	chain_t = 2.5
 	var heavy := crit or push > 6.0
 	var at: Vector3 = m.global_position + Vector3.UP * float(m.spec.h) * 0.55
-	FX.burst(get_parent(), at, Color(1.0, 0.8, 0.35) if crit else Color(0.85, 0.95, 1.0), 22 if heavy else 12, 5.5 if heavy else 4.0)
+	var elem := {"fire": Color(1.0, 0.5, 0.15), "ice": Color(0.55, 0.85, 1.0), "lightning": Color(1.0, 0.95, 0.5), "light": Color(1.0, 0.9, 0.55)}
+	FX.burst(get_parent(), at, Color(1.0, 0.8, 0.35) if crit else elem.get(type, Color(0.85, 0.95, 1.0)), 22 if heavy else 12, 5.5 if heavy else 4.0)
 	_snd("hit", -2.0 if heavy else -5.0, randf_range(0.85, 1.1) * (0.8 if heavy else 1.0))
 	hitstop(0.1 if heavy else 0.05)
 	shake = maxf(shake, 0.5 if heavy else 0.28)
@@ -1051,6 +1163,18 @@ func _process(_dt: float) -> void:
 	stop_left -= real
 	slow_left -= real
 	hurt_flash = maxf(hurt_flash - real * 2.5, 0.0)
+	if bubble == null:                                     # Barrier: a faint blue bubble while it holds
+		bubble = MeshInstance3D.new()
+		var bs := SphereMesh.new()
+		bs.radius = 0.95
+		bs.height = 2.1
+		bubble.mesh = bs
+		bubble.material_override = FX._glow_mat(Color(0.4, 0.7, 1.0, 0.22))
+		(bubble.material_override as StandardMaterial3D).vertex_color_use_as_albedo = false
+		bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bubble.position = Vector3.UP * 0.95
+		add_child(bubble)
+	bubble.visible = barrier_hp > 0.0
 	block_flash = maxf(block_flash - real * 5.0, 0.0)
 	var ts := 1.0
 	if slow_left > 0.0:

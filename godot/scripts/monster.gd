@@ -34,6 +34,11 @@ var atk_cd := 0.0
 var atk_t := -1.0
 var atk_hit := false
 var stagger := 0.0
+var burn_t := 0.0                  # burning: damage every half second (Fire Bolt)
+var burn_dps := 0.0
+var burn_tick := 0.0
+var slow_t := 0.0                  # chilled: moves at 45% (Ice Lance)
+var slow_tick := 0.0
 var dead_t := -1.0
 var yaw := 0.0
 var aggro := false
@@ -197,6 +202,11 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 		return
 	stats.hp -= dmg
 	_squash(1.0 + clampf(dmg / maxf(stats.max_hp(), 1.0), 0.08, 0.3))
+	var rs: float = float(stats.resist.get(type, 0.0))     # the element told: a weakness or a resistance
+	if rs <= -0.25:
+		FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.6), "WEAK!", Color(1.0, 0.6, 0.2), 1.1)
+	elif rs >= 0.3:
+		FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.6), "resist", Color(0.7, 0.7, 0.75), 0.9)
 	_flash(Color(1.0, 0.8, 0.3) if crit else Color(1.0, 1.0, 1.0), 0.85 if crit else 0.7)
 	var away := (global_position - from)
 	away.y = 0
@@ -238,6 +248,17 @@ func _flash(col: Color, strength: float) -> void:
 		for gi in flash_meshes:
 			if is_instance_valid(gi):
 				(gi as GeometryInstance3D).material_overlay = null)
+
+# burning or chilled for a while (power: burn damage per second)
+func status(kind: String, secs: float, power := 0.0) -> void:
+	if not alive():
+		return
+	if kind == "burn":
+		burn_t = maxf(burn_t, secs)
+		burn_dps = maxf(burn_dps, power)
+	elif kind == "slow":
+		slow_t = maxf(slow_t, secs)
+		slow_tick = 0.0
 
 # a parried attack: knocked off balance for a while
 func parried(from: Vector3) -> void:
@@ -291,6 +312,26 @@ func _physics_process(dt: float) -> void:
 		return
 	atk_cd -= dt
 	stagger -= dt
+	if burn_t > 0.0:
+		burn_t -= dt
+		burn_tick -= dt
+		if burn_tick <= 0.0:
+			burn_tick = 0.5
+			var bd := maxf(1.0, round(burn_dps * 0.5))
+			stats.hp -= bd
+			bar_t = 6.0
+			_flash(Color(1.0, 0.5, 0.15), 0.6)
+			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.1), str(int(bd)), Color(1.0, 0.55, 0.2), 0.8)
+			FX.burst(get_parent(), global_position + Vector3.UP * spec.h * 0.5, Color(1.0, 0.45, 0.1), 8, 2.0)
+			if stats.hp <= 0.0:
+				_die()
+				return
+	if slow_t > 0.0:
+		slow_t -= dt
+		slow_tick -= dt
+		if slow_tick <= 0.0:
+			slow_tick = 0.45
+			_flash(Color(0.45, 0.75, 1.0), 0.45)
 	bar_t -= dt
 	var pp: Vector3 = player.global_position if player else global_position + Vector3(999, 0, 0)
 	var to_p := pp - global_position
@@ -366,7 +407,7 @@ func _physics_process(dt: float) -> void:
 	var grip := 8.0 if stagger <= 0.0 else 2.5                # staggered: the knockback slides them further
 	if not is_on_floor() and not spec.has("fly"):
 		grip = 0.5                                             # launched: carried by the blow
-	var h := Vector3(velocity.x, 0, velocity.z).lerp(want * speed, 1.0 - exp(-dt * grip))
+	var h := Vector3(velocity.x, 0, velocity.z).lerp(want * speed * (0.45 if slow_t > 0.0 else 1.0), 1.0 - exp(-dt * grip))
 	velocity.x = h.x
 	velocity.z = h.z
 	if spec.has("fly"):
