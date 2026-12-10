@@ -9,7 +9,7 @@ const ACTIONS := [
 	["jump", "Jump / climb", KEY_SPACE], ["sprint", "Sprint", KEY_SHIFT], ["crouch", "Slide / crouch", KEY_C],
 	["attack", "Attack (also left click)", KEY_F], ["block", "Block (also right click)", KEY_G], ["dodge", "Dodge roll", KEY_R],
 	["lockon", "Lock on", KEY_Q], ["status", "Status window", KEY_TAB], ["view", "Camera view", KEY_V], ["help", "Controls box", KEY_H],
-	["respawn", "Respawn", KEY_F9],
+	["interact", "Talk / use", KEY_E], ["respawn", "Respawn", KEY_F9],
 ]
 const QUALITY := ["Low", "Medium", "High"]
 

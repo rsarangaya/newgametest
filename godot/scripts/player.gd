@@ -69,6 +69,10 @@ const FX := preload("res://scripts/fx.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
+var player_name := ""                  # set at the guild registration
+var guild := {}                        # the guild card once registered: name, rank, points, grade, registered, branch; "apt" = crystal grades
+var ui_lock := false                   # a window (the guild desk) has the controls: no moving, jumping or fighting
+var sys_queue: Array = []              # system messages ("Class acquired: Warrior") for the HUD's feed
 var hp: float:                         # proxy for the HUD and fall damage
 	get: return stats.hp
 	set(v): stats.hp = v
@@ -138,6 +142,8 @@ func respawn() -> void:
 	_set_crouch(false)
 
 func _unhandled_input(e: InputEvent) -> void:
+	if ui_lock:
+		return
 	# without pointer lock, a quick left click (no drag) is an attack and a drag looks around
 	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		if e.pressed:
@@ -179,15 +185,15 @@ func event(n: String) -> void:
 
 func _physics_process(dt: float) -> void:
 	prev_pos = global_position
-	inp = Input.get_vector("left", "right", "fwd", "back")
+	inp = Vector2.ZERO if ui_lock else Input.get_vector("left", "right", "fwd", "back")
 	wish = Basis(Vector3.UP, yaw) * Vector3(inp.x, 0.0, inp.y)
-	if Input.is_action_just_pressed("jump"):
+	if Input.is_action_just_pressed("jump") and not ui_lock:
 		jump_buf = BUFFER
-	if Input.is_action_just_pressed("sprint"):
+	if Input.is_action_just_pressed("sprint") and not ui_lock:
 		sprint = true
 	if inp.y > -0.3:
 		sprint = false                       # sprint lasts while you push forward, like Apex
-	if Input.is_action_just_pressed("respawn"):
+	if Input.is_action_just_pressed("respawn") and not ui_lock:
 		respawn()
 		return
 	if dead_t >= 0.0:                                   # down: wait, then wake up in town
@@ -210,8 +216,8 @@ func _physics_process(dt: float) -> void:
 	coyote -= dt
 	slide_cd -= dt
 	event_t -= dt
-	var ch := Input.is_action_pressed("crouch")
-	var ctap := Input.is_action_just_pressed("crouch")
+	var ch := Input.is_action_pressed("crouch") and not ui_lock
+	var ctap := Input.is_action_just_pressed("crouch") and not ui_lock
 	match st:
 		GROUND: _ground(dt, ch, ctap)
 		SLIDE: _slide(dt, ch)
@@ -429,6 +435,11 @@ func gain_xp(n: int, coins: int, at: Vector3) -> void:
 		event("LEVEL UP")
 		_snd("levelup")
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.2, "LEVEL %d!" % stats.level, Color(1.0, 0.85, 0.25), 1.6)
+		system("Level up! You are now level %d (+%d stat points)" % [stats.level, 3 * ups])
+
+# the isekai "system voice": a message for the HUD's feed
+func system(text: String) -> void:
+	sys_queue.append(text)
 
 func take_hit(dmg: float, crit: bool, from: Vector3) -> void:
 	if dead_t >= 0.0:
@@ -469,14 +480,14 @@ func _combat(dt: float) -> void:
 	combo_t -= dt
 	click_grace -= dt
 	var mouse_ok := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and click_grace <= 0.0     # without pointer lock, left-drag looks around
-	var attack_pressed := Input.is_action_just_pressed("attack") or (mouse_ok and Input.is_action_just_pressed("attack_m")) or free_click
+	var attack_pressed := (Input.is_action_just_pressed("attack") or (mouse_ok and Input.is_action_just_pressed("attack_m")) or free_click) and not ui_lock
 	free_click = false
-	var block_held := Input.is_action_pressed("block") or (mouse_ok and Input.is_action_pressed("block_m"))
+	var block_held := (Input.is_action_pressed("block") or (mouse_ok and Input.is_action_pressed("block_m"))) and not ui_lock
 	iframe -= dt
 	face_dir = Vector3.ZERO
 	if lock_target and (not is_instance_valid(lock_target) or not lock_target.alive() or lock_target.global_position.distance_to(global_position) > 28.0):
 		lock_target = null
-	if Input.is_action_just_pressed("lockon"):
+	if Input.is_action_just_pressed("lockon") and not ui_lock:
 		if lock_target:
 			lock_target = null
 		else:
@@ -501,7 +512,7 @@ func _combat(dt: float) -> void:
 	# dodge roll: brief invulnerability
 	if roll_t > 0.0:
 		roll_t -= dt
-	elif Input.is_action_just_pressed("dodge") and (st == GROUND or st == SLIDE) and stats.sp >= 20.0 and atk_t < 0.0:
+	elif Input.is_action_just_pressed("dodge") and not ui_lock and (st == GROUND or st == SLIDE) and stats.sp >= 20.0 and atk_t < 0.0:
 		stats.sp -= 20.0
 		play.dodges += 1
 		roll_dir = wish.normalized() if wish.length() > 0.2 else -(Basis(Vector3.UP, yaw) * Vector3.FORWARD)

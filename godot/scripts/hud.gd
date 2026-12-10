@@ -31,6 +31,11 @@ var status_lines: Label
 var stat_rows := {}
 var lock_ui: Control
 var shot := false                          # ?shot=1: no click-to-play box or help, for screenshots
+var prompt := ""                         # "E  Talk to the receptionist": set by whatever the player stands next to (guild.gd)
+var prompt_lbl: Label
+var modal = null                          # a window that has the mouse (guild.gd), besides the status window
+var feed: VBoxContainer                   # system messages: blue isekai text boxes, top centre
+var feed_items: Array = []                # [panel, seconds left]
 
 const MAP_W := 300.0
 const MAP_H := 180.0
@@ -76,6 +81,14 @@ func _ready() -> void:
 	sub_lbl = _label(font, 26, Color.WHITE, 7)
 	wasted_lbl = _label(font_money, 96, Color("c8282d"), 14)
 	wasted_lbl.text = "Ya dead idiot"
+	prompt_lbl = _label(font, 22, Color(1.0, 0.92, 0.7), 7)
+	feed = VBoxContainer.new()
+	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	feed.add_theme_constant_override("separation", 6)
+	var top := CanvasLayer.new()                       # above windows like the guild desk (layer 12)
+	top.layer = 14
+	add_child(top)
+	top.add_child(feed)
 	help_box = _box(Color(0, 0, 0, 0.72))
 	help = _label(font, 17, Color.WHITE, 0, help_box)
 	refresh_help()
@@ -99,6 +112,7 @@ func refresh_help() -> void:
 	help.text = "Move  %s%s%s%s    Look  MOUSE (or drag)    Jump  %s    Sprint  %s\n" % [k.call("fwd"), k.call("left"), k.call("back"), k.call("right"), k.call("jump"), k.call("sprint")] \
 		+ "Attack  LEFT CLICK / %s    Block  RIGHT CLICK / %s    Dodge  %s    Lock on  %s\n" % [k.call("attack"), k.call("block"), k.call("dodge"), k.call("lockon")] \
 		+ "Slide / crouch  %s    Climb: hold %s into a wall    Status  %s\n" % [k.call("crouch"), k.call("jump"), k.call("status")] \
+		+ "Talk / use  %s    " % k.call("interact") \
 		+ "Camera  %s    Respawn  %s    This box  %s    Menu  ESC" % [k.call("view"), k.call("respawn"), k.call("help")]
 
 func _box(c: Color) -> PanelContainer:
@@ -127,7 +141,7 @@ func _process(dt: float) -> void:
 	if status_box == null:
 		_build_status()
 	lock_ui.queue_redraw()
-	if Input.is_action_just_pressed("status"):
+	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()):
 		status_box.visible = not status_box.visible
 		if status_box.visible:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -178,13 +192,55 @@ func _process(dt: float) -> void:
 		sub_lbl.modulate.a = clampf(et / 0.3, 0.0, 1.0)
 		var ss := sub_lbl.get_minimum_size()
 		sub_lbl.position = Vector2(vs.x * 0.5 - ss.x * 0.5, vs.y - 92)
+	# what you can do here ("E  Talk to the receptionist"), above the subtitles
+	prompt_lbl.visible = prompt != "" and not status_box.visible
+	if prompt_lbl.visible:
+		prompt_lbl.text = prompt
+		var ps := prompt_lbl.get_minimum_size()
+		prompt_lbl.position = Vector2(vs.x * 0.5 - ps.x * 0.5, vs.y - 140)
+	_feed(dt, vs)
 	# click to play
-	card.visible = not playing and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not shot and not status_box.visible
+	card.visible = not playing and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not shot and not ui_open()
 	if shot:
 		help_t = 0.0
 	if card.visible:
 		var cs := card.get_combined_minimum_size()
 		card.position = Vector2(vs.x * 0.5 - cs.x * 0.5, vs.y * 0.42 - cs.y * 0.5)
+
+func ui_open() -> bool:
+	return (status_box != null and status_box.visible) or (modal != null and modal.is_open())
+
+# system messages ("Class acquired: Warrior"): blue isekai text boxes stacked on the right under the cash, each for ~4.5 s
+func _feed(dt: float, vs: Vector2) -> void:
+	while player.sys_queue.size() > 0:
+		var text: String = player.sys_queue.pop_front()
+		var p := PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.04, 0.1, 0.26, 0.86)
+		sb.border_color = Color(0.55, 0.82, 1.0, 0.95)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(3)
+		sb.set_content_margin_all(10)
+		sb.content_margin_left = 22
+		sb.content_margin_right = 22
+		sb.shadow_color = Color(0.5, 0.8, 1.0, 0.35)
+		sb.shadow_size = 8
+		p.add_theme_stylebox_override("panel", sb)
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var l := _label(font, 20, Color(0.85, 0.95, 1.0), 4, p)
+		l.text = "[ " + text + " ]"
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		feed.add_child(p)
+		feed_items.append([p, 4.5 + feed_items.size() * 0.6])
+	for i in range(feed_items.size() - 1, -1, -1):
+		var it: Array = feed_items[i]
+		it[1] -= dt
+		(it[0] as Control).modulate.a = clampf(it[1] / 0.5, 0.0, 1.0)
+		if it[1] <= 0.0:
+			(it[0] as Control).queue_free()
+			feed_items.remove_at(i)
+	feed.reset_size()
+	feed.position = Vector2(vs.x - feed.size.x - 28, 118)          # right side, under the cash
 
 # ── minimap ────────────────────────────────────────────────────────────────
 
@@ -329,7 +385,9 @@ func _update_status() -> void:
 	var st = player.stats
 	var ci: Dictionary = st.info()
 	status_title.text = "STATUS    Lv %d    %s" % [st.level, ci.get("name", "")] + (" (class Lv %d)" % st.class_level() if ci.get("tier", 0) > 0 else "")
-	status_lines.text = "Passive: %s\n" % ci.get("passive", {}).get("name", "-") + "HP %d / %d    MP %d / %d    Stamina %d
+	var gd: Dictionary = player.guild
+	var card_line := ("Guild rank %s    %s\n" % [gd.rank, gd.get("name", "")]) if gd.has("rank") else "Not registered: see the receptionist at the Adventurer's Guild\n"
+	status_lines.text = card_line + "Passive: %s\n" % ci.get("passive", {}).get("name", "-") + "HP %d / %d    MP %d / %d    Stamina %d
 ATK %d   M.ATK %d   DEF %d   M.DEF %d   Crit %d%%
 XP %d / %d    Points: %d" % [st.hp, st.max_hp(), st.mp, st.max_mp(), st.max_sp(), st.patk(), st.matk(), st.pdef(), st.mdef(), int(st.crit() * 100.0), st.xp, st.xp_next(), st.points]
 	for k in stat_rows:

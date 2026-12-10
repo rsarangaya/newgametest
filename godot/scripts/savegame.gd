@@ -1,9 +1,9 @@
 extends RefCounted
 # One save slot in user://save.json (IndexedDB on the web): where the player is, level, XP, stat points, stats, HP/MP/stamina,
-# money, class (with each class's level) and the play counters the appraisal crystal reads. Grows with the game (inventory, quests...) — keep "version" up to date.
+# money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date.
 
 const PATH := "user://save.json"
-const VERSION := 2                    # 2: class, class levels, play counters
+const VERSION := 3                    # 2: class, class levels, play counters; 3: name and guild card
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -27,6 +27,7 @@ static func save(player) -> bool:
 		"level": s.level, "xp": s.xp, "points": s.points, "base": s.base,
 		"hp": s.hp, "mp": s.mp, "sp": s.sp,
 		"class": s.cls, "class_levels": s.class_levels, "play": player.play,
+		"name": player.player_name, "guild": player.guild,
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
@@ -68,6 +69,9 @@ static func load_into(player) -> bool:
 	s.mp = minf(float(d.get("mp", s.max_mp())), s.max_mp())
 	s.sp = minf(float(d.get("sp", s.max_sp())), s.max_sp())
 	player.money = int(d.get("money", 0))
+	player.player_name = str(d.get("name", ""))
+	var g = d.get("guild", {})
+	player.guild = g if g is Dictionary else {}
 	var p: Array = d.get("pos", [])
 	if p.size() == 3:
 		player.global_position = Vector3(p[0], p[1] + 0.3, p[2])

@@ -22,6 +22,7 @@ const POST := preload("res://shaders/post.gdshader")
 const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Menu := preload("res://scripts/menu.gd")
+const Guild := preload("res://scripts/guild.gd")
 
 var player: CharacterBody3D
 var rig_node: Node3D
@@ -33,6 +34,7 @@ var sun: DirectionalLight3D
 var level_node: Node3D
 var sfx_node: Node
 var menu: CanvasLayer
+var guild_node: Node3D
 var started := false               # gameplay has begun in this scene (a new game or load after that reloads the scene)
 var res_cap := 1.0
 
@@ -95,6 +97,10 @@ func _ready() -> void:
 	menu = Menu.new()
 	menu.main = self
 	add_child(menu)
+	guild_node = Guild.new()                              # the Adventurer's Guild desk and registration (needs the menu's theme)
+	add_child(guild_node)
+	guild_node.setup(player, hud, sfx, menu.theme_, menu.font_head)
+	hud.modal = guild_node
 	Settings.apply_graphics(self)
 	_debug_at.call_deferred()
 	# title screen, unless a test or a debug address runs the game, or the scene was reloaded for a new game / load
@@ -284,7 +290,7 @@ func _fill_camp(i: int, initial: bool) -> void:
 
 func _process(dt: float) -> void:
 	var cap := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if was_captured and not cap and not hud_node.status_box.visible:   # the browser released the pointer (its Esc): pause
+	if was_captured and not cap and not hud_node.ui_open():   # the browser released the pointer (its Esc): pause
 		pause()
 	was_captured = cap
 	camp_t -= dt
@@ -315,14 +321,14 @@ func _process(dt: float) -> void:
 		get_viewport().scaling_3d_scale = res_scale
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (hud_node and hud_node.status_box and hud_node.status_box.visible):
+	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (hud_node and hud_node.ui_open()):
 		if not Engine.has_meta("no_capture"):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		if hud_node and not hud_node.playing:
 			player.click_grace = 0.3                # the click that starts play is not an attack
 			hud_node.playing = true                 # hide the card even if the browser refuses pointer lock
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
-		if hud_node.status_box and hud_node.status_box.visible:
+		if hud_node.ui_open():
 			return
 		pause()
 
@@ -330,7 +336,7 @@ func _inputs() -> void:
 	var map := {
 		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C], "view": [KEY_V], "respawn": [KEY_F9], "help": [KEY_H],
-		"attack": [KEY_F], "attack_m": [-MOUSE_BUTTON_LEFT], "block": [KEY_G], "block_m": [-MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB],
+		"attack": [KEY_F], "attack_m": [-MOUSE_BUTTON_LEFT], "block": [KEY_G], "block_m": [-MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB], "interact": [KEY_E],
 	}
 	for action in map:
 		if not InputMap.has_action(action):

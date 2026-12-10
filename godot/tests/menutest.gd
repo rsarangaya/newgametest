@@ -3,6 +3,8 @@ extends SceneTree
 # (Input.parse_input_event), checks each result and takes screenshots. Run: godot --path godot -s res://tests/menutest.gd -- <dir>
 var out := "user://menu"
 var fails := 0
+const KEEP := ["user://save.json", "user://settings.cfg"]
+var kept := {}
 
 func _initialize() -> void:
 	Engine.set_meta("no_capture", true)
@@ -12,8 +14,10 @@ func _initialize() -> void:
 		out = a[0]
 	DirAccess.make_dir_recursive_absolute(out)
 	DisplayServer.window_set_size(Vector2i(1280, 720))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
+	for f in KEEP:                                    # the player's own save and settings are put back at the end
+		if FileAccess.file_exists(f):
+			kept[f] = FileAccess.get_file_as_bytes(f)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	change_scene_to_file("res://main.tscn")
 	_run()
 
@@ -127,4 +131,13 @@ func _run() -> void:
 	check(not paused and p2.global_position.distance_to(saved_pos) < 1.5, "Load Game restores the saved spot (%s vs %s)" % [p2.global_position.snapped(Vector3.ONE * 0.1), saved_pos.snapped(Vector3.ONE * 0.1)])
 	await shot("07_loaded")
 	print("menu test: %d failed" % fails)
+	_restore()
 	quit()
+
+func _restore() -> void:
+	for f in KEEP:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+		if kept.has(f):
+			var h := FileAccess.open(f, FileAccess.WRITE)
+			h.store_buffer(kept[f])
+			h.close()

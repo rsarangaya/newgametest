@@ -1,0 +1,189 @@
+extends SceneTree
+# Windowed: plays the guild registration with real key presses and mouse clicks (Input.parse_input_event): walk up to the desk,
+# E to talk, Register, type a name, touch the crystal (the player has fought a lot first, so it should flare S), pick Knight
+# in the appraisal, confirm, read the guild card and the system messages, talk again, Esc out, and a save/load round trip
+# (the real save file is backed up and put back). Screenshots go to <dir>.
+# Run: godot --path godot -s res://tests/guildtest.gd -- <dir>
+const SaveGame := preload("res://scripts/savegame.gd")
+var out := "user://guild"
+var fails := 0
+var main: Node
+
+func _initialize() -> void:
+	Engine.set_meta("no_capture", true)
+	var a := OS.get_cmdline_user_args()
+	if a.size() > 0:
+		out = a[0]
+	DirAccess.make_dir_recursive_absolute(out)
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	_run()
+
+func check(ok: bool, what: String) -> void:
+	print(("PASS  " if ok else "FAIL  ") + what)
+	if not ok:
+		fails += 1
+
+func shot(n: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(out.path_join(n + ".png"))
+
+func wait(t: float) -> void:
+	await create_timer(t, true).timeout
+
+func find_button(text: String) -> Button:
+	for b in main.guild_node.find_children("*", "Button", true, false):
+		if ((b as Button).text == text or (b as Button).name == text) and (b as Button).is_visible_in_tree():
+			return b
+	return null
+
+func click_at(p: Vector2) -> void:
+	var m := InputEventMouseMotion.new()
+	m.position = p
+	Input.parse_input_event(m)
+	await process_frame
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		Input.parse_input_event(e)
+		await process_frame
+
+func click(text: String) -> bool:
+	await wait(0.15)
+	var b := find_button(text)
+	if b == null:
+		check(false, "button '%s' visible" % text)
+		return false
+	await click_at(b.get_global_rect().get_center())
+	await wait(0.3)
+	return true
+
+func key(k: Key, down := true, uni := 0) -> void:
+	var e := InputEventKey.new()
+	e.keycode = k
+	e.physical_keycode = k
+	e.unicode = uni
+	e.pressed = down
+	Input.parse_input_event(e)
+
+func tap(k: Key, uni := 0) -> void:
+	key(k, true, uni)
+	await process_frame
+	key(k, false)
+	await wait(0.1)
+
+func _run() -> void:
+	await wait(4.0)
+	main.hud_node.playing = true
+	var S = load("res://scripts/settings.gd")       # default keys, whatever this machine's settings say (not saved)
+	S.defaults()
+	S.apply_keys()
+	var g = main.guild_node
+	var p = main.player
+	p.play.hits = 220                                  # a seasoned fighter: the crystal should flare
+	p.play.kills = 45
+	p.play.blocks = 60
+	check(p.stats.cls == "wanderer" and not g.registered(), "starts as an unregistered Wanderer")
+	# walk up to the desk from the fountain side
+	var start: Vector3 = g.out * 13.0
+	p.global_position = start + Vector3.UP * 0.3
+	var to: Vector3 = g.desk_spot - start
+	p.yaw = atan2(-to.x, -to.z)
+	p.pitch = -0.25
+	await wait(0.5)
+	await shot("01_guild_from_plaza")
+	key(KEY_W, true)
+	var t0 := Time.get_ticks_msec()
+	while not g._near() and Time.get_ticks_msec() - t0 < 6000:
+		await process_frame
+	key(KEY_W, false)
+	await wait(0.6)
+	check(g._near(), "walked up to the desk")
+	check(main.hud_node.prompt.contains("Talk to the receptionist"), "prompt shown: '%s'" % main.hud_node.prompt)
+	await shot("02_prompt")
+	await tap(KEY_E)
+	await wait(0.3)
+	check(g.open and p.ui_lock and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "E opens the receptionist's window, controls locked, mouse free")
+	await shot("03_welcome")
+	key(KEY_W, true)                                   # can't walk away while talking
+	var before: Vector3 = p.global_position
+	await wait(0.5)
+	key(KEY_W, false)
+	check(p.global_position.distance_to(before) < 0.05, "no walking while the window is open")
+	await click("Register")
+	check(g.name_edit != null, "asks for a name")
+	g.name_edit.grab_focus()
+	await tap(KEY_A, KEY_A)                            # select-all is on focus, so typing replaces "Traveller"
+	for c in "ria":
+		await tap(OS.find_keycode_from_string(c.to_upper()), c.unicode_at(0))
+	await shot("04_name")
+	check(g.name_edit.text == "Aria", "typed the name (got '%s')" % g.name_edit.text)
+	await click("Continue")
+	check(p.player_name == "Aria", "name kept")
+	await click("Touch the crystal")
+	check(g.reading >= 0.0 and not g.panel.visible, "the crystal starts reading")
+	await wait(1.6)
+	await shot("05_reading")
+	await wait(1.7)
+	await shot("06_flare")
+	print("aptitude: ", g.apt, "  best ", g._best())
+	check(g.flared, "the crystal flared with the best grade (%s)" % g._best())
+	var said := 0
+	for o in g.onlookers:
+		if o.say_t > 0.0:
+			said += 1
+	await wait(1.2)
+	for o in g.onlookers:
+		if o.say_t > 0.0:
+			said += 1
+	check(said >= 2, "onlookers react")
+	await shot("07_onlookers")
+	await wait(1.0)
+	check(g.open and find_button("class_knight") != null, "the appraisal lists the classes")
+	await shot("08_appraisal")
+	await click("class_knight")
+	check(g.picked == "knight" and g.detail.text.contains("Knight"), "picking Knight shows its details")
+	await shot("09_knight")
+	await click("Choose Knight")
+	await click("Yes, register")
+	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "F" and p.guild.get("name", "") == "Aria", "registered: Knight, rank F, card in Aria's name")
+	await wait(0.2)
+	check(main.hud_node.feed_items.size() >= 2, "system messages in the feed (%d)" % main.hud_node.feed_items.size())
+	await shot("10_card")
+	await click("Close")
+	check(not g.open and not p.ui_lock, "Close gives the controls back")
+	await wait(0.3)
+	check(main.hud_node.prompt.contains("Guild card"), "the prompt now offers the guild card")
+	await tap(KEY_E)
+	await wait(0.3)
+	check(g.open, "E again shows the card")
+	await shot("11_card_again")
+	await tap(KEY_ESCAPE)
+	await wait(0.3)
+	check(not g.open and not paused, "Esc closes the window without pausing the game")
+	await tap(KEY_TAB)
+	await wait(0.3)
+	await shot("12_status")
+	check(main.hud_node.status_lines.text.contains("Guild rank F"), "status window shows the guild rank")
+	await tap(KEY_TAB)
+	# save and load: back up the real save first
+	var path := ProjectSettings.globalize_path(SaveGame.PATH)
+	var had := FileAccess.file_exists(SaveGame.PATH)
+	var backup := FileAccess.get_file_as_bytes(SaveGame.PATH) if had else PackedByteArray()
+	SaveGame.save(p)
+	p.stats.cls = "wanderer"
+	p.guild = {}
+	p.player_name = ""
+	SaveGame.load_into(p)
+	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "F" and p.player_name == "Aria", "save and load keep the class, name and card")
+	if had:
+		var f := FileAccess.open(SaveGame.PATH, FileAccess.WRITE)
+		f.store_buffer(backup)
+		f.close()
+	else:
+		DirAccess.remove_absolute(path)
+	print("guild test: %d failed" % fails)
+	quit(1 if fails > 0 else 0)

@@ -1,0 +1,616 @@
+extends Node3D
+# Aldwick's Adventurer's Guild desk, out in front of the guild hall (house_hall, north-east of the fountain; the hall itself has
+# no interior yet): a counter with the receptionist, the appraisal crystal on its pedestal, a quest board, the guild sign and
+# two adventurers loitering. Talk to the receptionist (interact, E) to register:
+#   welcome -> your name for the card -> touch the crystal (it reads every base class's aptitude with classes.gd aptitude();
+#   its glow is the best grade's colour, an A makes it flare, an S makes it flare and crack, and the onlookers react) ->
+#   the appraisal: pick one of the 8 base classes (details on the right) -> confirm -> class set (S/A: +2 main stat),
+#   guild card (rank F) and system messages. Registered players get their guild card when they talk to her again.
+# The world part and the window both live here; main.gd adds it and hands it the player, HUD, sounds and the menu's theme.
+
+const Classes := preload("res://scripts/classes.gd")
+const Character := preload("res://scripts/character.gd")
+const GRADE_COL := {"S": Color(1.0, 0.8, 0.25), "A": Color(0.95, 0.45, 1.0), "B": Color(0.4, 0.7, 1.0), "C": Color(0.4, 0.95, 0.6),
+	"D": Color(0.75, 0.8, 0.85), "E": Color(0.6, 0.6, 0.66), "F": Color(0.8, 0.42, 0.42)}
+const LINES := {
+	"S": ["An S?! At registration?", "The crystal... it's cracking!", "Who IS that?"],
+	"A": ["An A grade. Not bad, rookie.", "That's a strong glow.", "Keep an eye on that one."],
+	"B": ["Decent. Plenty of B's make it.", "Another rookie, huh.", "Good luck out there."],
+	"low": ["Hah, it barely lit up.", "Don't die to the first slime.", "Everyone starts somewhere."],
+}
+const ANGLE := 300.0              # the hall's place round the plaza (level.gd), degrees
+const RANKS := {"F": "Novice", "E": "Apprentice", "D": "Journeyman", "C": "Veteran", "B": "Elite", "A": "Hero-class", "S": "Legend"}
+
+class Standee extends Node3D:     # a character that stands in place: the fields character.gd reads from its driver
+	var st := 0
+	var crouch_amt := 0.0
+	var inp := Vector2.ZERO
+	var yaw := 0.0
+	var m_from := Vector3.ZERO
+	var m_to := Vector3.ZERO
+	var wall_n := Vector3.ZERO
+	var land_clock := 9.0
+	var land_speed := 0.0
+	var velocity := Vector3.ZERO
+	var action := ""
+	var action_id := 0
+	var say: Label3D
+	var say_t := 0.0
+	func vis_pos() -> Vector3:
+		return global_position
+	func act(a: String) -> void:
+		action = a
+		action_id += 1
+	func speak(text: String, secs := 3.5) -> void:
+		say.text = text
+		say_t = secs
+	func _process(dt: float) -> void:
+		say_t -= dt
+		say.visible = say_t > 0.0
+		say.modulate.a = clampf(say_t * 2.0, 0.0, 1.0)
+
+var player: Node3D
+var hud: Node
+var sfx: Node
+var theme_: Theme
+var font_head: Font
+
+var out := Vector3.ZERO           # from the fountain towards the hall
+var side := Vector3.ZERO
+var desk_spot := Vector3.ZERO     # where the player stands to talk
+var receptionist: Standee
+var onlookers: Array = []
+var crystal: Node3D
+var crystal_mat: StandardMaterial3D
+var crystal_light: OmniLight3D
+var sparks: CPUParticles3D
+var crack: Node3D
+var glow_col := Color(0.55, 0.8, 1.0)
+var glow := 0.25                  # 0..1 brightness
+var reading := -1.0               # seconds into a crystal reading, -1 when not reading
+var flared := false
+var greeted := false
+var t := 0.0
+
+var ui: CanvasLayer
+var panel: PanelContainer
+var box: VBoxContainer
+var open := false
+var name_edit: LineEdit
+var detail: RichTextLabel
+var picked := ""
+var apt := {}
+
+func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font) -> void:
+	player = p
+	hud = h
+	sfx = s
+	theme_ = th
+	font_head = fh
+	var a := deg_to_rad(ANGLE)
+	out = Vector3(cos(a), 0, sin(a))
+	side = Vector3(-out.z, 0, out.x)
+	var face := Basis.looking_at(out, Vector3.UP)          # +Z towards the fountain: the front of everything here
+	var body := StaticBody3D.new()
+	add_child(body)
+	# the counter and its top
+	_box(out * 19.5, Vector3(3.4, 1.05, 0.7), face, Color("6b4a2e"), body)
+	_box(out * 19.5 + Vector3.UP * 1.09, Vector3(3.6, 0.08, 0.85), face, Color("8a6440"), null)
+	# the sign over the desk, on two posts
+	for s2 in [-1.0, 1.0]:
+		_box(out * 20.9 + side * s2 * 2.45 + Vector3.UP * 1.6, Vector3(0.18, 3.2, 0.18), face, Color("5a3d24"), body)
+	_box(out * 20.9 + Vector3.UP * 3.2, Vector3(5.2, 0.8, 0.12), face, Color("2b3a66"), null)
+	_label3d("ADVENTURER'S GUILD", out * 20.82 + Vector3.UP * 3.22, face, 72, Color(1.0, 0.84, 0.48), false)
+	# the quest board (quests come in Phase 4)
+	var qb := out * 19.9 - side * 3.4
+	_box(qb + Vector3.UP * 0.8, Vector3(0.12, 1.6, 0.12), face, Color("5a3d24"), body)
+	_box(qb + Vector3.UP * 1.7, Vector3(1.6, 1.0, 0.1), face, Color("7a5a3a"), null)
+	_label3d("QUESTS\n(soon)", qb + Vector3.UP * 1.7 + out * -0.07, face, 40, Color(0.15, 0.1, 0.05), false)
+	# the appraisal crystal on its pedestal, in front of the desk to one side
+	var cp := out * 18.5 + side * 2.6
+	_cyl(cp + Vector3.UP * 0.5, 0.32, 0.4, 1.0, Color("b9b2a6"), body)
+	_cyl(cp + Vector3.UP * 1.04, 0.42, 0.36, 0.08, Color("d8cfbf"), null)
+	crystal = Node3D.new()
+	crystal.position = cp + Vector3.UP * 1.55
+	add_child(crystal)
+	crystal_mat = StandardMaterial3D.new()
+	crystal_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	crystal_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for half in [1.0, -1.0]:                                  # two six-sided cones: a gem
+		var m := CylinderMesh.new()
+		m.top_radius = 0.0 if half > 0.0 else 0.24
+		m.bottom_radius = 0.24 if half > 0.0 else 0.0
+		m.height = 0.42 if half > 0.0 else 0.28
+		m.radial_segments = 6
+		m.rings = 1
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = crystal_mat
+		mi.position.y = 0.21 if half > 0.0 else -0.14
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		crystal.add_child(mi)
+	crack = Node3D.new()                                       # bright lines across the gem, shown after an S
+	crystal.add_child(crack)
+	var crack_mat := StandardMaterial3D.new()
+	crack_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	crack_mat.albedo_color = Color(1, 1, 0.9)
+	for i in 5:
+		var cm := BoxMesh.new()
+		cm.size = Vector3(0.012, 0.22 + 0.06 * (i % 3), 0.012)
+		var ci := MeshInstance3D.new()
+		ci.mesh = cm
+		ci.material_override = crack_mat
+		ci.rotation = Vector3(0.5 * (i - 2), i * 1.3, 0.4 * (i % 2) - 0.2)
+		ci.position = Vector3(cos(i * 1.3), 0.3 * (i % 3) - 0.2, sin(i * 1.3)) * 0.16
+		crack.add_child(ci)
+	crack.visible = false
+	crystal_light = OmniLight3D.new()
+	crystal_light.omni_range = 3.0
+	crystal_light.shadow_enabled = false
+	crystal_light.visible = false
+	crystal.add_child(crystal_light)
+	sparks = CPUParticles3D.new()
+	sparks.emitting = false
+	sparks.one_shot = true
+	sparks.amount = 70
+	sparks.lifetime = 1.4
+	sparks.explosiveness = 1.0
+	sparks.direction = Vector3.UP
+	sparks.spread = 180.0
+	sparks.initial_velocity_min = 2.0
+	sparks.initial_velocity_max = 4.5
+	sparks.gravity = Vector3(0, -3.0, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.035
+	sm.height = 0.07
+	var spm := StandardMaterial3D.new()
+	spm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spm.vertex_color_use_as_albedo = true
+	sm.material = spm
+	sparks.mesh = sm
+	crystal.add_child(sparks)
+	# people: the receptionist behind the counter, two adventurers hanging around
+	desk_spot = out * 18.4
+	receptionist = _person("npc_shop_clerk", out * 20.2, out * 15.0, body)
+	for d in [["npc_police_officer", out * 17.4 + side * 4.6], ["npc_skater", out * 18.6 - side * 1.9 + out * -1.6]]:   # only two: each VRoid character costs ~60 draw calls
+		onlookers.append(_person(d[0], d[1], cp, body))
+	_build_ui()
+
+func _person(model: String, at: Vector3, look: Vector3, body: StaticBody3D) -> Standee:
+	var s := Standee.new()
+	add_child(s)
+	s.position = at
+	var to := look - at
+	s.yaw = atan2(-to.x, -to.z)
+	var c: Node3D = Character.new()
+	s.add_child(c)
+	c.setup(load("res://models/" + model + ".glb"), 1.06)
+	c.driver = s
+	for mi in c.find_children("*", "GeometryInstance3D", true, false):   # they stand still: no shadows (2 splits), hidden past 40 m
+		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(mi as GeometryInstance3D).visibility_range_end = 40.0
+	s.say = Label3D.new()
+	s.say.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.say.font_size = 40
+	s.say.fixed_size = true                                   # same size on screen near or far
+	s.say.pixel_size = 0.0011
+	s.say.outline_size = 12
+	s.say.modulate = Color(1, 1, 1)
+	s.say.no_depth_test = true
+	s.say.position = Vector3.UP * 2.15
+	s.say.visible = false
+	s.add_child(s.say)
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.75
+	var cs := CollisionShape3D.new()
+	cs.shape = cap
+	cs.position = at + Vector3.UP * 0.88
+	body.add_child(cs)
+	return s
+
+func _mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.9
+	return m
+
+func _box(at: Vector3, size: Vector3, b: Basis, c: Color, body: StaticBody3D) -> void:
+	var m := BoxMesh.new()
+	m.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = _mat(c)
+	mi.transform = Transform3D(b, at + Vector3.UP * (size.y * 0.5 if at.y == 0.0 else 0.0))
+	add_child(mi)
+	if body:
+		var bs := BoxShape3D.new()
+		bs.size = size
+		var cs := CollisionShape3D.new()
+		cs.shape = bs
+		cs.transform = mi.transform
+		body.add_child(cs)
+
+func _cyl(at: Vector3, top: float, bottom: float, h: float, c: Color, body: StaticBody3D) -> void:
+	var m := CylinderMesh.new()
+	m.top_radius = top
+	m.bottom_radius = bottom
+	m.height = h
+	m.radial_segments = 12
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = _mat(c)
+	mi.position = at
+	add_child(mi)
+	if body:
+		var cy := CylinderShape3D.new()
+		cy.radius = maxf(top, bottom)
+		cy.height = h
+		var cs := CollisionShape3D.new()
+		cs.shape = cy
+		cs.position = at
+		body.add_child(cs)
+
+func _label3d(text: String, at: Vector3, b: Basis, size: int, c: Color, outline: bool) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = size
+	l.pixel_size = 0.005
+	l.modulate = c
+	l.outline_size = 10 if outline else 0
+	l.transform = Transform3D(b, at)
+	l.double_sided = false
+	add_child(l)
+
+# ---------- world: the crystal, the prompt, the onlookers ----------
+
+func registered() -> bool:
+	return player.guild.has("rank")
+
+func _process(dt: float) -> void:
+	if player == null:
+		return
+	t += dt
+	# the crystal turns and breathes; while reading it brightens and cycles colours, then settles on the best grade's colour
+	crystal.rotation.y += dt * (0.6 + 4.0 * clampf(reading, 0.0, 3.0) / 3.0 * (1.0 if reading >= 0.0 else 0.0))
+	crystal.position.y = 1.55 + sin(t * 1.6) * 0.03 + out.y
+	var target := 0.25 + 0.06 * sin(t * 2.0)
+	if reading >= 0.0:
+		reading += dt
+		if reading < 3.0:
+			var hue := fmod(t * 0.5, 1.0)
+			glow_col = glow_col.lerp(Color.from_hsv(hue, 0.55, 1.0), dt * 3.0)
+			target = 0.3 + reading / 3.0 * 0.6
+		elif not flared:
+			_flare()
+		else:
+			target = 0.9 if reading < 4.5 else 0.6
+			if reading > 4.6 and not open:
+				reading = -1.0
+				_results()
+	elif registered():
+		target = 0.45 + 0.08 * sin(t * 2.0)
+	glow = lerpf(glow, target, 1.0 - exp(-dt * 5.0))
+	crystal_mat.albedo_color = Color(glow_col.r, glow_col.g, glow_col.b, 0.55 + glow * 0.4)
+	crystal_light.light_color = glow_col
+	crystal_light.light_energy = minf(glow, 1.0) * 1.1
+	crystal_light.visible = reading >= 0.0           # lit only while reading: in the Compatibility renderer every object a light touches is drawn again
+	# the prompt, and E to talk
+	var near := _near()
+	if hud:
+		hud.prompt = ("%s  %s" % [_key("interact"), "Guild card" if registered() else "Talk to the receptionist"]) if near and not open and reading < 0.0 else ""
+	if near and not open and reading < 0.0 and Input.is_action_just_pressed("interact") and player.dead_t < 0.0:
+		talk()
+	# a greeting from the onlookers when a newcomer walks up
+	var pd := Vector2(player.global_position.x - desk_spot.x, player.global_position.z - desk_spot.z).length()
+	var awake := pd < 30.0 or reading >= 0.0 or open                # far away: freeze their animation (it costs CPU every frame)
+	for s in [receptionist] + onlookers:
+		var ch: Node = s.get_child(0)
+		var pm := Node.PROCESS_MODE_INHERIT if awake else Node.PROCESS_MODE_DISABLED
+		if ch.process_mode != pm:
+			ch.process_mode = pm
+	if not greeted and pd < 8.0 and not registered():
+		greeted = true
+		onlookers[1].speak("A fresh face. Here to register?")
+
+func _near() -> bool:
+	var p: Vector3 = player.global_position
+	return Vector2(p.x - desk_spot.x, p.z - desk_spot.z).length() < 2.4 or Vector2(p.x - crystal.global_position.x, p.z - crystal.global_position.z).length() < 1.9
+
+func _key(action: String) -> String:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey:
+			return OS.get_keycode_string((e as InputEventKey).physical_keycode)
+	return "?"
+
+func _flare() -> void:
+	flared = true
+	var best := _best()
+	glow_col = GRADE_COL[best]
+	var big := best == "S" or best == "A"
+	sparks.color = glow_col
+	sparks.amount = 120 if best == "S" else 70
+	if big:
+		sparks.restart()
+		sparks.emitting = true
+		_snd("flare", -2.0 if best == "S" else -6.0)
+	else:
+		_snd("ui_confirm", -6.0, 0.8)
+	crack.visible = best == "S"
+	glow = 1.4 if best == "S" else (1.1 if big else 0.8)
+	var lines: Array = LINES.get(best, LINES.low) if best in ["S", "A", "B"] else (LINES.B if best == "C" else LINES.low)
+	for i in onlookers.size():
+		var o: Standee = onlookers[i]
+		get_tree().create_timer(0.3 + i * 0.6).timeout.connect(func(): o.speak(lines[i % lines.size()]))
+
+func _best() -> String:
+	var b := "F"
+	for id in apt:
+		if Classes.GRADES.find(apt[id]) < Classes.GRADES.find(b):
+			b = apt[id]
+	return b
+
+func _snd(n: String, db := 0.0, pitch := 1.0) -> void:
+	if sfx:
+		sfx.play(n, db, pitch)
+
+# ---------- the window ----------
+
+func _build_ui() -> void:
+	ui = CanvasLayer.new()
+	ui.layer = 12
+	add_child(ui)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if theme_:
+		root.theme = theme_
+	ui.add_child(root)
+	panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.035, 0.06, 0.15, 0.92)
+	sb.border_color = Color(0.5, 0.78, 1.0, 0.9)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(3)
+	sb.set_content_margin_all(22)
+	sb.shadow_color = Color(0.5, 0.8, 1.0, 0.3)
+	sb.shadow_size = 12
+	panel.add_theme_stylebox_override("panel", sb)
+	root.add_child(panel)
+	box = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	panel.visible = false
+
+func is_open() -> bool:                 # the window, or the crystal reading (the mouse stays free throughout)
+	return open or reading >= 0.0
+
+func _clear() -> void:
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+	name_edit = null
+	detail = null
+
+func _title(text: String, c := Color(1.0, 0.84, 0.48)) -> void:
+	var l := Label.new()
+	l.text = text
+	if font_head:
+		l.add_theme_font_override("font", font_head)
+	l.add_theme_font_size_override("font_size", 26)
+	l.add_theme_color_override("font_color", c)
+	box.add_child(l)
+
+func _text(text: String, size := 19, parent: Node = null) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(560, 0)
+	l.add_theme_font_size_override("font_size", size)
+	(parent if parent else box).add_child(l)
+	return l
+
+func _buttons(list: Array) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(row)
+	for b in list:
+		var btn := Button.new()
+		btn.text = b[0]
+		btn.name = "btn_" + str(b[0]).to_lower().replace(" ", "_")
+		btn.pressed.connect(b[1])
+		btn.pressed.connect(func(): _snd("ui_back" if b.size() > 2 else "ui_confirm", -6.0))
+		row.add_child(btn)
+
+func _show() -> void:
+	open = true
+	panel.visible = true
+	player.ui_lock = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_place.call_deferred()
+
+func _place() -> void:
+	panel.reset_size()
+	var vs := panel.get_viewport_rect().size
+	var cs := panel.get_combined_minimum_size()
+	panel.position = Vector2(vs.x * 0.5 - cs.x * 0.5, vs.y * 0.5 - cs.y * 0.5)
+
+func close() -> void:
+	open = false
+	panel.visible = false
+	player.ui_lock = false
+	if hud and hud.playing and not Engine.has_meta("no_capture"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _input(e: InputEvent) -> void:
+	if open and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		close()
+
+func talk() -> void:
+	var to: Vector3 = receptionist.global_position - player.global_position
+	player.yaw = atan2(-to.x, -to.z)                     # face her
+	receptionist.act("talk")
+	player.play.talks += 1
+	if registered():
+		_card("Welcome back, %s! Here's your card. Class changes and quests open up once you've made a name for yourself." % player.guild.name)
+		return
+	_clear()
+	_title("Receptionist")
+	_text("Welcome to the Adventurer's Guild, Aldwick branch! You're new here, aren't you? Registration is free for newcomers: you get a guild card, and the appraisal crystal will read which classes suit you.\n\nShall we make you an adventurer?")
+	_buttons([["Maybe later", close, true], ["Register", _ask_name]])
+	_show()
+
+func _ask_name() -> void:
+	_clear()
+	_title("Receptionist")
+	_text("First, the name for your guild card.")
+	name_edit = LineEdit.new()
+	name_edit.max_length = 16
+	name_edit.text = player.player_name if player.player_name != "" else "Traveller"
+	name_edit.custom_minimum_size = Vector2(320, 0)
+	name_edit.select_all_on_focus = true
+	name_edit.text_submitted.connect(func(_s): _ask_crystal())
+	box.add_child(name_edit)
+	_buttons([["Back", talk, true], ["Continue", _ask_crystal]])
+	_place.call_deferred()
+	name_edit.grab_focus.call_deferred()
+
+func _ask_crystal() -> void:
+	var n := name_edit.text.strip_edges() if name_edit else ""
+	player.player_name = n if n != "" else "Traveller"
+	_clear()
+	_title("Receptionist")
+	_text("%s... got it. Now place your hand on the appraisal crystal. It reads your strength, your mana and the way you've moved and fought so far, and shows how well every class suits you." % player.player_name)
+	_buttons([["Back", _ask_name, true], ["Touch the crystal", _touch]])
+	_place.call_deferred()
+
+func _touch() -> void:
+	panel.visible = false
+	open = false
+	apt = Classes.aptitude(player.stats, player.play)
+	player.guild["apt"] = apt
+	var to: Vector3 = crystal.global_position - player.global_position
+	player.yaw = atan2(-to.x, -to.z)
+	reading = 0.0
+	flared = false
+	crack.visible = false
+	_snd("crystal", -3.0)
+
+func _results() -> void:
+	_clear()
+	_title("Appraisal")
+	_text("The crystal shows your aptitude for every class. Choose freely; an S or A grade adds +2 to that class's main stat.", 17)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	box.add_child(row)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	row.add_child(list)
+	for id in Classes.base_ids():
+		var c: Dictionary = Classes.BASE[id]
+		var b := Button.new()
+		b.name = "class_" + id
+		b.text = "%s   %s" % [apt[id], c.name]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(230, 0)
+		b.add_theme_color_override("font_color", GRADE_COL[apt[id]])
+		b.pressed.connect(func(): _pick(id))
+		b.mouse_entered.connect(func(): _snd("ui_hover", -10.0))
+		list.add_child(b)
+	detail = RichTextLabel.new()
+	detail.bbcode_enabled = true
+	detail.fit_content = true
+	detail.custom_minimum_size = Vector2(470, 330)
+	detail.add_theme_font_size_override("normal_font_size", 17)
+	detail.add_theme_font_size_override("bold_font_size", 19)
+	row.add_child(detail)
+	_buttons([["Choose", func(): _confirm()]])
+	var best := ""
+	for id in Classes.base_ids():                          # start on the best-graded class
+		if best == "" or Classes.GRADES.find(apt[id]) < Classes.GRADES.find(apt[best]):
+			best = id
+	_pick(best)
+	_show()
+
+func _pick(id: String) -> void:
+	picked = id
+	var c: Dictionary = Classes.BASE[id]
+	var g: String = apt[id]
+	var growth := []
+	for k in c.growth:
+		growth.append("+%d %s" % [c.growth[k], k])
+	var br := []
+	for b in c.branches:
+		br.append(Classes.ADVANCED[b].name)
+	var w := []
+	for k in c.weapons:
+		w.append(str(k).replace("_", " "))
+	detail.text = "[b][color=#%s]%s  ·  grade %s[/color][/b]\n%s.  Main stats: %s\nPer level: %s (plus 3 free points)\nHP ×%.2f   MP ×%.2f   Stamina ×%.2f\nWeapons: %s\nArmour: up to %s\n[color=#ffd47a]%s:[/color] %s\nFirst arts: %s\nLater: %s (level 20)%s" % [
+		GRADE_COL[g].to_html(false), c.name, g, c.role, ", ".join(c.main), ", ".join(growth), c.hp, c.mp, c.sp, ", ".join(w), c.armour,
+		c.passive.name, c.passive.text, ", ".join(c.arts), " or ".join(br),
+		("\n[color=#ffd47a]Grade %s: +2 %s on registering.[/color]" % [g, c.main[0]]) if g == "S" or g == "A" else ""]
+	for b in box.find_children("btn_choose", "Button", true, false):
+		(b as Button).text = "Choose %s" % c.name
+
+func _confirm() -> void:
+	if picked == "":
+		return
+	var c: Dictionary = Classes.BASE[picked]
+	_clear()
+	_title("Receptionist")
+	_text("Register as a %s? You can change class later at any guild, for a fee." % c.name)
+	_buttons([["Back", _results, true], ["Yes, register", _register]])
+	_place.call_deferred()
+
+func _register() -> void:
+	var c: Dictionary = Classes.BASE[picked]
+	var g: String = apt.get(picked, "F")
+	player.stats.set_class(picked, g)
+	player.stats.full()                                   # a fresh start: HP, MP and stamina filled to the new maximums
+	player.guild["name"] = player.player_name
+	player.guild["rank"] = "F"
+	player.guild["points"] = 0
+	player.guild["grade"] = g
+	player.guild["registered"] = Time.get_date_string_from_system()
+	player.guild["branch"] = "Aldwick"
+	player.system("Class acquired: %s" % c.name)
+	if g == "S" or g == "A":
+		player.system("Aptitude bonus: +2 %s" % c.main[0])
+	player.system("Guild card obtained: Rank F")
+	_snd("levelup", -4.0)
+	receptionist.act("talk")
+	_card("Congratulations, %s, you're an adventurer now! Rank F to start: take quests, earn points and you'll climb. Your %s gear is still being prepared." % [player.player_name, c.name])
+
+func _card(say: String) -> void:
+	_clear()
+	_title("Receptionist")
+	_text(say)
+	var card := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.12, 0.09, 0.05, 0.95)
+	sb.border_color = Color(1.0, 0.84, 0.48)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(16)
+	card.add_theme_stylebox_override("panel", sb)
+	box.add_child(card)
+	var v := VBoxContainer.new()
+	card.add_child(v)
+	var gd: Dictionary = player.guild
+	var st = player.stats
+	var ci: Dictionary = st.info()
+	var head := Label.new()
+	head.text = "GUILD CARD  ·  Adventurer's Guild of %s" % gd.get("branch", "Aldwick")
+	if font_head:
+		head.add_theme_font_override("font", font_head)
+	head.add_theme_font_size_override("font_size", 18)
+	head.add_theme_color_override("font_color", Color(1.0, 0.84, 0.48))
+	v.add_child(head)
+	var body := _text("Name:  %s\nClass:  %s (class Lv %d, aptitude %s)\nRank:  %s  %s\nLevel:  %d\nGuild points:  %d\nMonsters defeated:  %d\nRegistered:  %s" % [
+		gd.get("name", ""), ci.get("name", ""), st.class_level(), gd.get("grade", "-"), gd.rank, RANKS.get(gd.rank, ""), st.level,
+		int(gd.get("points", 0)), int(player.play.kills), gd.get("registered", "")], 18, v)
+	body.custom_minimum_size = Vector2(440, 0)
+	_buttons([["Close", close]])
+	_show()
