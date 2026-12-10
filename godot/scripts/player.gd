@@ -67,6 +67,8 @@ const EVENT_SOUND := {"SLIDE": "slide", "SLIDE JUMP": "jump", "MANTLE": "mantle"
 const Stats := preload("res://scripts/stats.gd")
 const FX := preload("res://scripts/fx.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
+# how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
+var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
 var hp: float:                         # proxy for the HUD and fall damage
 	get: return stats.hp
 	set(v): stats.hp = v
@@ -101,6 +103,9 @@ var hurt_t := 9.0
 const BONUS := {"SLIDE": 5, "SLIDE JUMP": 10, "MANTLE": 10, "CLIMB": 5, "WALL KICK": 25, "LAUNCH": 15}
 
 func _ready() -> void:
+	if stats.cls == "":
+		stats.set_class("wanderer")              # no class until the guild registration
+	stats.weapon_kind = "sword"
 	shape = CapsuleShape3D.new()
 	shape.radius = RADIUS
 	shape.height = STAND_H
@@ -222,6 +227,8 @@ func _physics_process(dt: float) -> void:
 		h = h.normalized() * MAX_H
 		velocity.x = h.x
 		velocity.z = h.y
+	if st == GROUND or st == SLIDE:
+		play.distance += Vector2(cur_pos.x - global_position.x, cur_pos.z - global_position.z).length() * 0.001   # km
 	cur_pos = global_position
 	crouch_amt = move_toward(crouch_amt, 1.0 if crouched else 0.0, dt * 7.0)
 	if global_position.y < -1.6:                 # in the sea
@@ -266,6 +273,7 @@ func _ground(dt: float, ch: bool, ctap: bool) -> void:
 func _start_slide() -> void:
 	_set_crouch(true)
 	st = SLIDE
+	play.slides += 1
 	var h := Vector3(velocity.x, 0.0, velocity.z)
 	if slide_cd <= 0.0 and h.length() > 0.1:
 		var add := SLIDE_BOOST * clampf(1.0 - (h.length() - SPRINT) / 8.0, 0.0, 1.0)   # less boost when already fast
@@ -311,6 +319,7 @@ func _air(dt: float, ch: bool) -> void:
 			st = CLIMB
 			climb_t = 0.0
 			climb_ok = false
+			play.climbs += 1
 			event("CLIMB")
 
 func _climb(dt: float) -> void:
@@ -413,6 +422,7 @@ func _die() -> void:
 
 func gain_xp(n: int, coins: int, at: Vector3) -> void:
 	money += coins
+	play.kills += 1
 	FX.popup(get_parent(), at, "+%d XP" % n + ("   +%d c" % coins if coins > 0 else ""), Color(0.55, 0.9, 1.0), 0.9)
 	var ups: int = stats.gain_xp(n)
 	if ups > 0:
@@ -430,7 +440,8 @@ func take_hit(dmg: float, crit: bool, from: Vector3) -> void:
 	to.y = 0
 	var fwd := Basis(Vector3.UP, yaw) * Vector3.FORWARD
 	if blocking and to.normalized().dot(fwd) > 0.2 and stats.sp > 5.0:
-		stats.sp -= dmg * 1.5
+		stats.sp -= dmg * 1.5 * stats.block_cost()
+		play.blocks += 1
 		dmg = round(dmg * 0.2)
 		_snd("block")
 	else:
@@ -492,6 +503,7 @@ func _combat(dt: float) -> void:
 		roll_t -= dt
 	elif Input.is_action_just_pressed("dodge") and (st == GROUND or st == SLIDE) and stats.sp >= 20.0 and atk_t < 0.0:
 		stats.sp -= 20.0
+		play.dodges += 1
 		roll_dir = wish.normalized() if wish.length() > 0.2 else -(Basis(Vector3.UP, yaw) * Vector3.FORWARD)
 		roll_t = 0.5
 		iframe = 0.38
@@ -542,6 +554,7 @@ func _strike() -> void:
 		if d.length() < reach and (d.length() < 0.8 or dir.dot(d.normalized()) > 0.25):
 			var r: Array = Stats.roll(stats, m.stats, atk_mult, "slash")
 			m.take_hit(r[0], r[1], global_position, "slash")
+			play.hits += 1
 			hit_any = true
 	if hit_any:
 		_snd("kick", -4.0, 1.3)

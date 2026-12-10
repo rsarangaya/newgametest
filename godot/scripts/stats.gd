@@ -1,7 +1,10 @@
 extends RefCounted
 # RPG stats for the player and monsters: primary stats, level and XP, HP/MP/stamina, derived values, resistances and the damage
 # formula. Damage types: physical slash/pierce/blunt and magic fire/ice/lightning/wind/earth/light/dark (see PLANS.md).
+# The class (classes.gd) adds growth per level, HP/MP/stamina multipliers, weapon proficiency, armour weight and the stat
+# passives. Monsters have no class (cls == ""), so none of that applies to them.
 
+const Classes := preload("res://scripts/classes.gd")
 const PRIMARY := ["STR", "VIT", "AGI", "DEX", "INT", "MND", "LUK"]
 const TYPES := ["slash", "pierce", "blunt", "fire", "ice", "lightning", "wind", "earth", "light", "dark"]
 const MAGIC := ["fire", "ice", "lightning", "wind", "earth", "light", "dark"]
@@ -12,10 +15,15 @@ var points := 0                       # unspent stat points
 var base := {"STR": 5, "VIT": 5, "AGI": 5, "DEX": 5, "INT": 5, "MND": 5, "LUK": 5}
 var resist := {}                      # type -> fraction (0.3 = takes 30% less; negative = weakness)
 var weapon_atk := 0.0
+var weapon_kind := ""                 # "sword", "bow"... checked against the class's proficiencies
 var armor := 0.0
+var armor_weight := "cloth"           # cloth, light, medium, heavy
 var hp := 0.0
 var mp := 0.0
 var sp := 0.0                         # stamina
+
+var cls := ""                         # class id; "" = no class (monsters); the player starts as "wanderer"
+var class_levels := {}                # class id -> {"lv": n, "xp": n}: each class keeps its own level (tier requirements)
 
 func _init(lv := 1, stats := {}) -> void:
 	level = lv
@@ -30,29 +38,78 @@ func full() -> void:
 	mp = max_mp()
 	sp = max_sp()
 
-func max_hp() -> float: return 60.0 + base.VIT * 12.0 + level * 8.0
-func max_mp() -> float: return 20.0 + base.INT * 8.0 + base.MND * 3.0
-func max_sp() -> float: return 80.0 + base.AGI * 4.0
-func patk() -> float: return 4.0 + base.STR * 2.2 + weapon_atk + level
+func info() -> Dictionary:
+	return Classes.info(cls) if cls != "" else {}
+
+func _mult(k: String) -> float:
+	return float(info().get(k, 1.0))
+
+func passive() -> String:
+	return str(info().get("passive", {}).get("id", ""))
+
+func max_hp() -> float: return (60.0 + base.VIT * 12.0 + level * 8.0) * _mult("hp")
+func max_mp() -> float: return (20.0 + base.INT * 8.0 + base.MND * 3.0) * _mult("mp")
+func max_sp() -> float: return (80.0 + base.AGI * 4.0) * _mult("sp")
+func patk() -> float:
+	var a: float = 4.0 + base.STR * 2.2 + weapon_atk + level
+	if passive() == "battle_spirit" and max_hp() > 0.0:          # Warrior: up to +30% as HP falls
+		a *= 1.0 + 0.3 * (1.0 - clampf(hp / max_hp(), 0.0, 1.0))
+	return a
 func matk() -> float: return 4.0 + base.INT * 2.4 + level
 func pdef() -> float: return base.VIT * 1.2 + armor
 func mdef() -> float: return base.MND * 1.4
-func crit() -> float: return 0.05 + base.DEX * 0.004 + base.LUK * 0.002
+func crit() -> float:
+	var c: float = 0.05 + base.DEX * 0.004 + base.LUK * 0.002
+	match passive():
+		"hawk_eye": c += 0.05
+		"shadow_step": c += 0.03
+	return c
 func xp_next() -> int: return int(30.0 * pow(level, 1.55))
+
+# damage multiplier for the weapon in hand: full power with a class weapon, reduced otherwise
+func proficiency() -> float:
+	if cls == "":
+		return 1.0
+	if cls == "wanderer":
+		return Classes.WANDERER
+	return 1.0 if weapon_kind == "" or info().weapons.has(weapon_kind) else Classes.OFF_CLASS
+
+# armour heavier than the class allows: slower movement and stamina regen
+func over_armoured() -> bool:
+	return cls != "" and Classes.heavier(armor_weight, str(info().get("armour", "heavy")))
+func move_mult() -> float: return 0.9 if over_armoured() else 1.0
+func block_cost() -> float: return 0.6 if passive() == "guardian" else 1.0
+func heal_mult() -> float: return 1.2 if passive() == "blessing" else 1.0
 
 # damage dealt by `attacker` with power multiplier `mult` of `type`; returns [amount, crit]
 static func roll(attacker, defender, mult: float, type: String) -> Array:
 	var magic := MAGIC.has(type)
 	var atk: float = attacker.matk() if magic else attacker.patk()
 	var def: float = defender.mdef() if magic else defender.pdef()
-	var dmg := maxf(1.0, atk * mult * randf_range(0.9, 1.1) - def * 0.5)
+	var dmg := maxf(1.0, atk * mult * attacker.proficiency() * randf_range(0.9, 1.1) - def * 0.5)
 	dmg *= 1.0 - float(defender.resist.get(type, 0.0))
 	var c := randf() < float(attacker.crit())
 	if c:
 		dmg *= 1.6
 	return [maxf(1.0, round(dmg)), c]
 
-# returns the number of levels gained
+# Take a class (at the guild). `grade` is the appraisal grade: S or A gives +2 to the class's first main stat.
+# Growth already gained stays; stat points are never refunded (PLANS.md "Changing class").
+func set_class(id: String, grade := "") -> void:
+	cls = id
+	if not class_levels.has(id):
+		class_levels[id] = {"lv": 1, "xp": 0}
+		var main: Array = info().get("main", [])
+		if (grade == "S" or grade == "A") and main.size() > 0:
+			base[main[0]] += 2
+	hp = minf(hp, max_hp())
+	mp = minf(mp, max_mp())
+	sp = minf(sp, max_sp())
+
+func class_level() -> int:
+	return int(class_levels.get(cls, {}).get("lv", 0))
+
+# returns the number of levels gained; the current class gains the same XP towards its own level
 func gain_xp(n: int) -> int:
 	xp += n
 	var ups := 0
@@ -60,13 +117,23 @@ func gain_xp(n: int) -> int:
 		xp -= xp_next()
 		level += 1
 		points += 3
+		var g: Dictionary = info().get("growth", {})
+		for k in g:
+			base[k] += int(g[k])
 		ups += 1
+	if class_levels.has(cls):
+		var c: Dictionary = class_levels[cls]
+		c.xp += n
+		while c.xp >= int(30.0 * pow(c.lv, 1.55)):
+			c.xp -= int(30.0 * pow(c.lv, 1.55))
+			c.lv += 1
 	if ups > 0:
 		full()
 	return ups
 
 func regen(dt: float, fighting: bool) -> void:
-	sp = minf(max_sp(), sp + dt * (18.0 if fighting else 30.0))
-	mp = minf(max_mp(), mp + dt * (0.6 + base.MND * 0.08))
+	var sp_rate := (18.0 if fighting else 30.0) * (0.7 if over_armoured() else 1.0)
+	sp = minf(max_sp(), sp + dt * sp_rate)
+	mp = minf(max_mp(), mp + dt * (0.6 + base.MND * 0.08) * (1.6 if passive() == "mana_flow" else 1.0))
 	if not fighting:
 		hp = minf(max_hp(), hp + dt * (1.0 + base.VIT * 0.15))

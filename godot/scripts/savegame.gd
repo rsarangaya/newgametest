@@ -1,9 +1,9 @@
 extends RefCounted
-# One save slot in user://save.json (IndexedDB on the web): where the player is, level, XP, stat points, stats, HP/MP/stamina
-# and money. Grows with the game (inventory, quests, class...) — keep "version" up to date.
+# One save slot in user://save.json (IndexedDB on the web): where the player is, level, XP, stat points, stats, HP/MP/stamina,
+# money, class (with each class's level) and the play counters the appraisal crystal reads. Grows with the game (inventory, quests...) — keep "version" up to date.
 
 const PATH := "user://save.json"
-const VERSION := 1
+const VERSION := 2                    # 2: class, class levels, play counters
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -14,7 +14,7 @@ static func info() -> String:
 	var d = _read()
 	if d == null:
 		return ""
-	return "Level %d  ·  %d coins  ·  %s" % [int(d.get("level", 1)), int(d.get("money", 0)), str(d.get("time", ""))]
+	return "%s  Lv %d  ·  %d coins  ·  %s" % [str(d.get("class", "wanderer")).capitalize(), int(d.get("level", 1)), int(d.get("money", 0)), str(d.get("time", ""))]
 
 static func save(player) -> bool:
 	var s = player.stats
@@ -26,6 +26,7 @@ static func save(player) -> bool:
 		"money": player.money,
 		"level": s.level, "xp": s.xp, "points": s.points, "base": s.base,
 		"hp": s.hp, "mp": s.mp, "sp": s.sp,
+		"class": s.cls, "class_levels": s.class_levels, "play": player.play,
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
@@ -52,6 +53,17 @@ static func load_into(player) -> bool:
 	var b: Dictionary = d.get("base", {})
 	for k in b:
 		s.base[k] = int(b[k])
+	s.cls = str(d.get("class", "wanderer"))
+	var cl: Dictionary = d.get("class_levels", {})
+	s.class_levels = {}
+	for id in cl:
+		s.class_levels[id] = {"lv": int(cl[id].get("lv", 1)), "xp": int(cl[id].get("xp", 0))}
+	if not s.class_levels.has(s.cls):
+		s.class_levels[s.cls] = {"lv": 1, "xp": 0}
+	var pl: Dictionary = d.get("play", {})
+	for k in pl:
+		if player.play.has(k):
+			player.play[k] = pl[k]
 	s.hp = minf(float(d.get("hp", s.max_hp())), s.max_hp())
 	s.mp = minf(float(d.get("mp", s.max_mp())), s.max_mp())
 	s.sp = minf(float(d.get("sp", s.max_sp())), s.max_sp())

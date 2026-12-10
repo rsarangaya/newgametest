@@ -327,8 +327,9 @@ func _build_status() -> void:
 
 func _update_status() -> void:
 	var st = player.stats
-	status_title.text = "STATUS    Lv %d" % st.level
-	status_lines.text = "HP %d / %d    MP %d / %d    Stamina %d
+	var ci: Dictionary = st.info()
+	status_title.text = "STATUS    Lv %d    %s" % [st.level, ci.get("name", "")] + (" (class Lv %d)" % st.class_level() if ci.get("tier", 0) > 0 else "")
+	status_lines.text = "Passive: %s\n" % ci.get("passive", {}).get("name", "-") + "HP %d / %d    MP %d / %d    Stamina %d
 ATK %d   M.ATK %d   DEF %d   M.DEF %d   Crit %d%%
 XP %d / %d    Points: %d" % [st.hp, st.max_hp(), st.mp, st.max_mp(), st.max_sp(), st.patk(), st.matk(), st.pdef(), st.mdef(), int(st.crit() * 100.0), st.xp, st.xp_next(), st.points]
 	for k in stat_rows:
