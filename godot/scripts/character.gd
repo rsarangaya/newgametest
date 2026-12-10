@@ -119,11 +119,73 @@ func _animations(model: Node) -> void:
 			for ti in range(a.get_track_count() - 1, -1, -1):       # no root motion: the movement code moves us
 				if str(a.track_get_path(ti)).ends_with(":Root"):
 					a.remove_track(ti)
+		_posture_fix(lib, src.find_child("GeneralSkeleton", true, false), skel)
 		src.free()
 	ap = AnimationPlayer.new()
 	model.add_child(ap)
+	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL   # advanced in _process, then the head is levelled
 	ap.add_animation_library("", lib)
 	ap.play("Idle")
+
+# The pack's clips tip the head well down (Idle ~28°): fine on its faceless mannequin, but an anime face then stares at the
+# ground. After each clip frame, turn the neck and head back toward level (in skeleton space the character faces +Z).
+func _level_head() -> void:
+	for b in [["Neck", 0.35], ["Head", 0.75]]:
+		var i := skel.find_bone(b[0])
+		var par := skel.get_bone_parent(i)
+		if i < 0 or par < 0:
+			continue
+		var g := skel.get_bone_global_pose(i).basis
+		var up := g.y.normalized()
+		var pitch := atan2(up.z, up.y)                 # > 0: tipped forward
+		var fixed := Basis(Vector3.RIGHT, -pitch * float(b[1])) * g
+		var local := skel.get_bone_global_pose(par).basis.inverse() * fixed
+		skel.set_bone_pose_rotation(i, local.get_rotation_quaternion())
+
+# The clip pack's mannequin rests with its spine and neck at different angles from a VRoid body, so copying its spine
+# rotations straight across hunched our characters forward and pointed their heads at the ground. For each spine bone,
+# K turns the VRoid rest segment (bone to child) onto the mannequin's; every key becomes K(parent)^-1 * key * K(bone),
+# which makes the posed spine match the mannequin's while bones off the spine (arms, legs) keep the clip's world rotation.
+const POSTURE := [["Hips", "Spine"], ["Spine", "Chest"], ["Chest", "UpperChest"], ["UpperChest", "Neck"], ["Neck", "Head"],
+	["LeftShoulder", "LeftUpperArm"], ["LeftUpperArm", "LeftLowerArm"], ["LeftLowerArm", "LeftHand"],
+	["RightShoulder", "RightUpperArm"], ["RightUpperArm", "RightLowerArm"], ["RightLowerArm", "RightHand"],
+	["LeftUpperLeg", "LeftLowerLeg"], ["LeftLowerLeg", "LeftFoot"], ["LeftFoot", "LeftToes"],
+	["RightUpperLeg", "RightLowerLeg"], ["RightLowerLeg", "RightFoot"], ["RightFoot", "RightToes"]]
+
+static func _posture_fix(clips: AnimationLibrary, ssk: Skeleton3D, tsk: Skeleton3D) -> void:
+	if ssk == null or tsk == null:
+		return
+	var K := {}
+	for pr in POSTURE:
+		var sb := ssk.find_bone(pr[0])
+		var sc := ssk.find_bone(pr[1])
+		var tb := tsk.find_bone(pr[0])
+		var tc := tsk.find_bone(pr[1])
+		if sb < 0 or sc < 0 or tb < 0 or tc < 0:
+			continue
+		var ds := (ssk.get_bone_global_rest(sc).origin - ssk.get_bone_global_rest(sb).origin).normalized()
+		var dt := (tsk.get_bone_global_rest(tc).origin - tsk.get_bone_global_rest(tb).origin).normalized()
+		var r := tsk.get_bone_global_rest(tb).basis.get_rotation_quaternion()
+		K[pr[0]] = r.inverse() * Quaternion(dt, ds) * r
+	if K.has("Neck"):
+		K["Head"] = K["Neck"]                 # the head carries on from the neck
+	for n in clips.get_animation_list():
+		var a := clips.get_animation(n)
+		for ti in a.get_track_count():
+			if a.track_get_type(ti) != Animation.TYPE_ROTATION_3D:
+				continue
+			var bone := str(a.track_get_path(ti)).get_slice(":", 1)
+			var bi := tsk.find_bone(bone)
+			if bi < 0:
+				continue
+			var par := tsk.get_bone_parent(bi)
+			var kp: Quaternion = K.get(tsk.get_bone_name(par), Quaternion.IDENTITY) if par >= 0 else Quaternion.IDENTITY
+			var kb: Quaternion = K.get(bone, Quaternion.IDENTITY)
+			if kp == Quaternion.IDENTITY and kb == Quaternion.IDENTITY:
+				continue
+			for k in a.track_get_key_count(ti):
+				var q: Quaternion = a.track_get_key_value(ti, k)
+				a.track_set_key_value(ti, k, kp.inverse() * q * kb)
 
 var sword: Node3D
 
@@ -310,6 +372,9 @@ func _process(dt: float) -> void:
 		sword.visible = bool(driver.get("combat")) if driver.get("combat") != null else false
 	if _clips(dt, stn, v, hs):
 		ap.active = true
+		ap.advance(dt)
+		if not holding and action_left <= 0.0:           # locomotion only: attacks, hits and death keep their own head
+			_level_head()
 		return
 	ap.active = false
 	var pose := _pose(dt, stn, v, hs, turn)

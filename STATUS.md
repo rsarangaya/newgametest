@@ -6,6 +6,13 @@ Where the game stands. Newest first; update with every change. The long log from
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 5); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-09: heads looking at the ground fixed (owner: "the head is facing the wrong direction")
+
+- The clip pack's mannequin rests with a different spine posture from VRoid, so its spine rotations copied across hunched our characters forward; and its clips tip the head well down (Idle ~28°), fine on a faceless mannequin but an anime face stares at the ground.
+- `character.gd _posture_fix`: when the shared clip library is built, every key of the spine and limb bones becomes K(parent)^-1 * key * K(bone), where K turns the VRoid rest segment onto the mannequin's, so posed segments match the mannequin's (checked: hips exact, upper chest within 4°).
+- `character.gd _level_head`: the AnimationPlayer is advanced manually; after each frame of a locomotion clip the neck (35%) and head (75%) are turned back toward level. Attacks, hits and death keep the clip's head.
+- `tests/sidebyside.gd` renders the mannequin and the player playing the same clip; `tests/headshots.gd` prints head and hips directions with front shots; `tests/postureprobe*.gd` check the correction. Tests pass. Deployed `docs/index-83fb201.pck`.
+
 ## 2026-12-09: deformed, weird-moving characters fixed (owner: "all the human characters are deformed and move weird")
 
 - Cause: the VRoid models faced -Z, but Godot's humanoid retargeting (overwrite axis) assumes +Z (the character's left arm toward +X). Every retargeted clip flipped the arms (`tests/armprobe.gd`: the left upper arm pointed up on the player where the source clip points it down; `tests/hierprobe.gd` showed the left arm chain running toward -X). The earlier "fix silhouette" rest fixer on the models only hid it: arms sank into a ballooning hoodie.

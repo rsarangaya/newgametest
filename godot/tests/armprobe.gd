@@ -1,7 +1,7 @@
 extends SceneTree
 # Plays the same clip on the animation pack's own skeleton and on the player model and prints where the upper arm,
 # forearm and thigh point (world directions), to compare retargeting results.
-const BONES := [["LeftUpperArm", "LeftLowerArm"], ["LeftLowerArm", "LeftHand"], ["RightUpperArm", "RightLowerArm"], ["LeftUpperLeg", "LeftLowerLeg"], ["Spine", "Chest"]]
+const BONES := [["LeftUpperArm", "LeftLowerArm"], ["Hips", "Spine"], ["Spine", "Chest"], ["Chest", "UpperChest"], ["UpperChest", "Neck"], ["Neck", "Head"]]
 var clip := "Idle"
 
 func _initialize() -> void:
@@ -52,4 +52,9 @@ func _report(label: String, n: Node) -> void:
 		var pc := sk.global_transform * sk.get_bone_global_pose(c).origin
 		var d := (pc - pa).normalized()
 		s += "%s (%.2f %.2f %.2f)  " % [b[0], d.x, d.y, d.z]
+	for hb in ["Neck", "Head", "UpperChest"]:
+		var hi := sk.find_bone(hb)
+		var gb: Basis = (sk.global_transform * sk.get_bone_global_pose(hi)).basis.orthonormalized()
+		var gr: Basis = (sk.global_transform * sk.get_bone_global_rest(hi)).basis.orthonormalized()
+		s += "| %s pose.y %s rest.y %s " % [hb, gb.y.snapped(Vector3.ONE * 0.01), gr.y.snapped(Vector3.ONE * 0.01)]
 	print("%-22s %s" % [label, s])
