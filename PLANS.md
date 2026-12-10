@@ -223,7 +223,8 @@ The anime cel look stays. Humans are **VRoid** models, which suit an anime iseka
 | Nature | [Kenney Nature Kit](https://kenney.nl/assets/nature-kit) | CC0 | 330 trees, rocks and plants |
 | Animations (humans) | [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) and [Library 2](https://quaternius.com/packs/universalanimationlibrary2.html) | CC0 | Humanoid rig, Godot-tested; melee and armed combos. Retargeted onto VRoid in Godot (SkeletonProfileHumanoid); the free tier is part of the set |
 | Magic effects | [Kenney Particle Pack](https://kenney.nl/assets/particle-pack), [spell effects (OpenGameArt)](https://opengameart.org/content/spell-effects-by-starsteelgaming) | CC0 | Fire, smoke, magic, sparks and electricity sprites for Godot particles |
-| Sound | ZzFX (MIT), already ported | MIT | Plus CC0 sound packs as needed (Kenney audio) |
+| Sound | ZzFX (MIT), already ported | MIT | All sound effects and menu sounds are generated with it; CC0 packs only if needed |
+| UI font | [Cinzel](https://github.com/NDISCOVER/Cinzel) | SIL OFL 1.1 | Headings and buttons in the menus; licence in godot/assets/fonts/ |
 
 Rules: only CC0 or equally free licences; keep each pack's licence text in `godot/assets/<pack>/LICENSE`; list every pack used in README.md. itch.io pages block automated browsing, so packs hosted only there are downloaded by hand or from their quaternius.com, kenney.nl or OpenGameArt mirrors.
 

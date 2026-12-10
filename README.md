@@ -10,3 +10,5 @@ An anime-style open-world movement game in Godot 4.3, playable in the browser: h
 Build and publish: `godot --headless --path godot --export-release "Web" build/index.html`, then copy `godot/build/index.*` into `docs/`, renaming `index.pck` to `index-<commit>.pck` and pointing `"mainPack"` in `docs/index.html` at it (and its `fileSizes` key).
 
 Character licences: HairSample Male/Female, Sendagaya Shibu, Vita, Vivi and Victoria Rubin are CC0 (pixiv); AvatarSample A, B and C are pixiv sample models free to use in games without credit (not CC0; the model files may not be resold or relabelled CC0). ZzFX is MIT (Frank Force).
+
+Other assets: Quaternius Universal Animation Library, Medieval Village MegaKit, Stylized Nature MegaKit, Cute Animated Monsters, Animated Monster Pack and Animal Pack Vol.2 are CC0 (Quaternius, via OpenGameArt). The Cinzel font is under the SIL Open Font License 1.1 (godot/assets/fonts/OFL-Cinzel.txt).
