@@ -5,13 +5,13 @@ const Level := preload("res://scripts/level.gd")
 const Player := preload("res://scripts/player.gd")
 const Character := preload("res://scripts/character.gd")
 const Npc := preload("res://scripts/npc.gd")
-# town NPCs: model, role, height, gait, walking speed
+# town NPCs: model, role, height scale, gait, walking speed. Fantasy townsfolk (tools/blender/make_townsfolk.py, Quaternius CC0; ~1.8 m models)
 const NPCS := [
-	["npc_police_officer", "Police officer", 1.06, "normal", 1.2], ["npc_police_officer_f", "Police officer", 1.1, "normal", 1.2],
-	["npc_office_worker", "Office worker", 1.06, "normal", 1.45], ["npc_elderly_man", "Elderly man", 1.02, "elderly", 0.75],
-	["npc_elderly_woman", "Elderly woman", 1.02, "elderly", 0.7], ["npc_child", "Child", 1.0, "child", 1.6],
-	["npc_student", "Student", 1.08, "normal", 1.35], ["npc_jogger", "Jogger", 1.06, "jog", 3.4],
-	["npc_shop_clerk", "Shop clerk", 1.08, "normal", 1.25], ["npc_skater", "Skater", 1.08, "normal", 1.5],
+	["folk_farmer", "Farmer", 0.93, "normal", 1.2], ["folk_baker", "Baker", 0.93, "normal", 1.25],
+	["folk_labourer", "Labourer", 0.94, "normal", 1.45], ["folk_elder", "Elder", 0.9, "elderly", 0.75],
+	["folk_weaver", "Weaver", 0.92, "elderly", 0.7], ["folk_scout", "Scout", 0.93, "jog", 3.4],
+	["folk_ranger", "Ranger", 0.94, "normal", 1.35], ["folk_hunter", "Hunter", 0.94, "normal", 1.3],
+	["folk_baker", "Baker", 0.91, "normal", 1.25], ["folk_farmer", "Farmer", 0.95, "normal", 1.5],
 ]
 const Cam := preload("res://scripts/cam.gd")
 const Hud := preload("res://scripts/hud.gd")

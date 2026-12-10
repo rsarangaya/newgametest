@@ -311,10 +311,10 @@ func _guild_hall(r: Dictionary, W: float, H: float, D: float) -> void:
 	_box(n, Vector3(-hw + 0.35, 1.0, -hd + 3.0), Vector3(0.25, 2.0, 2.2), I, _mat("wood_dark"), r.body)   # weapon rack
 	for k in 4:
 		_box(n, Vector3(-hw + 0.5, 1.15, -hd + 2.2 + k * 0.5), Vector3(0.05, 1.6, 0.1), Basis(Vector3.RIGHT, 0.1), _mat("steel"), null)
-	_seat_table(r, Vector3(-3.6, 0, -2.2), ["npc_jogger", "npc_police_officer_f"],
+	_seat_table(r, Vector3(-3.6, 0, -2.2), ["folk_hunter", "folk_scout"],
 		[["The yeti up north? Level 10, they say. Don't even think about it.", "Slimes shrug off blunt hits. Use a blade on them."],
 		["Wolves hunt in packs. Rookies always forget that.", "I made rank E last week. That goblin den nearly had me."]])
-	_seat_table(r, Vector3(3.8, 0, -2.6), ["npc_student"], [["The receptionist remembers everyone's grade. Scary, right?", "I'm saving up for a real bow."]])
+	_seat_table(r, Vector3(3.8, 0, -2.6), ["folk_ranger"], [["The receptionist remembers everyone's grade. Scary, right?", "I'm saving up for a real bow."]])
 	# the desk, crystal, receptionist and onlookers (guild.gd), against the back wall
 	guild = Guild.new()
 	guild.top_level = true                                      # its props are placed in world coordinates
@@ -351,10 +351,10 @@ func _shop(r: Dictionary, W: float, H: float, D: float) -> void:
 	_light(r, Vector3(0, H - 0.8, 0.0), Color(1.0, 0.88, 0.65), 1.5, 10.0)
 	_light(r, Vector3(0, H - 0.8, hd - 2.0), Color(1.0, 0.88, 0.65), 0.9, 6.0)
 	_box(n, Vector3(0, H - 0.6, 0.0), Vector3(0.3, 0.3, 0.3), I, _mat("lamp"), null)
-	_person(r, "npc_office_worker", Vector3(0.6, 0, hd - 1.2), Vector3(0, 0, -hd), "", "the shopkeeper",
+	_person(r, "folk_farmer", Vector3(0.6, 0, hd - 1.2), Vector3(0, 0, -hd), "", "the shopkeeper",
 		["Welcome to Aldwick Goods! Potions, rope, rations, the lot.", "The supply wagon's late, so most of this is for show today.",
 		"Come back soon: I'll have potions for an adventurer like you."])
-	_walker(r, "npc_elderly_woman", [Vector3(-hw + 1.6, 0, 1.5), Vector3(-hw + 1.6, 0, -1.2), Vector3(-1.0, 0, hd - 3.0), Vector3(hw - 1.6, 0, 0.5)],
+	_walker(r, "folk_weaver", [Vector3(-hw + 1.6, 0, 1.5), Vector3(-hw + 1.6, 0, -1.2), Vector3(-1.0, 0, hd - 3.0), Vector3(hw - 1.6, 0, 0.5)],
 		"the old lady", ["These prices! In my day a loaf was two coppers.", "Are you one of those adventurers? Do be careful, dear."]).body.gait = "elderly"
 
 func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
@@ -379,14 +379,14 @@ func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
 	_light(r, Vector3(-1.5, H - 0.9, -1.0), Color(1.0, 0.82, 0.55), 1.2, 10.0)
 	_light(r, Vector3(hw - 2.0, H - 0.9, 0.5), Color(1.0, 0.82, 0.55), 0.9, 7.0)
 	_box(n, Vector3(-1.0, 0.01, hd - 2.4), Vector3(2.6, 0.02, 1.6), I, _mat("rug"), null)
-	_person(r, "npc_elderly_man", Vector3(hw - 1.2, 0, 0.0), Vector3(hw - 4.0, 0, 0.0), "", "the innkeeper", [])
+	_person(r, "folk_elder", Vector3(hw - 1.2, 0, 0.0), Vector3(hw - 4.0, 0, 0.0), "", "the innkeeper", [])
 	r.people[-1].set_meta("rest", true)
-	_seat_table(r, Vector3(-3.6, 0, -1.6), ["npc_jogger", "npc_police_officer"],
+	_seat_table(r, Vector3(-3.6, 0, -1.6), ["folk_labourer", "folk_hunter"],
 		[["To the new adventurer! ...Whoever that is.", "The stew's good. Don't ask what's in it."], ["They say the guild crystal cracked for someone today."]])
-	_seat_table(r, Vector3(-0.6, 0, 1.3), ["npc_office_worker"], [["Ten years of ledgers. Maybe I should become an adventurer."]])
+	_seat_table(r, Vector3(-0.6, 0, 1.3), ["folk_farmer"], [["Ten years of ledgers. Maybe I should become an adventurer."]])
 	_table(r, Vector3(-3.6, 0, 2.2))
-	_person(r, "npc_child", Vector3(1.4, 0, hd - 2.0), Vector3(-1.0, 0, hd - 1.0), "Dance", "the girl", ["La la la~ Grandpa says I can dance till the fire goes out!"])
-	_walker(r, "npc_shop_clerk", [Vector3(hw - 3.0, 0, 1.8), Vector3(-2.6, 0, -1.6), Vector3(-0.2, 0, 0.3), Vector3(-2.6, 0, 2.8)], "the barmaid",
+	_person(r, "folk_baker", Vector3(1.4, 0, hd - 2.0), Vector3(-1.0, 0, hd - 1.0), "Dance", "the dancer", ["La la la~ The fire's warm and the stew's hot!"])
+	_walker(r, "folk_weaver", [Vector3(hw - 3.0, 0, 1.8), Vector3(-2.6, 0, -1.6), Vector3(-0.2, 0, 0.3), Vector3(-2.6, 0, 2.8)], "the barmaid",
 		["Coming through!", "Rooms upstairs are for paying guests, love."])
 
 func _smithy(r: Dictionary, W: float, H: float, D: float) -> void:
@@ -436,11 +436,11 @@ func _smithy(r: Dictionary, W: float, H: float, D: float) -> void:
 	_box(n, Vector3(-hw + 0.8, 0.4, -1.0), Vector3(1.0, 0.8, 2.4), I, _mat("wood"), r.body)   # workbench
 	for k in 3:
 		_box(n, Vector3(-hw + 0.8, 0.84, -1.8 + k * 0.7), Vector3(0.5, 0.08, 0.14), I, _mat("steel"), null)
-	_person(r, "npc_police_officer", anv + Vector3(-0.85, 0, -0.1), anv, "", "the blacksmith",
+	_person(r, "folk_labourer", anv + Vector3(-0.85, 0, -0.1), anv, "", "the blacksmith",
 		["Ironhand's the name. Best steel this side of Ironcrest.", "Bring me monster materials and coin, and I'll make that blade sing.",
 		"That sword of yours... we'll fix it up one day."])
 	r["smith"] = r.people[-1]
-	_person(r, "npc_student", fg + Vector3(1.4, 0, -0.5), fg, "Push", "the apprentice", ["Pumping these bellows all day... my arms!"])
+	_person(r, "folk_farmer", fg + Vector3(1.4, 0, -0.5), fg, "Push", "the apprentice", ["Pumping these bellows all day... my arms!"])
 
 # ---------- entering and leaving ----------
 

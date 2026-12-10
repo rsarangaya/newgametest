@@ -144,8 +144,8 @@ func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font, at: Vector3, toward
 	crystal.add_child(sparks)
 	# people: the receptionist behind the counter, two adventurers hanging around
 	desk_spot = _o(18.4)
-	receptionist = _person("npc_shop_clerk", _o(20.2), _o(15.0), body)
-	for d in [["npc_police_officer", _o(17.4) + side * 4.6], ["npc_skater", _o(18.6) - side * 1.9 + out * -1.6]]:   # only two: each VRoid character costs ~60 draw calls
+	receptionist = _person("folk_baker", _o(20.2), _o(15.0), body)
+	for d in [["folk_hunter", _o(17.4) + side * 4.6], ["folk_ranger", _o(18.6) - side * 1.9 + out * -1.6]]:   # only two: each VRoid character costs ~60 draw calls
 		onlookers.append(_person(d[0], d[1], cp, body))
 	_build_ui()
 

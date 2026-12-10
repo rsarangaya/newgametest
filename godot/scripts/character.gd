@@ -21,7 +21,8 @@ const ACTIONS := {
 	"roll": ["Roll", 1.35, 0.85], "hit": ["Hit_Chest", 1.4, 0.6], "spell": ["Spell_Simple_Shoot", 1.3, 0.8],
 	"death": ["Death01", 1.0, 99.0], "interact": ["Interact", 1.2, 0.8], "talk": ["Idle_Talking", 1.0, 0.0],
 }
-static var lib: AnimationLibrary = null
+static var libs := {}           # skeleton kind (bone count) -> clip library with the posture fix for that kind of body
+var lib: AnimationLibrary = null
 
 const ARM_DOWN := 1.35            # radians from the file's T-pose down to hanging arms
 
@@ -115,10 +116,14 @@ func setup(scene: PackedScene, height_scale := 1.0) -> void:
 
 # the shared, retargeted clip library on an AnimationPlayer inside the model (so %GeneralSkeleton resolves)
 func _animations(model: Node) -> void:
-	if lib == null:
+	var kind := str(skel.get_bone_count())      # VRoid bodies and the Quaternius townsfolk rig differ: each gets its own corrected copy
+	if not libs.has(kind):
 		var src: Node = UAL.instantiate()
 		var sap: AnimationPlayer = src.get_node("AnimationPlayer")
-		lib = sap.get_animation_library("")
+		lib = AnimationLibrary.new()
+		var orig: AnimationLibrary = sap.get_animation_library("")
+		for an in orig.get_animation_list():
+			lib.add_animation(an, orig.get_animation(an).duplicate(true))
 		for n in lib.get_animation_list():
 			var a := lib.get_animation(n)
 			if n == "Sword_Idle":                                       # the importer loops the *_Loop clips (and drops the suffix)
@@ -128,6 +133,8 @@ func _animations(model: Node) -> void:
 					a.remove_track(ti)
 		_posture_fix(lib, src.find_child("GeneralSkeleton", true, false), skel)
 		src.free()
+		libs[kind] = lib
+	lib = libs[kind]
 	ap = AnimationPlayer.new()
 	model.add_child(ap)
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL   # advanced in _process, then the head is levelled

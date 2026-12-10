@@ -460,6 +460,7 @@ func _graphics_tab(holder: Control) -> Control:
 	ob.custom_minimum_size.x = 220
 	ob.item_selected.connect(func(i: int) -> void:
 		Settings.quality = i
+		Settings.quality_chosen = true
 		_changed())
 	h.add_child(ob)
 	_note("Low: no shadows or grass (slow PCs).  Medium: simpler shadows, less grass.  High: everything.", v, 15)

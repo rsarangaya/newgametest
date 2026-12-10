@@ -30,7 +30,7 @@ var body: Node3D
 var say: Label3D
 var say_t := 0.0
 
-func setup(model: String, at: Vector3, look: Vector3, height := 1.06) -> void:
+func setup(model: String, at: Vector3, look: Vector3, height := 0.93) -> void:      # folk models are ~1.8 m tall
 	global_position = at
 	var to := look - at
 	yaw = atan2(-to.x, -to.z)

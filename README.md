@@ -3,7 +3,7 @@
 An anime-style open-world movement game in Godot 4.3, playable in the browser: https://rsarangaya.github.io/newgametest/
 
 - `godot/`: the Godot project (Apex-style movement, cel shading, GTA-style HUD, VRoid characters and NPCs, ZzFX sounds).
-- `tools/blender/`: Blender scripts that build the player and NPC models from the VRoid sample avatars and export them to `godot/models/`.
+- `tools/blender/`: Blender scripts that build the player and NPC models from the VRoid sample avatars and the fantasy townsfolk from Quaternius kits and export them to `godot/models/`.
 - `docs/`: the web build that GitHub Pages serves.
 - `STATUS.md`: what has been built and how, newest notes first in the Godot section.
 
@@ -11,4 +11,4 @@ Build and publish: `godot --headless --path godot --export-release "Web" build/i
 
 Character licences: HairSample Male/Female, Sendagaya Shibu, Vita, Vivi and Victoria Rubin are CC0 (pixiv); AvatarSample A, B and C are pixiv sample models free to use in games without credit (not CC0; the model files may not be resold or relabelled CC0). ZzFX is MIT (Frank Force).
 
-Other assets: Quaternius Universal Animation Library, Medieval Village MegaKit, Stylized Nature MegaKit, Cute Animated Monsters, Animated Monster Pack and Animal Pack Vol.2 are CC0 (Quaternius, via OpenGameArt). The Cinzel font is under the SIL Open Font License 1.1 (godot/assets/fonts/OFL-Cinzel.txt).
+Other assets: Quaternius Universal Animation Library, Medieval Village MegaKit, Stylized Nature MegaKit, Cute Animated Monsters, Animated Monster Pack and Animal Pack Vol.2 are CC0 (Quaternius, via OpenGameArt). The townsfolk (`godot/models/folk_*.glb`, built by `tools/blender/make_townsfolk.py`) use Quaternius Modular Character Outfits - Fantasy and Universal Base Characters, free tiers, CC0 (licences in `godot/models/LICENSE-quaternius-*.txt`; downloaded from itch.io by hand into `downloads/`, which is not committed). The Cinzel font is under the SIL Open Font License 1.1 (godot/assets/fonts/OFL-Cinzel.txt).

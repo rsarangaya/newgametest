@@ -22,6 +22,7 @@ static var quality := 2          # index into QUALITY
 static var fullscreen := false
 static var auto_res := true      # adaptive render scale
 static var high_gpu := true      # prefer the high-performance graphics card where there is a choice
+static var quality_chosen := false   # the player picked a quality in Options (otherwise it follows the device: see auto_quality)
 
 static func defaults() -> void:
 	keys.clear()
@@ -31,7 +32,8 @@ static func defaults() -> void:
 	master = 0.8
 	effects = 0.9
 	mute = false
-	quality = 2
+	quality = auto_quality()
+	quality_chosen = false
 	fullscreen = false
 	auto_res = true
 	high_gpu = true
@@ -47,7 +49,9 @@ static func load_file() -> void:
 	master = float(cf.get_value("sound", "master", master))
 	effects = float(cf.get_value("sound", "effects", effects))
 	mute = bool(cf.get_value("sound", "mute", mute))
-	quality = clampi(int(cf.get_value("graphics", "quality", quality)), 0, 2)
+	quality_chosen = bool(cf.get_value("graphics", "quality_chosen", false))
+	if quality_chosen:
+		quality = clampi(int(cf.get_value("graphics", "quality", quality)), 0, 2)
 	fullscreen = bool(cf.get_value("graphics", "fullscreen", fullscreen))
 	auto_res = bool(cf.get_value("graphics", "auto_res", auto_res))
 	high_gpu = bool(cf.get_value("graphics", "high_gpu", high_gpu))
@@ -61,6 +65,7 @@ static func save_file() -> void:
 	cf.set_value("sound", "effects", effects)
 	cf.set_value("sound", "mute", mute)
 	cf.set_value("graphics", "quality", quality)
+	cf.set_value("graphics", "quality_chosen", quality_chosen)
 	cf.set_value("graphics", "fullscreen", fullscreen)
 	cf.set_value("graphics", "auto_res", auto_res)
 	cf.set_value("graphics", "high_gpu", high_gpu)
@@ -180,6 +185,13 @@ static func gpu_name() -> String:
 	var n := RenderingServer.get_video_adapter_name()
 	var v := RenderingServer.get_video_adapter_vendor()
 	return n if n != "" else v
+
+# the starting quality until the player picks one: native = High; the web (WebGL, one thread) = Medium, or Low when the browser
+# draws on integrated graphics (e.g. Intel UHD, which Chromium on Windows uses unless told otherwise)
+static func auto_quality() -> int:
+	if not OS.has_feature("web"):
+		return 2
+	return 0 if gpu_is_integrated(gpu_name()) else 1
 
 # integrated graphics (a likely sign a faster card is sitting unused on a laptop)
 static func gpu_is_integrated(name: String) -> bool:
