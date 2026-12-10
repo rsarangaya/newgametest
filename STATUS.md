@@ -14,6 +14,13 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-09: Apex-style slide pose (deployed) (owner: "slide looks wonky, make it more like Apex Legends")
+
+- Before: the lead leg kicked up above the hips, the hips hovered, the trailing leg trailed diagonally and the right arm was flung up by the face (a kick, not a slide).
+- Now (`character.gd` POSES "slide"): hips about 40 cm off the ground and the body reclined ~45° (hips pitch 0.75 rad), lead (right) leg almost straight along the ground with toes up, trailing (left) leg folded with its shin flat behind (hurdler), neck and head pitched forward so the face stays level, right hand forward at shoulder height (weapon-ready), left hand low by the hip, a slight twist toward the lead leg. Rule of thumb in the comment: a leg's world angle = hips pitch + thigh angle (from straight down).
+- `tests/slideshots.gd -- <dir>` (windowed): holds a slide and shoots it from the side (both), front three-quarter and behind with its own camera. Movement test unchanged. Deployed `docs/index-ba6c0fc.pck`.
+- Possible polish later: a short entry/exit blend (drop into the slide, push back up), a hand that drags along the ground with dust particles, a slight camera roll.
+
 ## 2026-12-09: GPU preference option (deployed)
 
 - Options > Graphics > **Prefer high-performance graphics card** (on by default, saved as `high_gpu`), with "Drawing with: <card>" (the real WebGL renderer on the web, the Godot adapter name on desktop).
@@ -128,7 +135,7 @@ Live at https://rsarangaya.github.io/newgametest/ (GitHub Pages from `main` `/do
 | Camera | Over the shoulder, wall collision, speed FOV, landing dip, first-person toggle (V) | `godot/scripts/cam.gd` |
 | Look | Cel shading with violet shadows and rim light, ink outlines, anime sky, screen pass with speed lines | `godot/shaders/` |
 | Player | VRoid: AvatarSample C's face and hair in HairSample Male's hoodie outfit, blinking | `godot/models/player.glb`, `tools/blender/make_player.py` |
-| Animation | Procedural poses on the VRoid skeleton: run (hip sway, counter-rotation, foot roll), slide, jump/fall, climb, mantle, landing squash | `godot/scripts/character.gd` |
+| Animation | Retargeted Quaternius clips (idle, walk, jog, sprint, crouch, jumps, sword, hits, death) with posture correction and head levelling; procedural poses for the parkour moves: Apex-style slide (low, reclined, lead leg out, trailing leg tucked), climb, mantle | `godot/scripts/character.gd` |
 | NPCs | 10 VRoid NPCs in outfits (police, office worker, elderly, child, student, jogger, shop clerk, skater) wandering the plaza and paths | `godot/scripts/npc.gd`, `tools/blender/make_outfits.py` |
 | Level | A test island: plaza, fountain, houses, sky deck and ramps, spire, climbing wall, floating islands, castle and mountains as backdrop; merged into chunked meshes | `godot/scripts/level.gd` |
 | Water | Gerstner-wave ocean ported from ComboTest (ripples, sky reflection, glint, shore foam) | `godot/shaders/water.gdshader` |
