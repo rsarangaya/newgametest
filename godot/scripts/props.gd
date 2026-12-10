@@ -15,10 +15,10 @@ const TEX := {
 	"Leaves_TwistedTree": N + "Leaves_TwistedTree_C.png", "Leaves_Pine": N + "Leaf_Pine_C.png", "Leaves": N + "Leaves.png", "Flowers": N + "Flowers.png",
 	"Grass": N + "Grass.png", "Mushrooms": N + "Mushrooms.png", "PathRocks": N + "PathRocks_Diffuse.png", "Rocks": N + "Rocks_Diffuse.png",
 }
-const CUTOUT := ["Leaves_NormalTree", "Leaves_TwistedTree", "Leaves_Pine", "Leaves", "Flowers", "Grass", "Blossom"]
-const GRAY := {"Blossom": [N + "Leaves_NormalTree_C.png", Color(1.0, 0.66, 0.8)]}      # cherry blossom: leaf shapes, pink colour
+const CUTOUT := ["Leaves_NormalTree", "Leaves_TwistedTree", "Leaves_Pine", "Leaves", "Flowers", "Grass", "Blossom", "BushGreen"]
+const GRAY := {"Blossom": [N + "Leaves_NormalTree_C.png", Color(1.0, 0.66, 0.8)], "BushGreen": [N + "Leaves_TwistedTree_C.png", Color(0.42, 0.72, 0.3)]}      # cherry blossom: leaf shapes, pink colour
 # warm the kit's colours a touch toward the anime palette (plaster creamier, roof tiles redder)
-const TINT := {"MI_Plaster": Color(1.06, 1.0, 0.9), "MI_RoundTiles": Color(1.12, 0.92, 0.88), "Grass": Color(0.85, 1.05, 0.7),
+const TINT := {"MI_Plaster": Color(1.06, 1.0, 0.9), "MI_RoundTiles": Color(1.12, 0.92, 0.88), "Grass": Color(0.62, 0.95, 0.5),
 	"Leaves_NormalTree": Color(0.95, 1.05, 0.85), "Rocks": Color(1.0, 0.97, 1.05)}
 
 static var mats := {}

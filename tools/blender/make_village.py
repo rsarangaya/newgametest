@@ -95,6 +95,15 @@ def prop(name, src):
     export(name, parts)
 
 def export(name, parts):
+    # one material per kind (the importer made MI_Plaster.001, .002 ...): point every piece at the base material first,
+    # then join, which merges slots that share a material. (Clearing and refilling the slot list after the join reset every
+    # face to the first material.)
+    for o in parts:
+        for i, m in enumerate(o.data.materials):
+            if m and '.' in m.name:
+                base = bpy.data.materials.get(m.name.split('.')[0])
+                if base:
+                    o.data.materials[i] = base
     bpy.ops.object.select_all(action='DESELECT')
     for o in parts:
         o.select_set(True)
@@ -102,28 +111,7 @@ def export(name, parts):
     bpy.ops.object.join()
     ob = bpy.context.view_layer.objects.active
     ob.name = name
-    # one material per kind (the importer made MI_Plaster.001, .002 ...)
-    for s in ob.material_slots:
-        if s.material and '.' in s.material.name:
-            base = bpy.data.materials.get(s.material.name.split('.')[0])
-            if base:
-                s.material = base
-    bpy.ops.object.material_slot_remove_unused()
     me = ob.data
-    # merge slots that point at the same material
-    seen = {}
-    remap = {}
-    for i, s in enumerate(ob.material_slots):
-        key = s.material.name if s.material else ''
-        remap[i] = seen.setdefault(key, len(seen))
-    for p in me.polygons:
-        p.material_index = remap[p.material_index]
-    mats = [None] * len(seen)
-    for i, s in enumerate(ob.material_slots):
-        mats[remap[i]] = s.material
-    me.materials.clear()
-    for m in mats:
-        me.materials.append(m)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.mesh.remove_doubles(threshold=0.001)

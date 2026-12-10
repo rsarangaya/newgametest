@@ -2,19 +2,26 @@
 
 Where the game stands. Newest first; update with every change. The long log from the ComboTest days is in `history/`.
 
-## IN PROGRESS: environment rework (owner: "doesn't fit the aesthetic and vibe"). Resume from here. NOT deployed yet.
+## NEXT: Phase 2 (gear and money). Resume from here.
 
-Done (uncommitted work committed as WIP):
+Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 5); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
+
+## 2026-12-09: environment rework, deployed (owner: "doesn't fit the aesthetic and vibe")
+
+- Fixed the striped house textures: `make_village.py` emptied and refilled the joined mesh's material list, which reset every face to the first material (one surface, wood trim on everything). It now points each piece at the shared base materials before the join. `tests/inspect_kit.gd` lists a model's surfaces and materials.
+- Grass tufts smaller (0.35–0.7) and greener; most bushes recoloured green (`BushGreen`, the kit's bush leaves are autumn red; 20% stay red as accents); warmer cobbles.
+- Fewer tree models (3 broadleaf + 2 pine) and 128 m cells for trees, rocks and bushes (64 m for grass and flowers).
+- Kit textures capped at 512 px on import: web package 24 MB (was 32 MB with 1024 px, 17 MB before the kits).
+- Native: 107–121 fps at all six `envshots` viewpoints. Movement, combat and NPC tests pass. Deployed `docs/index-a34a071.pck`.
+
+How the environment is built:
 - CC0 kits downloaded to the scratchpad (`assets/village/mvm`, `assets/nature/snm`) from OpenGameArt: Quaternius Medieval Village MegaKit and Stylized Nature MegaKit (standard). Re-download if the scratchpad is gone.
-- `tools/blender/make_village.py` assembles 7 whole houses (cottage, small, timber, plaster2, long, hall, shop) and 3 props from the modular pieces into `godot/assets/village/*.glb` (no images); colour textures are in `assets/village/tex/`. `tools/blender/make_nature.py` exports trees (with `_far` low-poly copies), bushes, grass, flowers, rocks and pebbles to `godot/assets/nature/` (textures in `tex/`, import size limit 1024).
+- `tools/blender/make_village.py` assembles 7 whole houses (cottage, small, timber, plaster2, long, hall, shop) and 3 props from the modular pieces into `godot/assets/village/*.glb` (no images); colour textures are in `assets/village/tex/`. `tools/blender/make_nature.py` exports trees (with `_far` low-poly copies), bushes, grass, flowers, rocks and pebbles to `godot/assets/nature/` (textures in `tex/`, import size limit 512).
 - `scripts/props.gd` gives kit meshes shared cel materials by material name (leaves/grass/flowers are cut-outs; "Blossom" = pink cherry leaves via `tex_gray`).
-- `level.gd`: kit houses round the square (+5 along the roads, wagon, crates, fences) with wall-box and roof-prism collision; cobbled square and stone fountain (`use_tri` world-mapped texture); dirt roads; sky deck, spire, climbing wall and arches in stone blocks; trees in groves (cherry near town) with trunk collision; 280 bushes, 70 rocks (convex collision), ~20k grass tufts, meadow flowers, pebbles; all batched as MultiMeshes per 40 m cell with visibility ranges. Grass ground uses soft patches (`pattern_soft`).
-- Checks: movetest passes; `tests/envshots.gd -- <dir>` (6 viewpoints): 102–121 fps native, but up to 1.25k draw calls / 1.5M triangles in town.
+- `level.gd`: kit houses round the square (+5 along the roads, wagon, crates, fences) with wall-box and roof-prism collision; cobbled square and stone fountain (`use_tri` world-mapped texture); dirt roads; sky deck, spire, climbing wall and arches in stone blocks; trees in groves (cherry near town) with trunk collision; 280 bushes, 70 rocks (convex collision), ~20k grass tufts, meadow flowers, pebbles; all batched as MultiMeshes per cell (128 m trees/rocks/bushes, 64 m grass/flowers) with visibility ranges. Grass ground uses soft patches (`pattern_soft`).
+- Checks: `tests/envshots.gd -- <dir>` (windowed) shoots 6 viewpoints and prints fps, draw calls and triangles.
 
-**Bug to fix first:** the house walls and roofs show striped, wrong-looking textures (brown/blue bands). The kit's trim-sheet materials (MI_RoundTiles, MI_WoodTrim_Wear...) use a second UV set (TEXCOORD_1) and/or wear overlays; check which UV the base colour uses in the .gltf and whether `make_village.py`'s join/remove_doubles broke UVs, then map correctly in `props.gd`/the shader.
-Then: look at all envshots, tune colours toward the anime palette, cut draw calls (fewer grass cells or larger cells, outlines off on far houses), web perf check, play-test, deploy.
-
-## NEXT AFTER THAT: Phase 2 (gear and money).
+## Phase 2 notes
 
 Working rules (from the owner): after each major build, play-test as a player with real mouse and keyboard, hunt every kind of bug (visual, feature, clipping), then test performance, then move to the next step. Update this file and PLANS.md after every update; work from these files, not from chat history.
 

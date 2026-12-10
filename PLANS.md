@@ -142,7 +142,7 @@ Each phase ends playable and deployed.
 |---|---|---|
 | 0 (done) | Foundation | Movement, cel look, water, GTA-style HUD, VRoid player and NPCs, ZzFX sounds, web build |
 | 1 (done 2026-12-09) | Combat core | Stats (HP, MP, stamina), sword combat with retargeted animations, lock-on, dodge, block; first monsters (slime, wolf, goblin) with AI; damage numbers; XP and level-ups; death and respawn |
-| 2 (next, see STATUS.md) | Gear and money | Inventory, equipment slots and looks, loot drops, currency, item shop, equipment shop, blacksmith upgrades; Aldwick rebuilt as a fantasy village (replace the current plaza) |
+| 2 (next, see STATUS.md) | Gear and money | Inventory, equipment slots and looks, loot drops, currency, item shop, equipment shop, blacksmith upgrades; turn the kit houses round the square into Aldwick's shops, guild hall and inn (the fantasy village look is in place since 2026-12-09: Quaternius village and nature kits) |
 | 3 | Guild and quests | Adventurer's guild (board, ranks, exams), quest log and markers, the first main quest, the first region gate |
 | 4 | Magic and skills | Spells and elements, resistances and weaknesses, MP, skill trees, hotbar, status effects, magic shop |
 | 5 | Open world | Meadowlands as a full region: terrain, roaming packs, day and night, the map filling in as you explore, town signposts and fast travel, Hill Giant |

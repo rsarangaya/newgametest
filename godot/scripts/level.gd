@@ -92,7 +92,7 @@ func _build() -> void:
 	_ocean()
 	# plaza, paths and fountain
 	# the town square: cobbles; dirt roads out of town
-	cyl(Vector3(0, -0.08, 0), 17.0, 17.0, 0.2, Color("f3e6d2"), true, {"use_tri": true, "tri_tex": COBBLE_TEX, "tri_scale": 0.5, "outline": false, "noshadow": true}, 64)
+	cyl(Vector3(0, -0.08, 0), 17.0, 17.0, 0.2, Color("fff0d6"), true, {"use_tri": true, "tri_tex": COBBLE_TEX, "tri_scale": 0.5, "outline": false, "noshadow": true}, 64)
 	for d in [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, -1)]:
 		var c: Vector3 = d * 45.0
 		var size := Vector3(5, 0.02, 60) if d.x == 0.0 else Vector3(60, 0.02, 5)
@@ -514,7 +514,7 @@ func pad(p: Vector3, launch: Vector3) -> void:
 
 # kind 0 broadleaf, 1 pine, 2 cherry blossom (broadleaf with pink leaves)
 func tree(p: Vector3, s: float, kind: int) -> void:
-	var f: String = ("pine_%d" % (rng.randi() % 3 + 1)) if kind == 1 else ("commontree_%d" % (rng.randi() % 5 + 1))
+	var f: String = ("pine_%d" % (rng.randi() % 2 + 1)) if kind == 1 else ("commontree_%d" % [1, 3, 5][rng.randi() % 3])     # few models: fewer batches
 	var swap := {"Leaves_NormalTree": "Blossom"} if kind == 2 else {}
 	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p)
 	_add_scatter(NAT + f + ".glb", "tree", swap, xf)
@@ -543,7 +543,7 @@ func _nature() -> void:
 	for i in 280:
 		var p := _rand_point(20.0, 220.0)
 		if _free(p, 1.5):
-			_add_scatter(NAT + ["bush_common", "bush_common_flowers"][rng.randi() % 2] + ".glb", "bush", {}, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.4)), p))
+			_add_scatter(NAT + ["bush_common", "bush_common_flowers"][rng.randi() % 2] + ".glb", "bush", {} if rng.randf() < 0.2 else {"Leaves_TwistedTree": "BushGreen"}, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.4)), p))
 	var rock_shapes := {}
 	for i in 70:
 		var p := _rand_point(35.0, 220.0)
@@ -562,8 +562,8 @@ func _nature() -> void:
 		var p := _rand_point(17.0, 224.0)
 		if not _free(p, 0.6):
 			continue
-		var f: String = "grass_common_tall" if rng.randf() < 0.08 else ["grass_common_short", "grass_wispy_short"][rng.randi() % 2]
-		_add_scatter(NAT + f + ".glb", "grass", {}, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.1)), p))
+		var f: String = "grass_common_tall" if rng.randf() < 0.03 else ["grass_common_short", "grass_wispy_short"][rng.randi() % 2]
+		_add_scatter(NAT + f + ".glb", "grass", {}, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.35, 0.7)), p))
 	for i in 9000:                                            # flowers gather in meadows
 		var p := _rand_point(19.0, 222.0)
 		var meadow := sin(p.x * 0.045) * sin(p.z * 0.052 + 1.3) + sin((p.x + p.z) * 0.021)
@@ -583,7 +583,8 @@ func _rand_point(r0: float, r1: float) -> Vector3:
 	return Vector3(cos(a) * r, 0, sin(a) * r)
 
 func _add_scatter(file: String, kind: String, swap: Dictionary, xf: Transform3D) -> void:
-	var cell := "%d,%d" % [int(floorf(xf.origin.x / 40.0)), int(floorf(xf.origin.z / 40.0))]
+	var sz := 128.0 if kind.begins_with("tree") or kind == "rock" or kind == "bush" else 64.0      # big cells for big things: fewer draw calls
+	var cell := "%d,%d" % [int(floorf(xf.origin.x / sz)), int(floorf(xf.origin.z / sz))]
 	var key := file + "|" + kind + "|" + str(swap) + "|" + cell
 	if not scatter.has(key):
 		scatter[key] = [file, kind, swap, []]

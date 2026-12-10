@@ -26,6 +26,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await create_timer(4.0).timeout
 	var p = main.player
+	main.hud_node.playing = true
 	for v in VIEWS:
 		p.global_position = v[1]
 		p.velocity = Vector3.ZERO
