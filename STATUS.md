@@ -24,6 +24,7 @@ Open follow-ups from the environment pass: NPCs are now the biggest draw-call co
 - Godot: `retarget/quat_bonemap.tres` (Unreal-style names to the humanoid profile), set on each `folk_*.glb.import` (`PATH:Rig/Skeleton3D`). `character.gd` keeps one clip library per skeleton kind (`libs`, keyed by bone count): the posture fix had been computed for the first skeleton (VRoid) and shared, which made the townsfolk stand with legs wide apart. Height scale 0.93 (the models are ~1.8 m).
 - Swapped in everywhere: the 10 plaza NPCs (`main.gd` NPCS: farmer, baker, labourer, elder, weaver, scout jogging, ranger, hunter...; the child is gone for now), the guild (receptionist = baker, onlookers = hunter and ranger, tables), the shop (farmer as shopkeeper, weaver browsing), the inn (elder innkeeper, patrons, a dancer, barmaid), the smithy (labourer smith, farmer apprentice). The player is still VRoid. Downloads stay in `downloads/` (git-ignored); licences in `godot/models/LICENSE-quaternius-*.txt`, README updated.
 - **Web lag:** `settings.gd auto_quality()`: until the player picks a quality in Options (`quality_chosen`, saved), native starts on High, the web on Medium, or Low when the browser draws on integrated graphics (Intel UHD here). Not measured in a visible browser yet.
+- **Web bug found and fixed:** right after a deploy, browsers with the cached page failed to load the game (404 on the deleted old pack). Each deploy now keeps the previous pack (see "How to build and publish").
 - **Windows .exe:** new export preset "Windows Desktop" (`build/win/Isekai.exe`, one 132 MB file with the game inside; `godot --headless --path godot --export-release "Windows Desktop" build/win/Isekai.exe`). Checked: boots on the NVIDIA RTX A3000 (OpenGL 3.3, Compatibility). Godot prints "Attempt to disconnect a nonexistent connection ... skeleton_updated" on quit: harmless.
 - Checks: all tests pass (movement, combat, class, NPC speeds, menu 14/14 with the real files untouched, guild 23/23, interiors 20/20, combat fx 10/10); `tests/folkshots.gd -- <dir>` (new) lines the 8 up. Perf: townsfolk are cheaper than the VRoid NPCs (town square 121 fps / 1124 draw calls vs 88–104 / 1220).
 
@@ -213,7 +214,7 @@ Live at https://rsarangaya.github.io/newgametest/ (GitHub Pages from `main` `/do
 ## How to build and publish
 
 1. `godot --headless --path godot --export-release "Web" build/index.html` (Godot 4.3, single-threaded web export).
-2. Copy `godot/build/index.*` into `docs/`, rename `index.pck` to `index-<commit>.pck`, and point `"mainPack"` (and its `fileSizes` key) in `docs/index.html` at it.
+2. Copy `godot/build/index.*` into `docs/`, rename `index.pck` to `index-<commit>.pck`, and point `"mainPack"` (and its `fileSizes` key) in `docs/index.html` at it. **Keep the previous `index-<old>.pck` until the next deploy** (delete the one before it): GitHub Pages lets browsers cache `index.html` for up to 10 minutes, and a cached page still asks for the old pack; deleting it made the game fail to load ("Failed loading file index-<old>.pck") right after each deploy.
 3. Commit and push `main`; Pages rebuilds in about a minute.
 
 Characters: `blender --background --python tools/blender/make_player.py -- <vrm_dir> <out_dir> export godot/models` (same for `make_outfits.py`); the VRoid source files come from github.com/madjin/vrm-samples.
