@@ -25,6 +25,8 @@ const ACTIONS := {
 	"bash": ["Shield_OneShot", 1.3, 0.9], "hit_big": ["Hit_Knockback", 1.2, 0.8], "drink": ["Consume", 1.2, 0.95],
 	"whirl": ["Sword_Regular_C", 2.0, 0.5], "cry": ["Idle_Rail_Call", 1.6, 0.55],
 	"roll": ["Roll", 1.35, 0.85], "hit": ["Hit_Chest", 1.4, 0.6], "spell": ["Spell_Simple_Shoot", 1.3, 0.8],
+	"aim": ["Pistol_Aim_Neutral", 1.0, 0.9], "shoot": ["Pistol_Shoot", 1.4, 0.7], "throw": ["Spell_Simple_Shoot", 1.6, 0.7],
+	"jab": ["Punch_Jab", 1.6, 0.75], "cross": ["Punch_Cross", 1.6, 0.75], "hook": ["Melee_Hook", 1.3, 0.8],
 	"death": ["Death01", 1.0, 99.0], "interact": ["Interact", 1.2, 0.8], "talk": ["Idle_Talking", 1.0, 0.0],
 }
 static var libs := {}           # skeleton kind (bone count) -> clip library with the posture fix for that kind of body

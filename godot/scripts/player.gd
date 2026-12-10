@@ -126,7 +126,11 @@ var art_buf := 0                       # an art pressed while busy, and how long
 var art_buf_t := 0.0
 var buff_atk_t := 0.0                  # War Cry
 var buff_def_t := 0.0                  # Rally
-var counter_stance_t := 0.0            # Parry Counter: braced
+var counter_stance_t := 0.0            # Parry Counter / Counter Stance: braced
+var traps: Array = []                  # Ranger: snares set, [{node, t}]
+var smoke_t := 0.0                     # Rogue: Smoke Bomb cloud, seconds left, and where
+var smoke_at := Vector3.ZERO
+var smoke_tick := 0.0
 var barrier_hp := 0.0                  # Barrier: damage it still absorbs
 var barrier_t := 0.0
 var bubble: MeshInstance3D
@@ -184,6 +188,11 @@ func respawn() -> void:
 	counter_stance_t = 0.0
 	barrier_hp = 0.0
 	barrier_t = 0.0
+	smoke_t = 0.0
+	for tr in traps:
+		if is_instance_valid(tr.node):
+			tr.node.queue_free()
+	traps.clear()
 	if stats:
 		stats.atk_buff = 1.0
 		stats.def_buff = 1.0
@@ -548,7 +557,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		_snd("hurt", -4.0)
 		# flinch: interrupts a swing that has not landed yet, then a moment before the next one; at most once every 1.2 s
 		# (poise), so a crowd cannot stun-lock you. Rolls, charges, plunges and spins carry on through it.
-		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "whirlwind", "bash", "cry", "stance", "counter", "cast"]   # arts and the spin power through
+		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "whirlwind", "bash", "cry", "stance", "counter", "cast", "aim", "shot", "rush", "backstab"]   # arts and the spin power through
 		if poise_t <= 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and not armoured and not (atk_t >= 0.0 and atk_hit):
 			atk_t = -1.0
 			atk_queued = false
@@ -616,6 +625,8 @@ func _combat(dt: float) -> void:
 	chain_t -= dt
 	if chain_t <= 0.0:
 		chain_n = 0
+	_tick_traps(dt)
+	_tick_smoke(dt)
 	var mouse_ok := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and click_grace <= 0.0     # without pointer lock, left-drag looks around
 	var atk_down := (Input.is_action_pressed("attack") or (mouse_ok and Input.is_action_pressed("attack_m"))) and not ui_lock
 	var attack_pressed := (Input.is_action_just_pressed("attack") or (mouse_ok and Input.is_action_just_pressed("attack_m")) or free_click) and not ui_lock
@@ -709,6 +720,11 @@ func _combat(dt: float) -> void:
 			while art_hits.size() > 0 and atk_t >= float(art_hits[0]):
 				art_hits.pop_front()
 				_whirl_hit()
+			atk_hit = true
+		if atk_kind == "rush":                          # Rush Combo: a punch at each mark, the last one sends them
+			while art_hits.size() > 0 and atk_t >= float(art_hits[0]):
+				art_hits.pop_front()
+				_rush_hit(art_hits.is_empty())
 			atk_hit = true
 		if atk_kind == "stance":
 			blocking = true                             # braced behind the shield
@@ -840,6 +856,47 @@ func _use_art(slot: int) -> void:
 				var d: Vector3 = m.global_position - at
 				if Vector2(d.x, d.z).length() < 2.2 + float(m.radius) * 0.5:
 					_hit(m, 2.4, 3.0, 2.0, "light")
+		"charged_shot":
+			_art_swing("aim", 0.0, 0.85, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
+			FX.ring(get_parent(), global_position, Color(1.0, 0.9, 0.6), 1.6, 0.5)
+			FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.6, 0.45)
+			_snd("parry", -9.0, 1.5)
+			_after(0.5, func():
+				_act("shoot")
+				var aim := _aim_at(atk_target, 1.35)
+				_arrow(Vector3(aim.x, aim.y * 0.3, aim.z).normalized(), 3.0, atk_target, 0.25, true, 55.0, 6.0)   # flat, to fly on through the line
+				FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.8, Color(1.0, 0.9, 0.6), 1.2, 0.15)
+				shake = maxf(shake, 0.2))
+		"multishot":
+			_art_swing("shot", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
+			_after(0.15, func():
+				_act("shoot")
+				var mid := _aim_at(atk_target, 1.35)
+				for k in 5:
+					_arrow(Basis(Vector3.UP, (k - 2) * deg_to_rad(9.0)) * mid, 1.1, atk_target if k == 2 else null))
+		"trap":
+			_art_swing("cast", 0.0, 0.45, 99.0, 0.0, 0.0, 0.0, "interact", 0.0)
+			_set_trap(global_position + _attack_dir() * 0.9)
+		"backstab":
+			_backstab()
+		"smoke_bomb":
+			_art_swing("cast", 0.0, 0.4, 99.0, 0.0, 0.0, 0.0, "throw", 0.0)
+			_smoke(global_position)
+		"steal":
+			_art_swing("steal", 0.0, 0.4, 99.0, 0.0, 0.0, 0.0, "attack", 2.0)
+			_steal()
+		"rush_combo":
+			_art_swing("rush", 0.0, 1.15, 99.0, 0.0, 0.0, 0.0, "", 2.0)
+			art_hits = [0.05, 0.18, 0.31, 0.44, 0.57, 0.7, 0.9]
+		"ki_blast":
+			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+			FX.flash(get_parent(), global_position + Vector3.UP * 1.3 + _attack_dir() * 0.6, Projectile.COLORS.ki, 1.0, 0.3)
+			_after(0.15, func(): _bolt("ki", 2.0, func(m):
+				m.stagger = maxf(m.stagger, 0.6)))
+		"counter_stance":
+			_art_swing("stance", 0.0, 1.0, 99.0, 0.0, 0.0, 0.0, "", 0.0)
+			counter_stance_t = 1.0
+			FX.ring(get_parent(), global_position, Projectile.COLORS.ki, 1.8, 0.4)
 
 # the circles of a cast: one at your feet (it follows you), and an upright one in front of the hand for bolts
 func _spell_circles(element: String, bolt: bool) -> void:
@@ -948,7 +1005,251 @@ func _counter(attacker: Node3D) -> void:
 	if attacker and attacker.has_method("parried"):
 		attacker.parried(global_position)
 	atk_target = attacker
-	_art_swing("counter", 2.6, 0.6, 0.12, 7.0, 2.5, 1.0, "finisher", 3.0)
+	_art_swing("counter", 2.6, 0.6, 0.12, 7.0, 2.5, 1.0, "hook" if _unarmed() else "finisher", 3.0)
+
+# fists or gauntlets: punches (blunt) instead of cuts
+func _unarmed() -> bool:
+	return stats.weapon_kind in ["fists", "gauntlets"]
+
+# the damage type of the weapon in hand
+func _wtype() -> String:
+	if stats.weapon_kind in ["fists", "gauntlets", "mace"]:
+		return "blunt"
+	return "pierce" if stats.weapon_kind in ["spear", "dagger"] else "slash"
+
+# from the chest toward `t`'s middle (or straight ahead)
+func _aim_at(t: Node3D, h: float) -> Vector3:
+	var from := global_position + Vector3.UP * h
+	if t and is_instance_valid(t) and t.alive():
+		return (t.global_position + Vector3.UP * float(t.spec.h) * 0.5 - from).normalized()
+	return _attack_dir()
+
+# an arrow from the bow toward `dir` (homing a little on `t`): pierce damage, a slight drop; `pierce` flies through them all
+func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := false, speed := 42.0, push := 2.5) -> void:
+	var pr: Node3D = Projectile.new()
+	get_parent().add_child(pr)
+	pr.caster = self
+	pr.kind = "arrow"
+	pr.mult = mult
+	pr.speed = speed
+	pr.gravity = 2.5
+	pr.push = push
+	pr.pierce = pierce
+	pr.life = 1.1
+	pr.target = t
+	pr.crit_bonus = crit_bonus
+	pr.launch(global_position + Vector3.UP * 1.35 + Vector3(dir.x, 0, dir.z).normalized() * 0.6, dir)
+	_snd("swing", -6.0, 1.9)
+
+# Rush Combo: one punch of the flurry (alternating fists); the last is a heavy blow that launches
+func _rush_hit(last: bool) -> void:
+	_act("hook" if last else ("jab" if art_hits.size() % 2 == 0 else "cross"))
+	var dir := _attack_dir()
+	var step := 3.0 if last else 1.2
+	if atk_target and is_instance_valid(atk_target) and atk_target.alive():    # keep on them through the flurry
+		var gap: float = global_position.distance_to(atk_target.global_position) - 1.1 - float(atk_target.radius)
+		step = clampf(gap * 6.0, step, 8.0)
+	velocity.x += dir.x * step
+	velocity.z += dir.z * step
+	for m in _monsters_near(5.0):
+		var d: Vector3 = m.global_position - global_position
+		if absf(d.y) > 2.6:
+			continue
+		d.y = 0
+		if d.length() < 2.0 + float(m.radius) and (d.length() < 0.9 or dir.dot(d.normalized()) > 0.2):
+			_hit(m, 1.5 if last else 0.7, 8.0 if last else 0.6, 3.0 if last else 0.0, "blunt")
+			if not last:
+				m.stagger = maxf(m.stagger, 0.35)                # held in place through the flurry
+	var side := Vector3(-dir.z, 0, dir.x) * randf_range(-0.3, 0.3)
+	var at := global_position + Vector3.UP * (1.15 + randf_range(-0.15, 0.15)) + dir * 1.0 + side
+	FX.flash(get_parent(), at, Color(1.0, 0.85, 0.5) if last else Color(0.9, 0.9, 1.0), 1.5 if last else 0.7, 0.1)
+	_snd("swing", -6.0, randf_range(1.4, 1.7))
+	if last:
+		FX.ring(get_parent(), global_position, Color(1.0, 0.8, 0.45), 3.0, 0.3)
+		shake = maxf(shake, 0.4)
+
+# Trap: a snare on the ground; the first monster to step in is caught (x1.5) and held. Two at a time, 20 s each.
+func _set_trap(at: Vector3) -> void:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.0, at + Vector3.DOWN * 3.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		at = hit.position
+	while traps.size() >= 2:
+		var old: Dictionary = traps.pop_front()
+		if is_instance_valid(old.node):
+			old.node.queue_free()
+	var root := Node3D.new()
+	get_parent().add_child(root)
+	root.global_position = at + Vector3.UP * 0.03
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.32, 0.3, 0.28)
+	metal.metallic = 0.7
+	metal.roughness = 0.45
+	var ring := MeshInstance3D.new()                      # the jaws: a ring with teeth
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.36
+	tm.outer_radius = 0.42
+	tm.rings = 24
+	tm.ring_segments = 6
+	ring.mesh = tm
+	ring.material_override = metal
+	root.add_child(ring)
+	for k in 10:
+		var tooth := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.03
+		cm.height = 0.12
+		cm.radial_segments = 4
+		tooth.mesh = cm
+		tooth.material_override = metal
+		var a := k * TAU / 10.0
+		tooth.position = Vector3(cos(a) * 0.36, 0.06, sin(a) * 0.36)
+		tooth.rotation = Vector3(0, -a, -0.5)
+		root.add_child(tooth)
+	var glow := MeshInstance3D.new()                      # a faint ring of light so it can be seen in the grass
+	var gq := QuadMesh.new()
+	gq.size = Vector2(1.3, 1.3)
+	glow.mesh = gq
+	glow.material_override = FX.soft_mat(Color(0.6, 1.0, 0.5, 0.6), FX.ring_tex(), 0)
+	glow.rotation = Vector3(-PI * 0.5, 0, 0)
+	glow.position.y = 0.02
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(glow)
+	traps.append({"node": root, "t": 20.0})
+	_snd("clang", -8.0, 1.4)
+
+func _tick_traps(dt: float) -> void:
+	for tr in traps.duplicate():
+		tr.t -= dt
+		if not is_instance_valid(tr.node) or tr.t <= 0.0:
+			if is_instance_valid(tr.node):
+				tr.node.queue_free()
+			traps.erase(tr)
+			continue
+		var at: Vector3 = tr.node.global_position
+		for m in get_tree().get_nodes_in_group("monsters"):
+			if not m.alive() or float(m.spec.get("fly", 0.0)) > 0.0:
+				continue
+			var d: Vector3 = m.global_position - at
+			if absf(d.y) < 1.0 and Vector2(d.x, d.z).length() < 0.7 + float(m.radius) * 0.5:
+				_hit(m, 1.5, 0.0, 0.0, "pierce")
+				m.stagger = maxf(m.stagger, 2.5 if not m.spec.get("big", false) else 1.0)
+				m.status("slow", 4.0)
+				m.velocity = Vector3.ZERO
+				FX.burst(get_parent(), at + Vector3.UP * 0.3, Color(0.8, 0.8, 0.75), 14, 3.0)
+				FX.ring(get_parent(), at, Color(0.6, 1.0, 0.5), 1.6, 0.25)
+				FX.popup(get_parent(), m.global_position + Vector3.UP * (float(m.spec.h) + 0.5), "CAUGHT", Color(0.7, 1.0, 0.6), 1.0)
+				_snd("clang", -2.0, 0.9)
+				tr.node.queue_free()
+				traps.erase(tr)
+				break
+
+# Backstab: step through the shadows to behind the target (or a few metres ahead) and stab; always critical
+func _backstab() -> void:
+	var t := atk_target
+	var from := global_position
+	var to := global_position + _attack_dir() * 4.0
+	if t and is_instance_valid(t) and t.alive() and t.global_position.distance_to(global_position) < 9.0:
+		var fwd := Vector3(sin(t.yaw), 0, cos(t.yaw))
+		to = t.global_position - fwd * (float(t.radius) + 0.9)
+		to.y = maxf(to.y, global_position.y - 1.0)
+	var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.9, to + Vector3.UP * 0.9, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():                                 # a wall in the way: stop short of it
+		to = hit.position - (to - from).normalized() * 0.5 - Vector3.UP * 0.9
+	for p in [from, to]:
+		FX.burst(get_parent(), p + Vector3.UP * 1.0, Color(0.35, 0.2, 0.5), 20, 3.0)
+		FX.flash(get_parent(), p + Vector3.UP * 1.0, Color(0.5, 0.3, 0.8), 1.8, 0.25)
+	global_position = to
+	velocity = Vector3.ZERO
+	if t and is_instance_valid(t):
+		var d := t.global_position - global_position
+		face_dir = Vector3(d.x, 0, d.z).normalized()
+	_snd("swing", -4.0, 0.6)
+	_art_swing("backstab", 3.0, 0.5, 0.14, 4.0, 0.5, 0.3, "attack3", 0.0)
+
+# Smoke Bomb: a cloud where monsters cannot see (they lose you and cannot attack while inside)
+func _smoke(at: Vector3) -> void:
+	smoke_t = 5.0
+	smoke_at = at
+	smoke_tick = 0.0
+	var p := CPUParticles3D.new()
+	p.amount = 46
+	p.lifetime = 2.2
+	p.preprocess = 0.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 2.6
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 0.2
+	p.initial_velocity_max = 0.7
+	p.gravity = Vector3(0, 0.15, 0)
+	p.scale_amount_min = 1.6
+	p.scale_amount_max = 3.0
+	var grow := Curve.new()                               # puffs swell as they drift (vertex-colour fades turn black on GL)
+	grow.add_point(Vector2(0, 0.4))
+	grow.add_point(Vector2(0.3, 1.0))
+	grow.add_point(Vector2(1, 1.25))
+	p.scale_amount_curve = grow
+	var q := QuadMesh.new()
+	q.size = Vector2(1.6, 1.6)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = FX.soft_tex()
+	m.albedo_color = Color(0.62, 0.62, 0.68, 0.45)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	q.material = m
+	p.mesh = q
+	get_parent().add_child(p)
+	p.global_position = at + Vector3.UP * 1.0
+	p.emitting = true
+	get_tree().create_timer(5.0).timeout.connect(func(): p.emitting = false)
+	get_tree().create_timer(7.5).timeout.connect(p.queue_free)
+	FX.burst(get_parent(), at + Vector3.UP * 0.5, Color(0.7, 0.7, 0.75), 16, 5.0)
+	FX.ring(get_parent(), at, Color(0.8, 0.8, 0.85), 3.5, 0.35)
+	_snd("slam", -6.0, 1.6)
+
+func _tick_smoke(dt: float) -> void:
+	if smoke_t <= 0.0:
+		return
+	smoke_t -= dt
+	smoke_tick -= dt
+	if smoke_tick > 0.0:
+		return
+	smoke_tick = 0.25
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if m.alive() and m.global_position.distance_to(smoke_at) < 4.0 + float(m.radius):
+			m.status("blind", 0.8)
+
+# Steal: gold from the enemy in front (once each); LUK raises the odds
+func _steal() -> void:
+	var dir := _attack_dir()
+	var best: Node3D = null
+	for m in _monsters_near(4.0):
+		var d: Vector3 = m.global_position - global_position
+		d.y = 0
+		if d.length() < 1.6 + float(m.radius) and (d.length() < 0.9 or dir.dot(d.normalized()) > 0.2):
+			best = m
+			break
+	var above := global_position + Vector3.UP * 2.0
+	if best == null:
+		FX.popup(get_parent(), above, "Nothing in reach", Color(0.7, 0.75, 0.85), 0.8)
+		return
+	if best.has_meta("stolen"):
+		FX.popup(get_parent(), above, "Nothing left to steal", Color(0.7, 0.75, 0.85), 0.8)
+		return
+	if randf() > 0.55 + float(stats.base.LUK) * 0.03:
+		FX.popup(get_parent(), above, "Missed!", Color(0.8, 0.7, 0.6), 0.9)
+		_snd("ui_back", -6.0)
+		return
+	best.set_meta("stolen", true)
+	var g: int = int(best.spec.money) * 2 + int(best.spec.lv) * 3 + randi() % 4
+	money += g
+	FX.popup(get_parent(), best.global_position + Vector3.UP * (float(best.spec.h) + 0.5), "+%d G stolen" % g, Color(1.0, 0.85, 0.3), 1.2)
+	FX.burst(get_parent(), best.global_position + Vector3.UP * float(best.spec.h) * 0.5, Color(1.0, 0.85, 0.3), 12, 3.0)
+	_snd("crystal", -4.0, 1.3)
 
 const CHARGE_FULL := 0.9
 const COMBO_MULT := [1.0, 1.1, 1.25, 2.0]
@@ -990,10 +1291,17 @@ func _start_attack(air: bool, chained: bool) -> void:
 		atk_push = COMBO_PUSH[combo]
 		atk_lift = COMBO_LIFT[combo]
 		atk_tilt = COMBO_TILT[combo]
+	if stats.passive() == "flow" and not dash:           # Flow: a running chain of hits speeds the next blow (up to 30%)
+		var k := 1.0 - minf(0.3, chain_n * 0.03)
+		atk_dur *= k
+		atk_hit_at *= k
 	stats.sp -= 14.0 if dash else (12.0 if atk_kind == "finisher" else 7.0)
 	combat_t = 8.0
 	sprint = false
-	_act("dash" if dash else ("finisher" if atk_kind == "finisher" else ["attack", "attack2", "attack3"][combo % 3]))
+	if _unarmed() and not dash:
+		_act("hook" if atk_kind == "finisher" else ["jab", "cross", "jab"][combo % 3])
+	else:
+		_act("dash" if dash else ("finisher" if atk_kind == "finisher" else ["attack", "attack2", "attack3"][combo % 3]))
 	_snd("swing", -5.0, randf_range(0.95, 1.15) * (0.8 if atk_kind == "finisher" else 1.0))
 	if air:
 		return
@@ -1056,7 +1364,7 @@ func _attack_dir() -> Vector3:
 
 func _strike() -> void:
 	var dir := _attack_dir()
-	var wide := atk_kind in ["finisher", "dash", "power_slash", "counter"]
+	var wide := atk_kind in ["finisher", "dash", "power_slash", "counter", "backstab"]
 	var short := atk_kind == "bash"
 	var hits := 0
 	for m in _monsters_near(7.0):
@@ -1066,7 +1374,7 @@ func _strike() -> void:
 		d.y = 0
 		var reach := (1.5 if short else (2.0 if wide else 1.75)) + float(m.radius)          # sword reach past the monster's body
 		if d.length() < reach and (d.length() < 0.9 or dir.dot(d.normalized()) > (-0.1 if wide else 0.25)):
-			_hit(m, atk_mult, atk_push, atk_lift)
+			_hit(m, atk_mult, atk_push, atk_lift, "pierce" if atk_kind == "backstab" else _wtype())
 			if short and m.has_method("parried"):
 				m.parried(global_position)                  # Shield Bash: stunned
 			hits += 1
@@ -1074,18 +1382,25 @@ func _strike() -> void:
 		FX.burst(get_parent(), global_position + Vector3.UP * 1.1 + dir * 0.9, Color(0.9, 0.9, 1.0), 16, 4.0)
 		_snd("block", -2.0, 0.6)
 		return
-	var gold := atk_kind in ["power_slash", "counter"]
+	if _unarmed():                                         # fists: a burst of force at the knuckles, no blade arc
+		var at := global_position + Vector3.UP * 1.2 + dir * 1.0
+		FX.flash(get_parent(), at, Color(1.0, 0.85, 0.5) if wide else Color(0.85, 0.9, 1.0), 1.4 if wide else 0.8, 0.12)
+		if wide:
+			FX.ring(get_parent(), global_position, Color(1.0, 0.8, 0.45), 2.4, 0.25)
+		return
+	var gold := atk_kind in ["power_slash", "counter", "backstab"]
 	FX.slash(get_parent(), global_position + Vector3.UP * (1.0 if atk_kind != "air" else 0.9), dir, Color(1.0, 0.8, 0.35, 0.95) if gold else Color(0.75, 0.9, 1.0, 0.95),
 		2.0 if wide else 1.75, 200.0 if wide else 150.0, atk_tilt)
 	if hits == 0 and atk_kind == "finisher":
 		shake = maxf(shake, 0.15)
 
 # one blow landing on a monster: damage (a counter crits), knockback and launch, sparks, sound, hit-stop and shake
-func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash") -> void:
+func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", crit_bonus := 0.0) -> void:
 	var counter := counter_t > 0.0
 	var r: Array = Stats.roll(stats, m.stats, mult * (1.5 if counter else 1.0), type)
-	var crit: bool = r[1] or counter
-	var dmg: float = r[0] * (1.6 if counter and not r[1] else 1.0)
+	var sure := counter or (atk_kind == "backstab" and atk_t >= 0.0) or (crit_bonus > 0.0 and randf() < crit_bonus)   # counters, backstabs, aimed shots
+	var crit: bool = r[1] or sure
+	var dmg: float = r[0] * (1.6 if sure and not r[1] else 1.0)
 	if counter:
 		counter_t = 0.0
 	m.take_hit(round(dmg), crit, global_position, type, push, lift)
@@ -1094,7 +1409,7 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash") -> 
 	chain_t = 2.5
 	var heavy := crit or push > 6.0
 	var at: Vector3 = m.global_position + Vector3.UP * float(m.spec.h) * 0.55
-	var elem := {"fire": Color(1.0, 0.5, 0.15), "ice": Color(0.55, 0.85, 1.0), "lightning": Color(1.0, 0.95, 0.5), "light": Color(1.0, 0.9, 0.55)}
+	var elem := {"fire": Color(1.0, 0.5, 0.15), "ice": Color(0.55, 0.85, 1.0), "lightning": Color(1.0, 0.95, 0.5), "light": Color(1.0, 0.9, 0.55), "ki": Color(0.8, 0.6, 1.0)}
 	FX.burst(get_parent(), at, Color(1.0, 0.8, 0.35) if crit else elem.get(type, Color(0.85, 0.95, 1.0)), 22 if heavy else 12, 5.5 if heavy else 4.0)
 	_snd("hit", -2.0 if heavy else -5.0, randf_range(0.85, 1.1) * (0.8 if heavy else 1.0))
 	hitstop(0.1 if heavy else 0.05)

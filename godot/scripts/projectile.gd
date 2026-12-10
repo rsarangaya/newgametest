@@ -1,10 +1,14 @@
 extends Node3D
 # A spell in flight (Mage arts): a glowing core with a trail, flying at `speed`, turning gently toward `target`, hitting the first
 # monster it touches (the caster's _hit does the damage, so the type meets the monster's resistances) and stopping at walls.
-# `on_hit(monster)` adds the spell's own effect (burn, chill). kind: "fire" (orb) or "ice" (lance).
+# `on_hit(monster)` adds the spell's own effect (burn, chill). kind: "fire" (orb), "ice" (lance), "ki" (the Monk's orb) or
+# "arrow" (the arrow model, a little drop, `pierce` = flies on through every monster in its line). `dtype` is the damage type
+# (defaults to the kind: fire, ice; arrows are pierce).
+
 
 const FX := preload("res://scripts/fx.gd")
-const COLORS := {"fire": Color(1.0, 0.45, 0.12), "ice": Color(0.55, 0.85, 1.0)}
+const COLORS := {"fire": Color(1.0, 0.45, 0.12), "ice": Color(0.55, 0.85, 1.0), "ki": Color(0.75, 0.55, 1.0), "arrow": Color(1.0, 0.95, 0.85)}
+const ARROW := preload("res://assets/weapons/arrow.glb")
 
 var caster: Node3D
 var target: Node3D
@@ -15,6 +19,11 @@ var mult := 2.0
 var push := 2.0
 var on_hit: Callable
 var life := 1.6
+var dtype := ""
+var pierce := false
+var gravity := 0.0
+var struck: Array = []
+var crit_bonus := 0.0
 
 func launch(from: Vector3, dir: Vector3) -> void:
 	global_position = from
@@ -23,6 +32,11 @@ func launch(from: Vector3, dir: Vector3) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = col.lightened(0.35)
+	if kind == "arrow":                                    # the real arrow, tip first (the model's tip sits at its origin, shaft along +Z)
+		add_child(ARROW.instantiate())
+		_trail(col, 0.08, 14)
+		look_at(global_position + vel, Vector3.UP)
+		return
 	var core := MeshInstance3D.new()
 	if kind == "ice":                                      # a lance: long and thin, pointing where it flies
 		var cm := CylinderMesh.new()
@@ -49,8 +63,13 @@ func launch(from: Vector3, dir: Vector3) -> void:
 	glow.material_override = FX.soft_mat(col, FX.soft_tex(), 1)
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(glow)
+	_trail(col, 0.22, 24)
+	look_at(global_position + vel, Vector3.UP)
+
+# sparks left behind in world space
+func _trail(col: Color, size: float, n: int) -> void:
 	var trail := CPUParticles3D.new()                       # sparks left behind in world space
-	trail.amount = 24
+	trail.amount = n
 	trail.lifetime = 0.35
 	trail.local_coords = false
 	trail.spread = 25.0
@@ -61,11 +80,10 @@ func launch(from: Vector3, dir: Vector3) -> void:
 	trail.scale_amount_min = 0.5
 	trail.scale_amount_max = 1.3
 	var tm := QuadMesh.new()
-	tm.size = Vector2(0.22, 0.22)
+	tm.size = Vector2(size, size)
 	tm.material = FX.soft_mat(col, FX.soft_tex(), 2)
 	trail.mesh = tm
 	add_child(trail)
-	look_at(global_position + vel, Vector3.UP)
 
 func _physics_process(dt: float) -> void:
 	life -= dt
@@ -75,6 +93,7 @@ func _physics_process(dt: float) -> void:
 	if target and is_instance_valid(target) and target.alive():
 		var want: Vector3 = (target.global_position + Vector3.UP * float(target.spec.h) * 0.5 - global_position).normalized() * speed
 		vel = vel.lerp(want, 1.0 - exp(-dt * 6.0))           # home in a little
+	vel.y -= gravity * dt
 	var next := global_position + vel * dt
 	if _touch(next):                                     # monsters first: up close the bolt flies down at them, near the ground
 		return
@@ -86,18 +105,24 @@ func _physics_process(dt: float) -> void:
 	if vel.length() > 0.1:
 		look_at(global_position + vel, Vector3.UP)
 
-# hit the first monster within reach of `p`
-func _touch(p: Vector3) -> bool:
+# hit the first monster within reach of the step from here to `next` (fast arrows cover most of a metre a frame)
+func _touch(next: Vector3) -> bool:
 	for m in get_tree().get_nodes_in_group("monsters"):
-		if not m.alive():
+		if not m.alive() or struck.has(m):
 			continue
 		var c: Vector3 = m.global_position + Vector3.UP * float(m.spec.h) * 0.5
+		var p := Geometry3D.get_closest_point_to_segment(c, global_position, next)
 		if c.distance_to(p) < float(m.radius) + maxf(0.35, float(m.spec.h) * 0.45):
-			global_position = p
+			struck.append(m)
 			if caster:
-				caster._hit(m, mult, push, 0.6, kind)
+				caster._hit(m, mult, push, 0.6, dtype if dtype != "" else ("pierce" if kind == "arrow" else kind), crit_bonus)
 			if on_hit.is_valid():
 				on_hit.call(m)
+			if pierce:                                    # on through to the next one
+				target = null                             # and straight on, not back round to the first
+				FX.burst(get_parent(), p, COLORS.get(kind, Color.WHITE), 8, 3.0)
+				continue
+			global_position = p
 			_burst()
 			return true
 	return false

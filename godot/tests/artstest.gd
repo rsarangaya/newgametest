@@ -239,5 +239,162 @@ func _run() -> void:
 	await shot("13_holy_smite")
 	await wait(0.3)
 	check(s1.stats.hp < sh[0] and s2.stats.hp < sh[1], "Holy Smite hits both goblins around the target")
+	# ---- Ranger ----
+	await clear()
+	p.stats.set_class("ranger")
+	p.equip_class()
+	p.stats.full()
+	p.global_position = base
+	var r1 := spawn("goblin", base + Vector3(0, 0, -5.0))
+	var r2 := spawn("goblin", base + Vector3(0, 0, -8.0))
+	face(r1.global_position)
+	await wait(0.6)
+	var rh := [r1.stats.hp, r2.stats.hp]
+	await tap(KEY_1)
+	await wait(0.62)
+	await shot("14_charged_shot")
+	await wait(0.5)
+	check(r1.stats.hp < rh[0] and r2.stats.hp < rh[1], "Charged Shot pierces both goblins in its line")
+	await clear()
+	p.stats.full()
+	p.global_position = base
+	var fan := []
+	for k in 3:
+		fan.append(spawn("goblin", base + Basis(Vector3.UP, (k - 1) * deg_to_rad(18.0)) * Vector3(0, 0, -5.0)))
+	face(fan[1].global_position)
+	await wait(0.6)
+	var fh := []
+	for m in fan:
+		fh.append(m.stats.hp)
+	await tap(KEY_2)
+	await wait(0.3)
+	await shot("15_multishot")
+	await wait(0.4)
+	var fanned := 0
+	for i in 3:
+		if fan[i].stats.hp < fh[i]:
+			fanned += 1
+	check(fanned >= 2, "Multishot fans out (%d of 3 hit)" % fanned)
+	await clear()
+	p.stats.full()
+	p.global_position = base
+	face(base + Vector3(0, 0, -5))
+	await wait(0.4)
+	await tap(KEY_3)
+	await wait(0.5)
+	var tw := spawn("wolf", base + Vector3(0, 0, -6.0), 25)
+	tw.state = "chase"
+	tw.aggro = true
+	var th: float = tw.stats.hp
+	var t5 := Time.get_ticks_msec()
+	while p.traps.size() > 0 and Time.get_ticks_msec() - t5 < 5000:
+		await process_frame
+	await wait(0.1)
+	await shot("16_trap")
+	check(tw.stats.hp < th and tw.stagger > 1.5, "Trap catches the wolf (held %.1f s)" % tw.stagger)
+	# ---- Rogue ----
+	await clear()
+	p.stats.set_class("rogue")
+	p.equip_class()
+	p.stats.full()
+	p.global_position = base
+	var b1 := spawn("goblin", base + Vector3(0, 0, -5.0))
+	b1.yaw = PI                                            # facing the player (towards +z... away from -z)
+	face(b1.global_position)
+	await wait(0.5)
+	var bh: float = b1.stats.hp
+	await tap(KEY_1)
+	await wait(0.25)
+	await shot("17_backstab")
+	await wait(0.4)
+	var behind: Vector3 = p.global_position - b1.global_position
+	var bf := Vector3(sin(b1.yaw), 0, cos(b1.yaw))
+	print("backstab: %d -> %d, player at %s rel" % [bh, b1.stats.hp, behind])
+	check(b1.stats.hp < bh - 10.0 and p.global_position.distance_to(base) > 3.0, "Backstab steps through the shadows and stabs hard")
+	await clear()
+	p.stats.full()
+	p.global_position = base
+	var sw := spawn("wolf", base + Vector3(0, 0, -2.5), 25)
+	sw.state = "chase"
+	sw.aggro = true
+	await wait(0.3)
+	await tap(KEY_2)
+	await wait(0.8)
+	await shot("18_smoke_bomb")
+	var hs0: float = p.stats.hp
+	await wait(2.5)
+	check(sw.blind_t > 0.0 and sw.state != "chase" and p.stats.hp >= hs0 - 0.5, "Smoke Bomb: the wolf loses you and does not bite")
+	await clear()
+	var gs := spawn("goblin", base + Vector3(0, 0, -1.8))
+	face(gs.global_position)
+	p.stats.base.LUK = 30                                  # sure to succeed for the test
+	var m0: int = p.money
+	await wait(0.4)
+	await tap(KEY_3)
+	await wait(0.3)
+	await shot("19_steal")
+	check(p.money > m0 and gs.has_meta("stolen"), "Steal lifts gold (%d -> %d)" % [m0, p.money])
+	# ---- Monk ----
+	await clear()
+	p.stats.set_class("monk")
+	p.equip_class()
+	p.stats.full()
+	p.global_position = base
+	var k1 := spawn("goblin", base + Vector3(0, 0, -1.8), 60)
+	face(k1.global_position)
+	await wait(0.5)
+	var kh: float = k1.stats.hp
+	var hits0: int = p.play.hits
+	await tap(KEY_1)
+	await wait(0.5)
+	await shot("20_rush_combo")
+	await wait(0.9)
+	print("rush: %d hits, goblin %d -> %d" % [p.play.hits - hits0, kh, k1.stats.hp])
+	check(p.play.hits - hits0 >= 5 and k1.stats.hp < kh, "Rush Combo lands a flurry (%d hits)" % (p.play.hits - hits0))
+	await clear()
+	p.stats.full()
+	p.global_position = base
+	var k2 := spawn("goblin", base + Vector3(0, 0, -6.0))
+	face(k2.global_position)
+	await wait(0.5)
+	var k2h: float = k2.stats.hp
+	await tap(KEY_2)
+	await wait(0.3)
+	await shot("21_ki_blast")
+	await wait(0.4)
+	check(k2.stats.hp < k2h, "Ki Blast flies and hits")
+	await clear()
+	p.stats.full()
+	p.global_position = base
+	var w3 := spawn("wolf", base + Vector3(0, 0, -1.6), 25)
+	w3.state = "chase"
+	w3.aggro = true
+	face(w3.global_position)
+	var mc := false
+	for tries in 3:
+		var t0 := Time.get_ticks_msec()
+		while w3.atk_t < 0.0 and Time.get_ticks_msec() - t0 < 5000:
+			await process_frame
+		await tap(KEY_3)
+		var hpb: float = p.stats.hp
+		var hw: float = w3.stats.hp
+		await wait(0.9)
+		if w3.stats.hp < hw and p.stats.hp >= hpb - 0.5:
+			mc = true
+			await shot("22_counter_stance")
+			break
+		await wait(7.2)
+	check(mc, "Counter Stance turns the bite and answers with a hook")
+	await clear()
+	p.stats.full()
+	var k3 := spawn("goblin", base + Vector3(0, 0, -1.8), 60)
+	face(k3.global_position)
+	await wait(0.4)
+	var k3h: float = k3.stats.hp
+	await tap(KEY_F)
+	await wait(0.12)
+	await shot("23_punch")
+	await wait(0.4)
+	check(k3.stats.hp < k3h, "Monk basic attack punches")
 	print("arts test: %d failed" % fails)
 	quit(1 if fails > 0 else 0)

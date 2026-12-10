@@ -39,6 +39,7 @@ var burn_dps := 0.0
 var burn_tick := 0.0
 var slow_t := 0.0                  # chilled: moves at 45% (Ice Lance)
 var slow_tick := 0.0
+var blind_t := 0.0                 # in smoke (Smoke Bomb): cannot see the player, so no chasing or attacking
 var dead_t := -1.0
 var yaw := 0.0
 var aggro := false
@@ -317,6 +318,15 @@ func status(kind: String, secs: float, power := 0.0) -> void:
 	elif kind == "slow":
 		slow_t = maxf(slow_t, secs)
 		slow_tick = 0.0
+	elif kind == "blind":
+		if blind_t <= 0.0 and state == "chase":
+			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.35), "?", Color(0.8, 0.8, 0.85), 1.2)
+		blind_t = maxf(blind_t, secs)
+		atk_t = -1.0
+		if state == "chase":
+			state = "wander"
+			aggro = false
+			wait = 1.0
 
 # a parried attack: knocked off balance for a while
 func parried(from: Vector3) -> void:
@@ -393,6 +403,7 @@ func _physics_process(dt: float) -> void:
 		if slow_tick <= 0.0:
 			slow_tick = 0.45
 			_flash(Color(0.45, 0.75, 1.0), 0.45)
+	blind_t -= dt
 	bar_t -= dt
 	var pp: Vector3 = player.global_position if player else global_position + Vector3(999, 0, 0)
 	var to_p := pp - global_position
@@ -408,7 +419,7 @@ func _physics_process(dt: float) -> void:
 	var want := Vector3.ZERO
 	var speed: float = spec.walk
 	# notice the player (shy monsters only when close or when hit)
-	if state != "chase" and player_ok and dist < (spec.sight * (0.45 if spec.get("shy", false) and not aggro else 1.0)):
+	if state != "chase" and player_ok and blind_t <= 0.0 and dist < (spec.sight * (0.45 if spec.get("shy", false) and not aggro else 1.0)):
 		state = "chase"
 	if state == "chase":
 		if not player_ok or dist > spec.sight * 2.0 or global_position.distance_to(home) > 40.0:
