@@ -36,6 +36,7 @@ var prompt_next := ""                    # offered this frame by guild.gd / inte
 var prompt_lbl: Label
 var chain_lbl: Label                      # "7 HITS": blows landed in a row
 var hurt_vig: TextureRect               # red at the screen edges when hit (and a slow pulse at low health)
+var artbar: Control                       # the arts hotbar (1, 2, 3), bottom centre
 var chain_last := 0
 var modal = null                          # a window that has the mouse (guild.gd), besides the status window
 var feed: VBoxContainer                   # system messages: blue isekai text boxes, top centre
@@ -106,6 +107,11 @@ func _ready() -> void:
 	hurt_vig.modulate.a = 0.0
 	root.add_child(hurt_vig)
 	root.move_child(hurt_vig, 0)
+	artbar = Control.new()
+	artbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	artbar.size = Vector2(3 * 168 - 8, 50)
+	artbar.draw.connect(_draw_artbar)
+	root.add_child(artbar)
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	feed.add_theme_constant_override("separation", 6)
@@ -136,7 +142,7 @@ func refresh_help() -> void:
 	help.text = "Move  %s%s%s%s    Look  MOUSE (or drag)    Jump  %s    Sprint  %s\n" % [k.call("fwd"), k.call("left"), k.call("back"), k.call("right"), k.call("jump"), k.call("sprint")] \
 		+ "Attack  LEFT CLICK / %s    Block  RIGHT CLICK / %s    Dodge  %s    Lock on  %s\n" % [k.call("attack"), k.call("block"), k.call("dodge"), k.call("lockon")] \
 		+ "Slide / crouch  %s    Climb: hold %s into a wall    Status  %s\n" % [k.call("crouch"), k.call("jump"), k.call("status")] \
-		+ "Talk / use  %s    " % k.call("interact") \
+		+ "Talk / use  %s    Arts  %s %s %s    " % [k.call("interact"), k.call("art1"), k.call("art2"), k.call("art3")] \
 		+ "Camera  %s    Respawn  %s    This box  %s    Menu  ESC" % [k.call("view"), k.call("respawn"), k.call("help")]
 
 func _box(c: Color) -> PanelContainer:
@@ -225,6 +231,10 @@ func _process(dt: float) -> void:
 		var ps := prompt_lbl.get_minimum_size()
 		prompt_lbl.position = Vector2(vs.x * 0.5 - ps.x * 0.5, vs.y - 140)
 	_feed(dt, vs)
+	artbar.visible = player.stats.cls != "wanderer" and player.stats.cls != "" and not ui_open()
+	if artbar.visible:
+		artbar.position = Vector2(vs.x * 0.5 - artbar.size.x * 0.5, vs.y - 64)
+		artbar.queue_redraw()
 	var low: float = clampf(1.0 - player.stats.hp / maxf(player.stats.max_hp() * 0.25, 1.0), 0.0, 1.0) if player.stats.hp > 0.0 else 0.0
 	hurt_vig.modulate.a = maxf(float(player.hurt_flash) * 0.9, low * (0.25 + 0.15 * sin(Time.get_ticks_msec() * 0.006)))
 	# the hit counter, right of centre; it pops on every hit
@@ -250,6 +260,29 @@ func _process(dt: float) -> void:
 func offer(text: String) -> void:
 	if prompt_next == "":
 		prompt_next = text
+
+# the arts hotbar: key, name, cost, a cooldown that drains from the top; arts not built yet are greyed ("soon")
+func _draw_artbar() -> void:
+	var bar: Array = player.arts_bar()
+	var S = load("res://scripts/settings.gd")
+	for i in bar.size():
+		var id: String = bar[i][0]
+		var a: Dictionary = bar[i][1]
+		var r := Rect2(i * 168, 0, 160, 50)
+		var todo: bool = a.get("todo", false) or id == ""
+		var cd: float = float(player.art_cd.get(id, 0.0))
+		var afford: bool = not todo and player.stats.sp >= float(a.get("sp", 0)) and player.stats.mp >= float(a.get("mp", 0))
+		artbar.draw_rect(r, Color(0.04, 0.08, 0.2, 0.82))
+		if cd > 0.0 and not todo:
+			var f: float = clampf(cd / float(a.cd), 0.0, 1.0)
+			artbar.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * f)), Color(0.0, 0.0, 0.0, 0.55))
+		var edge := Color(1.0, 0.84, 0.48) if (not todo and cd <= 0.0 and afford) else Color(0.4, 0.5, 0.7, 0.7)
+		artbar.draw_rect(r, edge, false, 2.0)
+		var txt := Color(1, 1, 1) if not todo else Color(0.55, 0.6, 0.7)
+		artbar.draw_string(font, r.position + Vector2(8, 19), S.key_name("art%d" % (i + 1)).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.84, 0.48))
+		artbar.draw_string(font, r.position + Vector2(26, 19), str(a.get("name", "-")), HORIZONTAL_ALIGNMENT_LEFT, 130, 15, txt)
+		var sub := "soon" if todo else ("%.0f s" % ceilf(cd) if cd > 0.0 else ("%d SP" % a.sp if int(a.sp) > 0 else "%d MP" % a.mp))
+		artbar.draw_string(font, r.position + Vector2(26, 40), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.85, 1.0) if afford or todo else Color(1.0, 0.5, 0.45))
 
 func ui_open() -> bool:
 	return (status_box != null and status_box.visible) or (modal != null and modal.is_open())

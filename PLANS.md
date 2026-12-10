@@ -90,7 +90,7 @@ Warrior → Berserker or Weapon Master; Knight → Paladin (holy) or Guardian (f
 
 **Ties to the other systems.** Gear has class proficiencies and class-flavoured looks; **shops sell everything, not just your class's gear**: any weapon or armour can be bought (for a future class change, a subclass, companions, or to use at reduced power), and the shop marks items your current class is proficient with (and those a companion could use); what a shop stocks depends on the town and region, not on your class; guild quests can ask for a class ("Knights wanted for escort"); party companions use the same classes, with synergy bonuses for a balanced party (front line + ranged + healer); human enemies (bandits, knights of a rival order) use the same classes and their AI follows the class; appraisal shows an enemy's class and level.
 
-**Data.** `godot/scripts/classes.gd` (in place since 2026-12-09; skill trees, tier-2/3 growth and outfits still to fill in): growth per level, HP/MP/stamina multipliers, proficiencies, armour weight, passive, skill tree, tier, branch, requirements, starter kit and outfit. New classes are data, not code.
+**Arts in game since 2026-12-10:** Warrior and Knight (scripts/arts.gd, keys 1–3, hotbar); the other classes show theirs as "soon". **Data.** `godot/scripts/classes.gd` (in place since 2026-12-09; skill trees, tier-2/3 growth and outfits still to fill in): growth per level, HP/MP/stamina multipliers, proficiencies, armour weight, passive, skill tree, tier, branch, requirements, starter kit and outfit. New classes are data, not code.
 
 ### Levelling
 - XP from kills, quests, discovery and crafting. Level cap 60, smooth curve. Your current class also gains class XP (see Classes).

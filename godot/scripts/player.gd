@@ -65,6 +65,7 @@ var step_d := 0.0
 var scuff_t := 0.0
 const EVENT_SOUND := {"SLIDE": "slide", "SLIDE JUMP": "jump", "MANTLE": "mantle", "CLIMB": "climb", "WALL KICK": "kick", "LAUNCH": "launch", "SPLASH": "splash", "WASTED": "dead"}
 const Stats := preload("res://scripts/stats.gd")
+const Arts := preload("res://scripts/arts.gd")
 const FX := preload("res://scripts/fx.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
@@ -118,6 +119,11 @@ var shake := 0.0                       # camera trauma, read and decayed by cam.
 var hurt_flash := 0.0                  # 1 when hit, fades: the HUD's red vignette and the character's red flash read it
 var hurt_stun := 0.0                   # after a flinch: no new attacks for this long
 var poise_t := 0.0                     # after a flinch: further hits hurt but do not interrupt
+var art_cd := {}                       # art id -> seconds of cooldown left
+var art_hits: Array = []               # Whirlwind: times of its cuts
+var buff_atk_t := 0.0                  # War Cry
+var buff_def_t := 0.0                  # Rally
+var counter_stance_t := 0.0            # Parry Counter: braced
 var block_flash := 0.0                 # a blow was blocked: the guard jolts (character.gd)
 var stop_left := 0.0                   # hit-stop and slow motion, real seconds
 var slow_left := 0.0
@@ -167,6 +173,12 @@ func respawn() -> void:
 	charge_t = -1.0
 	plunging = false
 	sweep_t = 0.0
+	buff_atk_t = 0.0
+	buff_def_t = 0.0
+	counter_stance_t = 0.0
+	if stats:
+		stats.atk_buff = 1.0
+		stats.def_buff = 1.0
 	stop_left = 0.0
 	slow_left = 0.0
 	Engine.time_scale = 1.0
@@ -487,6 +499,9 @@ func system(text: String) -> void:
 func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) -> void:
 	if dead_t >= 0.0:
 		return
+	if counter_stance_t > 0.0:                         # Parry Counter: braced, the blow is turned and answered
+		_counter(attacker)
+		return
 	if iframe > 0.0:
 		if roll_t > 0.28:                                  # the blow came as the roll began: perfect dodge
 			slow_left = 0.75
@@ -525,7 +540,8 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		_snd("hurt", -4.0)
 		# flinch: interrupts a swing that has not landed yet, then a moment before the next one; at most once every 1.2 s
 		# (poise), so a crowd cannot stun-lock you. Rolls, charges, plunges and spins carry on through it.
-		if poise_t <= 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and not (atk_kind == "spin" and atk_t >= 0.0) and not (atk_t >= 0.0 and atk_hit):
+		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "whirlwind", "bash", "cry", "stance", "counter"]   # arts and the spin power through
+		if poise_t <= 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and not armoured and not (atk_t >= 0.0 and atk_hit):
 			atk_t = -1.0
 			atk_queued = false
 			hurt_stun = 0.2
@@ -564,6 +580,18 @@ func _combat(dt: float) -> void:
 	block_t += dt
 	hurt_stun -= dt
 	poise_t -= dt
+	for id in art_cd:
+		art_cd[id] = maxf(float(art_cd[id]) - dt, 0.0)
+	if buff_atk_t > 0.0:
+		buff_atk_t -= dt
+		if buff_atk_t <= 0.0:
+			stats.atk_buff = 1.0
+	if buff_def_t > 0.0:
+		buff_def_t -= dt
+		stats.hp = minf(stats.max_hp(), stats.hp + stats.max_hp() * 0.02 * dt)      # Rally: steady healing
+		if buff_def_t <= 0.0:
+			stats.def_buff = 1.0
+	counter_stance_t -= dt
 	chain_t -= dt
 	if chain_t <= 0.0:
 		chain_n = 0
@@ -616,6 +644,14 @@ func _combat(dt: float) -> void:
 		st = GROUND
 		_act("roll")
 		_snd("jump", -6.0, 0.7)
+	# arts: 1, 2, 3 when free to act
+	if not ui_lock and atk_t < 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and hurt_stun <= 0.0 and (st == GROUND or st == SLIDE):
+		for s in [1, 2, 3]:
+			if Input.is_action_just_pressed("art%d" % s):
+				if st == SLIDE:
+					st = GROUND
+				_use_art(s)
+				break
 	if sweep_t > 0.0:                                      # slide kick: anything along the slide goes up
 		sweep_t -= dt
 		_sweep()
@@ -643,6 +679,15 @@ func _combat(dt: float) -> void:
 		if attack_pressed and atk_t > atk_hit_at * 0.5:
 			atk_queued = true
 		face_dir = _attack_dir()
+		if atk_kind == "whirlwind":                     # turn through the spin, a cut at each mark
+			face_dir = Basis(Vector3.UP, atk_t * TAU * 1.6) * Vector3.FORWARD
+			while art_hits.size() > 0 and atk_t >= float(art_hits[0]):
+				art_hits.pop_front()
+				_whirl_hit()
+			atk_hit = true
+		if atk_kind == "stance":
+			blocking = true                             # braced behind the shield
+			face_dir = _guard_dir()
 		if not atk_hit and atk_t >= atk_hit_at:
 			atk_hit = true
 			_strike()
@@ -663,6 +708,114 @@ func _combat(dt: float) -> void:
 			_start_sweep()
 		elif (st == GROUND or st == AIR) and stats.sp >= 8.0:
 			_start_attack(st == AIR, false)
+
+# ── arts (class skills on 1, 2, 3; data in arts.gd) ──────────────────────────────
+
+# the hotbar for the current class: [[id, data], ...] by slot
+func arts_bar() -> Array:
+	return Arts.hotbar(stats.cls, stats.info().get("arts", []))
+
+func _use_art(slot: int) -> void:
+	var bar := arts_bar()
+	if slot < 1 or slot > bar.size():
+		return
+	var id: String = bar[slot - 1][0]
+	var a: Dictionary = bar[slot - 1][1]
+	if id == "" or a.is_empty():
+		return
+	if a.get("todo", false):
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "%s: not awakened yet" % a.name, Color(0.7, 0.75, 0.85), 0.8)
+		return
+	if float(art_cd.get(id, 0.0)) > 0.0:
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "%.0f s" % ceilf(art_cd[id]), Color(0.7, 0.75, 0.85), 0.8)
+		return
+	if stats.sp < float(a.sp) or stats.mp < float(a.mp):
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "Not enough %s" % ("MP" if stats.mp < float(a.mp) else "stamina"), Color(0.7, 0.75, 0.85), 0.8)
+		_snd("ui_back", -6.0)
+		return
+	stats.sp -= float(a.sp)
+	stats.mp -= float(a.mp)
+	art_cd[id] = float(a.cd)
+	combat_t = 8.0
+	sprint = false
+	atk_queued = false
+	atk_target = _pick_target()
+	FX.popup(get_parent(), global_position + Vector3.UP * 2.3, a.name, Color(1.0, 0.85, 0.45), 1.0)
+	match id:
+		"power_slash":
+			_art_swing("power_slash", 2.6, 0.75, 0.32, 9.0, 3.0, 1.1, "finisher", 5.0)
+		"whirlwind":
+			_art_swing("whirlwind", 1.1, 1.0, 0.2, 3.0, 1.5, 0.0, "whirl", 1.5)
+			art_hits = [0.2, 0.5, 0.8]
+		"war_cry":
+			_art_swing("cry", 0.0, 0.7, 99.0, 0.0, 0.0, 0.0, "cry", 0.0)
+			buff_atk_t = 12.0
+			stats.atk_buff = 1.3
+			FX.ring(get_parent(), global_position, Color(1.0, 0.35, 0.25), 7.0, 0.5)
+			_snd("cry", -1.0)
+			shake = maxf(shake, 0.5)
+			for m in _monsters_near(9.0):
+				m.aggro = true
+				m.state = "chase"
+				if not m.spec.get("big", false):
+					m.stagger = maxf(m.stagger, 0.6)
+					m.atk_t = -1.0
+		"shield_bash":
+			_art_swing("bash", 1.2, 0.55, 0.2, 6.0, 0.0, 0.0, "bash", 4.0)
+		"parry_counter":
+			_art_swing("stance", 0.0, 1.0, 99.0, 0.0, 0.0, 0.0, "", 0.0)
+			counter_stance_t = 1.0
+		"rally":
+			_art_swing("cry", 0.0, 0.7, 99.0, 0.0, 0.0, 0.0, "cry", 0.0)
+			buff_def_t = 12.0
+			stats.def_buff = 1.4
+			FX.ring(get_parent(), global_position, Color(0.45, 0.75, 1.0), 5.0, 0.5)
+			_snd("parry", -4.0, 0.7)
+
+# start an art that runs on the attack timer (the same strike, hit-stop and knockback as the combo)
+func _art_swing(kind: String, mult: float, dur: float, hit_at: float, push: float, lift: float, tilt: float, anim: String, lunge: float) -> void:
+	atk_kind = kind
+	atk_t = 0.0
+	atk_hit = false
+	atk_mult = mult
+	atk_dur = dur
+	atk_hit_at = hit_at
+	atk_push = push
+	atk_lift = lift
+	atk_tilt = tilt
+	art_hits = []
+	combo = 0
+	if anim != "":
+		_act(anim)
+	if mult > 0.0:
+		_snd("swing", -3.0, 0.75)
+	if lunge > 0.0:
+		var dir := _attack_dir()
+		velocity.x += dir.x * lunge
+		velocity.z += dir.z * lunge
+
+# Whirlwind: a cut all round at each time in art_hits
+func _whirl_hit() -> void:
+	for m in _monsters_near(4.5):
+		var d: Vector3 = m.global_position - global_position
+		if absf(d.y) < 2.6 and Vector2(d.x, d.z).length() < 2.4 + float(m.radius) * 0.5:
+			_hit(m, atk_mult, atk_push, atk_lift)
+	FX.slash(get_parent(), global_position + Vector3.UP * 0.95, Basis(Vector3.UP, atk_t * TAU * 1.6) * Vector3.FORWARD,
+		Color(1.0, 0.75, 0.4, 0.95), 2.3, 300.0, 0.15, 0.2)
+	_snd("swing", -4.0, 1.1)
+
+# Parry Counter: the blow is parried and answered at once
+func _counter(attacker: Node3D) -> void:
+	counter_stance_t = 0.0
+	counter_t = 1.8                                        # the answer is a guaranteed critical
+	FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "COUNTER", Color(1.0, 0.85, 0.3), 1.5)
+	_snd("parry", -1.0)
+	hitstop(0.16)
+	shake = maxf(shake, 0.55)
+	if attacker and attacker.has_method("parried"):
+		attacker.parried(global_position)
+	atk_target = attacker
+	_art_swing("counter", 2.6, 0.6, 0.12, 7.0, 2.5, 1.0, "finisher", 3.0)
 
 const CHARGE_FULL := 0.9
 const COMBO_MULT := [1.0, 1.1, 1.25, 2.0]
@@ -770,18 +923,26 @@ func _attack_dir() -> Vector3:
 
 func _strike() -> void:
 	var dir := _attack_dir()
-	var wide := atk_kind == "finisher" or atk_kind == "dash"
+	var wide := atk_kind in ["finisher", "dash", "power_slash", "counter"]
+	var short := atk_kind == "bash"
 	var hits := 0
 	for m in _monsters_near(7.0):
 		var d: Vector3 = m.global_position - global_position
 		if absf(d.y) > 2.6:
 			continue
 		d.y = 0
-		var reach := (2.0 if wide else 1.75) + float(m.radius)          # sword reach past the monster's body
+		var reach := (1.5 if short else (2.0 if wide else 1.75)) + float(m.radius)          # sword reach past the monster's body
 		if d.length() < reach and (d.length() < 0.9 or dir.dot(d.normalized()) > (-0.1 if wide else 0.25)):
 			_hit(m, atk_mult, atk_push, atk_lift)
+			if short and m.has_method("parried"):
+				m.parried(global_position)                  # Shield Bash: stunned
 			hits += 1
-	FX.slash(get_parent(), global_position + Vector3.UP * (1.0 if atk_kind != "air" else 0.9), dir, Color(0.75, 0.9, 1.0, 0.95),
+	if short:
+		FX.burst(get_parent(), global_position + Vector3.UP * 1.1 + dir * 0.9, Color(0.9, 0.9, 1.0), 16, 4.0)
+		_snd("block", -2.0, 0.6)
+		return
+	var gold := atk_kind in ["power_slash", "counter"]
+	FX.slash(get_parent(), global_position + Vector3.UP * (1.0 if atk_kind != "air" else 0.9), dir, Color(1.0, 0.8, 0.35, 0.95) if gold else Color(0.75, 0.9, 1.0, 0.95),
 		2.0 if wide else 1.75, 200.0 if wide else 150.0, atk_tilt)
 	if hits == 0 and atk_kind == "finisher":
 		shake = maxf(shake, 0.15)

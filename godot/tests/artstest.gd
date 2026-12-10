@@ -1,0 +1,174 @@
+extends SceneTree
+# Windowed, real keys: the Warrior's and the Knight's arts (1, 2, 3) against spawned enemies on the south road.
+# Warrior: Power Slash (big hit, cooldown), Whirlwind (hits all round), War Cry (attack buff, enemies turn); a second press
+# during the cooldown does nothing. Knight: Shield Bash (stuns), Parry Counter (a bite is answered, no damage), Rally (defence
+# buff, healing). Run: godot --path godot -s res://tests/artstest.gd -- <dir>
+const Monster := preload("res://scripts/monster.gd")
+var out := "user://arts"
+var fails := 0
+var main: Node
+var p
+
+func _initialize() -> void:
+	Engine.set_meta("no_capture", true)
+	var a := OS.get_cmdline_user_args()
+	if a.size() > 0:
+		out = a[0]
+	DirAccess.make_dir_recursive_absolute(out)
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	_run()
+
+func check(ok: bool, what: String) -> void:
+	print(("PASS  " if ok else "FAIL  ") + what)
+	if not ok:
+		fails += 1
+
+func shot(n: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(out.path_join(n + ".png"))
+
+func wait(t: float) -> void:
+	await create_timer(t, true, false, true).timeout
+
+func tap(k: Key) -> void:
+	var e := InputEventKey.new()
+	e.keycode = k
+	e.physical_keycode = k
+	e.pressed = true
+	Input.parse_input_event(e)
+	await wait(0.06)
+	var u := InputEventKey.new()
+	u.keycode = k
+	u.physical_keycode = k
+	u.pressed = false
+	Input.parse_input_event(u)
+
+func spawn(kind: String, at: Vector3, vit := 30) -> Node3D:
+	var m: Node3D = Monster.new()
+	main.add_child(m)
+	m.setup(kind, at, randi())
+	m.player = p
+	m.stats.base.VIT = vit
+	m.stats.full()
+	m.state = "wander"
+	return m
+
+func clear() -> void:
+	for m in get_nodes_in_group("monsters"):
+		m.queue_free()
+	await wait(0.2)
+
+func face(at: Vector3) -> void:
+	var d: Vector3 = at - p.global_position
+	p.yaw = atan2(-d.x, -d.z)
+	p.pitch = -0.2
+
+func _run() -> void:
+	await wait(4.0)
+	var S = load("res://scripts/settings.gd")
+	S.defaults()
+	S.apply_keys()
+	main.hud_node.playing = true
+	main.hud_node.help_t = 0.0
+	p = main.player
+	var base := Vector3(0, 0.3, 95)
+	# ---- Warrior ----
+	p.stats.set_class("warrior")
+	p.equip_class()
+	p.stats.full()
+	await clear()
+	p.global_position = base
+	var g1 := spawn("goblin", base + Vector3(0, 0, -2.2))
+	face(g1.global_position)
+	await wait(0.6)
+	var hp1: float = g1.stats.hp
+	var sp0: float = p.stats.sp
+	await tap(KEY_1)
+	await wait(0.4)
+	await shot("01_power_slash")
+	await wait(0.5)
+	print("power slash: goblin %d -> %d, sp %d -> %d" % [hp1, g1.stats.hp, sp0, p.stats.sp])
+	check(g1.stats.hp < hp1 - 15.0 and p.stats.sp < sp0 and p.art_cd.get("power_slash", 0.0) > 2.0, "Power Slash hits hard, costs stamina (it regenerates meanwhile), goes on cooldown")
+	var hp1b: float = g1.stats.hp
+	await tap(KEY_1)
+	await wait(0.6)
+	check(g1.stats.hp >= hp1b - 0.5 or not is_instance_valid(g1), "pressing it again during the cooldown does nothing")
+	await shot("02_hotbar_cooldown")
+	await clear()
+	p.stats.full()
+	p.global_position = base
+	var ring := []
+	for k in 4:
+		ring.append(spawn("goblin", base + Basis(Vector3.UP, k * PI * 0.5) * Vector3(0, 0, -1.9)))
+	face(ring[0].global_position)
+	await wait(0.6)
+	var hps := []
+	for m in ring:
+		hps.append(m.stats.hp)
+	await tap(KEY_2)
+	await wait(0.55)
+	await shot("03_whirlwind")
+	await wait(0.8)
+	var n_hit := 0
+	for i in ring.size():
+		if not is_instance_valid(ring[i]) or ring[i].stats.hp < hps[i]:
+			n_hit += 1
+	check(n_hit >= 3, "Whirlwind hits all round (%d of 4)" % n_hit)
+	p.stats.full()
+	await wait(0.4)
+	await tap(KEY_3)
+	await wait(0.25)
+	await shot("04_war_cry")
+	var chasing := 0
+	for m in ring:
+		if is_instance_valid(m) and m.state == "chase":
+			chasing += 1
+	check(is_equal_approx(p.stats.atk_buff, 1.3) and chasing >= 2, "War Cry: +30%% attack, enemies turn on you (%d)" % chasing)
+	# ---- Knight ----
+	await clear()
+	p.stats.set_class("knight")
+	p.equip_class()
+	p.stats.full()
+	p.global_position = base
+	var g2 := spawn("goblin", base + Vector3(0, 0, -1.7))
+	face(g2.global_position)
+	await wait(0.6)
+	await tap(KEY_1)
+	await wait(0.35)
+	await shot("05_shield_bash")
+	check(g2.stagger > 0.4, "Shield Bash stuns (stagger %.2f)" % g2.stagger)
+	await clear()
+	p.stats.full()
+	p.global_position = base
+	var w := spawn("wolf", base + Vector3(0, 0, -1.6), 25)
+	w.state = "chase"
+	w.aggro = true
+	face(w.global_position)
+	var countered := false
+	for tries in 3:
+		var t0 := Time.get_ticks_msec()
+		while w.atk_t < 0.0 and Time.get_ticks_msec() - t0 < 5000:
+			await process_frame
+		await tap(KEY_2)
+		var hpb: float = p.stats.hp
+		var hw: float = w.stats.hp
+		await wait(0.9)
+		if w.stats.hp < hw and p.stats.hp >= hpb - 0.5:
+			countered = true
+			await shot("06_parry_counter")
+			break
+		await wait(6.2)
+	check(countered, "Parry Counter turns the bite and strikes back")
+	await clear()                                         # no wolf biting during the healing check
+	p.stats.hp = p.stats.max_hp() * 0.5
+	await wait(0.6)
+	await tap(KEY_3)
+	await wait(0.3)
+	await shot("07_rally")
+	var h0: float = p.stats.hp
+	await wait(1.5)
+	check(is_equal_approx(p.stats.def_buff, 1.4) and p.stats.hp > h0, "Rally: +40% defence and healing")
+	print("arts test: %d failed" % fails)
+	quit(1 if fails > 0 else 0)

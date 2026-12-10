@@ -23,6 +23,8 @@ var mp := 0.0
 var sp := 0.0                         # stamina
 
 var cls := ""                         # class id; "" = no class (monsters); the player starts as "wanderer"
+var atk_buff := 1.0                    # War Cry and the like (player.gd times them)
+var def_buff := 1.0                    # Rally
 var class_levels := {}                # class id -> {"lv": n, "xp": n}: each class keeps its own level (tier requirements)
 
 func _init(lv := 1, stats := {}) -> void:
@@ -51,12 +53,12 @@ func max_hp() -> float: return (60.0 + base.VIT * 12.0 + level * 8.0) * _mult("h
 func max_mp() -> float: return (20.0 + base.INT * 8.0 + base.MND * 3.0) * _mult("mp")
 func max_sp() -> float: return (80.0 + base.AGI * 4.0) * _mult("sp")
 func patk() -> float:
-	var a: float = 4.0 + base.STR * 2.2 + weapon_atk + level
+	var a: float = (4.0 + base.STR * 2.2 + weapon_atk + level) * atk_buff
 	if passive() == "battle_spirit" and max_hp() > 0.0:          # Warrior: up to +30% as HP falls
 		a *= 1.0 + 0.3 * (1.0 - clampf(hp / max_hp(), 0.0, 1.0))
 	return a
 func matk() -> float: return 4.0 + base.INT * 2.4 + level
-func pdef() -> float: return base.VIT * 1.2 + armor
+func pdef() -> float: return (base.VIT * 1.2 + armor) * def_buff
 func mdef() -> float: return base.MND * 1.4
 func crit() -> float:
 	var c: float = 0.05 + base.DEX * 0.004 + base.LUK * 0.002

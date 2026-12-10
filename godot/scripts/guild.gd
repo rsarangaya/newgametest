@@ -528,6 +528,13 @@ func _register() -> void:
 	var g: String = apt.get(picked, "F")
 	player.stats.set_class(picked, g)
 	player.equip_class()                                  # the class's weapons in hand
+	var learned := 0
+	for ab in player.arts_bar():                           # the system voice announces the class arts
+		if ab[0] != "" and not ab[1].get("todo", false):
+			player.system("Art learned: %s" % ab[1].name)
+			learned += 1
+	if learned == 0:
+		player.system("%s arts: they will awaken soon" % c.name)
 	player.stats.full()                                   # a fresh start: HP, MP and stamina filled to the new maximums
 	player.guild["name"] = player.player_name
 	player.guild["rank"] = "F"
