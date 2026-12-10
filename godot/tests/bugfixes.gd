@@ -131,16 +131,24 @@ func _run() -> void:
 	var d: Vector3 = w.global_position - p.global_position
 	p.yaw = atan2(-d.x, -d.z)
 	await wait(0.4)
+	var flashed_enemy := false
 	for i in 3:
 		key(KEY_F, true)
 		await wait(0.05)
 		key(KEY_F, false)
-		await wait(0.35)
+		var tf := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - tf < 350:
+			await process_frame
+			if not flashed_enemy and w.flash_meshes.size() > 0 and (w.flash_meshes[0] as GeometryInstance3D).material_overlay != null:
+				flashed_enemy = true
+				await shot("05_enemy_flash")
+	check(flashed_enemy, "the wolf flashes when hit")
 	await wait(0.2)
 	await shot("04_enemy_bar")
 	print("wolf hp %d -> %d, bar %.2f, chip %.2f" % [hpw, w.stats.hp, w.bar_fg.scale.x, w.bar_chip.scale.x])
 	check(w.stats.hp < hpw and w.bar_fg.scale.x < 0.999 and absf(w.bar_fg.scale.x - w.stats.hp / w.stats.max_hp()) < 0.02, "the wolf's bar shrinks with its health")
 	await wait(1.5)
 	check(w.bar_chip.scale.x <= w.bar_fg.scale.x + 0.05, "the light chip catches up with the red bar")
+	check((w.flash_meshes[0] as GeometryInstance3D).material_overlay == null, "the flash overlay comes off afterwards")
 	print("bug fix test: %d failed" % fails)
 	quit(1 if fails > 0 else 0)

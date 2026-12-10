@@ -69,6 +69,13 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	var s: float = spec.h / maxf(aabb.size.y, 0.01)
 	model.scale = Vector3.ONE * s
 	base_scale = model.scale
+	# hit flash: an additive overlay on every mesh of the model, faded out after each hit
+	flash_mat = StandardMaterial3D.new()
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	flash_mat.albedo_color = Color(1, 1, 1, 0)
+	flash_meshes = model.find_children("*", "GeometryInstance3D", true, false)    # the overlay goes on only while flashing (it costs a draw per mesh)
 	model.position.y = -aabb.position.y * s
 	# the body is as wide as the model (long wolves, the round yeti), so nothing walks through its silhouette
 	radius = clampf(maxf(aabb.size.x, aabb.size.z) * s * 0.42, 0.25, 2.0)
@@ -190,6 +197,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 		return
 	stats.hp -= dmg
 	_squash(1.0 + clampf(dmg / maxf(stats.max_hp(), 1.0), 0.08, 0.3))
+	_flash(Color(1.0, 0.8, 0.3) if crit else Color(1.0, 1.0, 1.0), 0.85 if crit else 0.7)
 	var away := (global_position - from)
 	away.y = 0
 	var heavy: bool = spec.get("big", false)
@@ -212,6 +220,25 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 		velocity += away.normalized() * push * 0.15
 		_anim("hit", 1.2, true)
 
+var flash_mat: StandardMaterial3D
+var flash_meshes: Array = []
+var flash_tw: Tween
+# light the whole body up for a moment (white, gold on a crit, blue when parried)
+func _flash(col: Color, strength: float) -> void:
+	if flash_mat == null:
+		return
+	if flash_tw:
+		flash_tw.kill()
+	flash_mat.albedo_color = Color(col.r, col.g, col.b, strength)
+	for gi in flash_meshes:
+		(gi as GeometryInstance3D).material_overlay = flash_mat
+	flash_tw = create_tween()
+	flash_tw.tween_property(flash_mat, "albedo_color:a", 0.0, 0.22).set_delay(0.04)
+	flash_tw.tween_callback(func():
+		for gi in flash_meshes:
+			if is_instance_valid(gi):
+				(gi as GeometryInstance3D).material_overlay = null)
+
 # a parried attack: knocked off balance for a while
 func parried(from: Vector3) -> void:
 	if not alive():
@@ -221,6 +248,7 @@ func parried(from: Vector3) -> void:
 	var away := global_position - from
 	away.y = 0
 	velocity += away.normalized() * (5.0 if not spec.get("big", false) else 1.5)
+	_flash(Color(0.5, 0.75, 1.0), 0.8)
 	_squash(1.2)
 	_anim("hit", 1.0, true)
 
