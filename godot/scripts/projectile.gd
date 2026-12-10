@@ -42,6 +42,13 @@ func launch(from: Vector3, dir: Vector3) -> void:
 	core.material_override = m
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(core)
+	var glow := MeshInstance3D.new()                          # a soft halo round the core
+	var gq := QuadMesh.new()
+	gq.size = Vector2(0.95, 0.95) if kind == "fire" else Vector2(0.75, 0.75)
+	glow.mesh = gq
+	glow.material_override = FX.soft_mat(col, FX.soft_tex(), 1)
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(glow)
 	var trail := CPUParticles3D.new()                       # sparks left behind in world space
 	trail.amount = 24
 	trail.lifetime = 0.35
@@ -53,12 +60,9 @@ func launch(from: Vector3, dir: Vector3) -> void:
 	trail.gravity = Vector3(0, 1.0 if kind == "fire" else -1.0, 0)
 	trail.scale_amount_min = 0.5
 	trail.scale_amount_max = 1.3
-	var tm := SphereMesh.new()
-	tm.radius = 0.06
-	tm.height = 0.12
-	tm.radial_segments = 4
-	tm.rings = 2
-	tm.material = FX._glow_mat(col)
+	var tm := QuadMesh.new()
+	tm.size = Vector2(0.22, 0.22)
+	tm.material = FX.soft_mat(col, FX.soft_tex(), 2)
 	trail.mesh = tm
 	add_child(trail)
 	look_at(global_position + vel, Vector3.UP)

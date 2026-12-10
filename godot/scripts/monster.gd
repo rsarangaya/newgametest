@@ -9,9 +9,9 @@ const FX := preload("res://scripts/fx.gd")
 # kind -> model, height (m), level, stats, walk/run speed, sight, attack range, attack power, xp, money, resistances, extras
 const KINDS := {
 	"slime": {"model": "slime", "h": 0.75, "lv": 1, "st": {"STR": 4, "VIT": 2}, "walk": 1.2, "run": 2.6, "sight": 7.0, "range": 1.3, "mult": 1.0,
-		"xp": 12, "money": 3, "res": {"blunt": 0.5, "slash": -0.15, "fire": -0.3}, "shy": true, "hue": 0.57},
+		"xp": 12, "money": 3, "res": {"blunt": 0.5, "slash": -0.15, "fire": -0.3}, "shy": true, "hue": 0.57, "jelly": true},
 	"wolf": {"model": "wolf", "h": 0.95, "lv": 3, "st": {"STR": 7, "VIT": 4, "AGI": 10}, "walk": 1.8, "run": 7.0, "sight": 16.0, "range": 1.7, "mult": 1.0,
-		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true, "color": Color(0.46, 0.43, 0.47)},
+		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true, "color": Color(0.46, 0.43, 0.47), "turn": -PI * 0.5},
 	"goblin": {"model": "greendemon", "h": 1.15, "lv": 4, "st": {"STR": 8, "VIT": 6, "DEX": 8}, "walk": 1.6, "run": 4.6, "sight": 14.0, "range": 1.5, "mult": 1.1,
 		"xp": 34, "money": 9, "res": {"dark": 0.3, "light": -0.3}},
 	"skeleton": {"model": "skeleton", "h": 1.8, "lv": 5, "st": {"STR": 10, "VIT": 6}, "walk": 1.4, "run": 3.8, "sight": 13.0, "range": 1.8, "mult": 1.2,
@@ -53,6 +53,9 @@ var chip := 1.0
 var chip_wait := 0.0
 var bar_t := 0.0
 var lunge := 0.0
+var pivot: Node3D
+var bite_tw: Tween
+var jelly_t := 0.0                  # the slime's hop cycle
 var radius := 0.3
 var rng := RandomNumberGenerator.new()
 
@@ -68,8 +71,11 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	add_to_group("monsters")
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4
-	model = (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
-	add_child(model)
+	pivot = Node3D.new()                                   # the procedural bite (kinds without an attack clip) tips this
+	add_child(pivot)
+	model = _jelly() if spec.has("jelly") else (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
+	pivot.add_child(model)
+	model.rotation.y = float(spec.get("turn", 0.0))       # models that face +X (the wolf) turned to face +Z like the rest
 	var aabb := _aabb(model)
 	var s: float = spec.h / maxf(aabb.size.y, 0.01)
 	model.scale = Vector3.ONE * s
@@ -112,10 +118,48 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 				a.loop_mode = Animation.LOOP_NONE
 			else:
 				a.loop_mode = Animation.LOOP_LINEAR
-	_toon(model)
+	if not spec.has("jelly"):
+		_toon(model)
 	_make_bar()
 	_anim("idle")
 	target = _wander_point()
+
+# a slime: a translucent, wobbling jelly dome (shaders/jelly.gdshader) with a couple of bubbles inside; no face, no horns
+const JELLY := preload("res://shaders/jelly.gdshader")
+func _jelly() -> Node3D:
+	var root := Node3D.new()
+	var col := Color.from_hsv(fposmod(float(spec.get("hue", 0.4)) + rng.randf_range(-0.1, 0.1), 1.0), 0.6, 1.0)
+	var body := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.55
+	sm.height = 0.95
+	sm.radial_segments = 24
+	sm.rings = 14
+	body.mesh = sm
+	var m := ShaderMaterial.new()
+	m.shader = JELLY
+	m.set_shader_parameter("tint", col)
+	m.set_shader_parameter("phase", rng.randf() * TAU)
+	body.material_override = m
+	body.position.y = 0.22
+	root.add_child(body)
+	var bm := StandardMaterial3D.new()                      # bubbles floating inside
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.albedo_color = Color(1, 1, 1, 0.35)
+	for i in 3:
+		var b := MeshInstance3D.new()
+		var bs := SphereMesh.new()
+		bs.radius = rng.randf_range(0.04, 0.08)
+		bs.height = bs.radius * 2.0
+		bs.radial_segments = 8
+		bs.rings = 4
+		b.mesh = bs
+		b.material_override = bm
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		b.position = Vector3(rng.randf_range(-0.22, 0.22), rng.randf_range(0.1, 0.45), rng.randf_range(-0.22, 0.22))
+		root.add_child(b)
+	return root
 
 func _aabb(n: Node) -> AABB:
 	var box := AABB()
@@ -188,6 +232,20 @@ func _anim(role: String, speed := 1.0, restart := false) -> void:
 		if restart:
 			ap.seek(0.0, true)
 	ap.speed_scale = speed
+
+# an attack for models without the clip (the wolf): rear back, then snap forward at the strike (45% of the swing) and settle
+func _bite() -> void:
+	var dur := 0.9 if not spec.get("big", false) else 1.4
+	if bite_tw:
+		bite_tw.kill()
+	_anim("run", 2.2, true)                                 # legs scrabbling
+	bite_tw = pivot.create_tween()
+	bite_tw.tween_property(pivot, "rotation:x", -0.32, dur * 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	bite_tw.parallel().tween_property(pivot, "position:z", -0.15, dur * 0.35)
+	bite_tw.tween_property(pivot, "rotation:x", 0.22, dur * 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	bite_tw.parallel().tween_property(pivot, "position:z", 0.45, dur * 0.12)
+	bite_tw.tween_property(pivot, "rotation:x", 0.0, dur * 0.4).set_trans(Tween.TRANS_SINE)
+	bite_tw.parallel().tween_property(pivot, "position:z", 0.0, dur * 0.4)
 
 func _wander_point() -> Vector3:
 	var a := rng.randf() * TAU
@@ -298,7 +356,10 @@ func _die() -> void:
 func _physics_process(dt: float) -> void:
 	if not alive():
 		dead_t += dt
-		if not clips.has("death"):                     # no death clip: tip over
+		if spec.has("jelly"):                            # a slime melts into a puddle
+			pivot.scale = pivot.scale.lerp(Vector3(1.6, 0.12, 1.6), 1.0 - exp(-dt * 4.0))
+			pivot.position.y = 0.0
+		elif not clips.has("death"):                     # no death clip: tip over
 			model.rotation.z = lerpf(model.rotation.z, PI * 0.5, 1.0 - exp(-dt * 6.0))
 		velocity.y = velocity.y - 19.0 * dt if not is_on_floor() or velocity.y > 0.0 else 0.0   # keeps the blow's momentum, then settles
 		var damp := exp(-dt * (2.0 if not is_on_floor() else 7.0))
@@ -359,7 +420,10 @@ func _physics_process(dt: float) -> void:
 			atk_t = 0.0
 			atk_hit = false
 			atk_cd = 1.4 + rng.randf() * 0.8
-			_anim("attack", 1.0, true)
+			if clips.has("attack"):
+				_anim("attack", 1.0, true)
+			else:
+				_bite()
 			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.35), "!", Color(1.0, 0.3, 0.2), 1.4)   # the tell: block or dodge now
 			if spec.get("lunge", false):
 				lunge = 0.25
@@ -419,6 +483,18 @@ func _physics_process(dt: float) -> void:
 	if h.length() > 0.3 and atk_t < 0.0:
 		yaw = lerp_angle(yaw, atan2(h.x, h.z), 1.0 - exp(-dt * 10.0))
 	rotation.y = yaw
+	if spec.has("jelly"):                                # hop along with squash and stretch; breathe when still
+		var hsp := Vector2(velocity.x, velocity.z).length()
+		jelly_t += dt * (2.2 + hsp * 3.2)
+		var sq := 0.0
+		if hsp > 0.3 and stagger <= 0.0:
+			var hop := absf(sin(jelly_t))
+			pivot.position.y = hop * 0.16
+			sq = (hop - 0.45) * 0.25                         # stretched in the air, squashed as it lands
+		else:
+			pivot.position.y = lerpf(pivot.position.y, 0.0, 1.0 - exp(-dt * 10.0))
+			sq = sin(jelly_t * 0.9) * 0.05
+		pivot.scale = Vector3(1.0 - sq * 0.6, 1.0 + sq, 1.0 - sq * 0.6)
 	if atk_t < 0.0 and stagger <= 0.0:
 		var hs := h.length()
 		if hs > spec.walk * 1.4:

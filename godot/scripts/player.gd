@@ -798,17 +798,22 @@ func _use_art(slot: int) -> void:
 			_snd("parry", -4.0, 0.7)
 		"fire_bolt":
 			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			_bolt("fire", 2.2, func(m): m.status("burn", 3.0, stats.matk() * 0.3))
+			_spell_circles("fire", true)
+			_after(0.2, func(): _bolt("fire", 2.2, func(m): m.status("burn", 3.0, stats.matk() * 0.3)))
 		"ice_lance":
 			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			_bolt("ice", 1.8, func(m):
+			_spell_circles("ice", true)
+			_after(0.2, func(): _bolt("ice", 1.8, func(m):
 				m.status("slow", 4.0)
-				m.stagger = maxf(m.stagger, 0.3))
+				m.stagger = maxf(m.stagger, 0.3)))
 		"thunder":
 			_art_swing("cast", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			_thunder()
+			_spell_circles("lightning", false)
+			FX.circle(get_parent(), FX.flat(_spell_point(7.0) + Vector3.UP * 7.0), 2.6, FX.ELEMENT.lightning, 0.45, 1.5)   # the circle in the sky the bolt falls from
+			_after(0.25, _thunder)
 		"heal":
 			_art_swing("cast", 0.0, 0.5, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+			_spell_circles("heal", false)
 			var amount: float = round(stats.max_hp() * 0.35 * stats.heal_mult())
 			stats.hp = minf(stats.max_hp(), stats.hp + amount)
 			FX.popup(get_parent(), global_position + Vector3.UP * 1.6, "+%d" % int(amount), Color(0.45, 1.0, 0.55), 1.2)
@@ -818,6 +823,7 @@ func _use_art(slot: int) -> void:
 			_snd("levelup", -6.0, 1.3)
 		"barrier":
 			_art_swing("cast", 0.0, 0.5, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+			_spell_circles("barrier", false)
 			barrier_hp = stats.max_hp() * 0.4
 			barrier_t = 10.0
 			FX.ring(get_parent(), global_position, Color(0.5, 0.8, 1.0), 2.5, 0.35)
@@ -825,6 +831,8 @@ func _use_art(slot: int) -> void:
 		"holy_smite":
 			_art_swing("cast", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
 			var at := _spell_point(7.0)
+			_spell_circles("light", false)
+			FX.circle(get_parent(), FX.flat(at + Vector3.UP * 0.06), 2.2, FX.ELEMENT.light, 0.4, 1.2)   # the seal under the target
 			FX.pillar(get_parent(), at, Color(1.0, 0.88, 0.45), 1.3, 7.0)
 			FX.ring(get_parent(), at, Color(1.0, 0.85, 0.4), 2.4, 0.3)
 			_snd("parry", -3.0, 0.8)
@@ -832,6 +840,20 @@ func _use_art(slot: int) -> void:
 				var d: Vector3 = m.global_position - at
 				if Vector2(d.x, d.z).length() < 2.2 + float(m.radius) * 0.5:
 					_hit(m, 2.4, 3.0, 2.0, "light")
+
+# the circles of a cast: one at your feet (it follows you), and an upright one in front of the hand for bolts
+func _spell_circles(element: String, bolt: bool) -> void:
+	var col: Color = FX.ELEMENT.get(element, FX.ELEMENT.arcane)
+	FX.circle(get_parent(), FX.flat(Vector3.UP * 0.06), 1.15, col, 0.45, 1.0, self)
+	if bolt:
+		var dir := _attack_dir()
+		FX.circle(get_parent(), FX.upright(global_position + Vector3.UP * 1.3 + dir * 0.85, dir), 0.42, col, 0.2, 2.5)
+
+# run `f` after `sec` seconds (a spell released once its circle has formed)
+func _after(sec: float, f: Callable) -> void:
+	get_tree().create_timer(sec).timeout.connect(func():
+		if dead_t < 0.0:
+			f.call())
 
 # a spell bolt from the casting hand toward the art's target (or straight ahead); `effect(monster)` runs on a hit
 func _bolt(kind: String, mult: float, effect: Callable) -> void:
