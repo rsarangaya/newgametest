@@ -69,6 +69,8 @@ const FX := preload("res://scripts/fx.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
+var weapon_model := "sword_2"          # what character.gd puts in the hands (assets/weapons), from the class (equip_class)
+var offhand_model := ""
 var player_name := ""                  # set at the guild registration
 var guild := {}                        # the guild card once registered: name, rank, points, grade, registered, branch; "apt" = crystal grades
 var ui_lock := false                   # a window (the guild desk) has the controls: no moving, jumping or fighting
@@ -135,7 +137,7 @@ const BONUS := {"SLIDE": 5, "SLIDE JUMP": 10, "MANTLE": 10, "CLIMB": 5, "WALL KI
 func _ready() -> void:
 	if stats.cls == "":
 		stats.set_class("wanderer")              # no class until the guild registration
-	stats.weapon_kind = "sword"
+	equip_class()
 	shape = CapsuleShape3D.new()
 	shape.radius = RADIUS
 	shape.height = STAND_H
@@ -471,6 +473,13 @@ func gain_xp(n: int, coins: int, at: Vector3) -> void:
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.2, "LEVEL %d!" % stats.level, Color(1.0, 0.85, 0.25), 1.6)
 		system("Level up! You are now level %d (+%d stat points)" % [stats.level, 3 * ups])
 
+# the class's weapons in hand (until inventory and equipment exist): weapon kind for proficiency, and the models to show
+func equip_class() -> void:
+	var g: Array = Stats.Classes.gear(stats.cls)
+	stats.weapon_kind = g[0]
+	weapon_model = g[1]
+	offhand_model = g[2]
+
 # the isekai "system voice": a message for the HUD's feed
 func system(text: String) -> void:
 	sys_queue.append(text)
@@ -521,7 +530,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 			atk_queued = false
 			hurt_stun = 0.2
 			poise_t = 1.2
-			_act("hit")
+			_act("hit_big" if dmg > stats.max_hp() * 0.15 else "hit")      # a heavy blow knocks you back
 		hurt_flash = 1.0
 		velocity += -to.normalized() * 3.0
 		shake = maxf(shake, 0.4)
@@ -698,7 +707,7 @@ func _start_attack(air: bool, chained: bool) -> void:
 	stats.sp -= 14.0 if dash else (12.0 if atk_kind == "finisher" else 7.0)
 	combat_t = 8.0
 	sprint = false
-	_act("heavy" if (dash or atk_kind == "finisher") else ("attack" if combo % 2 == 0 else "attack2"))
+	_act("dash" if dash else ("finisher" if atk_kind == "finisher" else ["attack", "attack2", "attack3"][combo % 3]))
 	_snd("swing", -5.0, randf_range(0.95, 1.15) * (0.8 if atk_kind == "finisher" else 1.0))
 	if air:
 		return

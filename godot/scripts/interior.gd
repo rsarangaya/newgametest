@@ -381,6 +381,7 @@ func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
 	_box(n, Vector3(-1.0, 0.01, hd - 2.4), Vector3(2.6, 0.02, 1.6), I, _mat("rug"), null)
 	_person(r, "folk_elder", Vector3(hw - 1.2, 0, 0.0), Vector3(hw - 4.0, 0, 0.0), "", "the innkeeper", [])
 	r.people[-1].set_meta("rest", true)
+	_person(r, "folk_labourer", Vector3(hw - 3.0, 0, 2.6), Vector3(hw - 2.0, 0, 2.6), "Consume", "the drinker", ["Another round! ...Put it on my tab.", "Adventuring's thirsty work. So I hear."])
 	_seat_table(r, Vector3(-3.6, 0, -1.6), ["folk_labourer", "folk_hunter"],
 		[["To the new adventurer! ...Whoever that is.", "The stew's good. Don't ask what's in it."], ["They say the guild crystal cracked for someone today."]])
 	_seat_table(r, Vector3(-0.6, 0, 1.3), ["folk_farmer"], [["Ten years of ledgers. Maybe I should become an adventurer."]])
@@ -440,6 +441,9 @@ func _smithy(r: Dictionary, W: float, H: float, D: float) -> void:
 		["Ironhand's the name. Best steel this side of Ironcrest.", "Bring me monster materials and coin, and I'll make that blade sing.",
 		"That sword of yours... we'll fix it up one day."])
 	r["smith"] = r.people[-1]
+	r.smith.loop_clip = "TreeChopping"                     # the chopping swing makes a good hammer stroke (UAL2)
+	r.smith.weapon_model = "hammer_small"
+	r.smith.combat = true
 	_person(r, "folk_farmer", fg + Vector3(1.4, 0, -0.5), fg, "Push", "the apprentice", ["Pumping these bellows all day... my arms!"])
 
 # ---------- entering and leaving ----------
@@ -473,9 +477,8 @@ func _process(dt: float) -> void:
 	if r.has("smith"):                                                # the smith hammers away
 		hammer_t -= dt
 		if hammer_t <= 0.0 and r.smith.say_t <= 0.0:
-			hammer_t = 1.6
-			r.smith.act("attack")
-			get_tree().create_timer(0.35).timeout.connect(func():
+			hammer_t = 0.97                                   # one stroke of the looping clip
+			get_tree().create_timer(0.42).timeout.connect(func():
 				if inside == "smithy":
 					(r.sparks as CPUParticles3D).restart()
 					_snd("clang", -10.0, randf_range(0.9, 1.1)))

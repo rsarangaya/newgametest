@@ -118,7 +118,7 @@ func _run() -> void:
 	while Time.get_ticks_msec() - t1 < 6000:
 		await process_frame
 		guard_up = guard_up or main.rig_node.guard > 0.9
-		if p.block_flash > 0.0:
+		if p.block_flash > 0.0 or p.counter_t > 1.0:     # a block, or a parry when the bite lands right after the press
 			blocked = true
 			break
 	await shot("03b_block")

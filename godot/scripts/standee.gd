@@ -19,6 +19,8 @@ var velocity := Vector3.ZERO
 var action := ""
 var action_id := 0
 var loop_clip := ""               # held while standing still: "Sitting_Idle", "Sitting_Talking", "Idle_Talking", "Fixing_Kneeling", "Push", "Dance"
+var weapon_model = null            # something in the right hand (character.gd), shown while `combat` is on: the smith's hammer
+var combat := false
 var title := ""                   # shown in the talk prompt ("the innkeeper"); empty = not someone you talk to
 var lines: Array = []
 var line_i := 0

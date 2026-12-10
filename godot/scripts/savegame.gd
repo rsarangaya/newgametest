@@ -62,6 +62,8 @@ static func load_into(player) -> bool:
 		s.class_levels[id] = {"lv": int(cl[id].get("lv", 1)), "xp": int(cl[id].get("xp", 0))}
 	if not s.class_levels.has(s.cls):
 		s.class_levels[s.cls] = {"lv": 1, "xp": 0}
+	if player.has_method("equip_class"):
+		player.equip_class()
 	var pl: Dictionary = d.get("play", {})
 	for k in pl:
 		if player.play.has(k):

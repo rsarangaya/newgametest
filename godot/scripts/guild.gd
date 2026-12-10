@@ -147,6 +147,7 @@ func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font, at: Vector3, toward
 	receptionist = _person("folk_baker", _o(20.2), _o(15.0), body)
 	for d in [["folk_hunter", _o(17.4) + side * 4.6], ["folk_ranger", _o(18.6) - side * 1.9 + out * -1.6]]:   # only two: each VRoid character costs ~60 draw calls
 		onlookers.append(_person(d[0], d[1], cp, body))
+	onlookers[0].loop_clip = "Idle_FoldArms"                   # the veteran watches with arms folded (UAL2)
 	_build_ui()
 
 # a point `d` along the old outdoor layout (metres from the fountain, the wall behind the counter at 21.5), now measured from the anchor
@@ -526,6 +527,7 @@ func _register() -> void:
 	var c: Dictionary = Classes.BASE[picked]
 	var g: String = apt.get(picked, "F")
 	player.stats.set_class(picked, g)
+	player.equip_class()                                  # the class's weapons in hand
 	player.stats.full()                                   # a fresh start: HP, MP and stamina filled to the new maximums
 	player.guild["name"] = player.player_name
 	player.guild["rank"] = "F"

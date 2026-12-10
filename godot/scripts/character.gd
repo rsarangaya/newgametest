@@ -15,9 +15,14 @@ const TOON_CUT := preload("res://shaders/toon_cutout.gdshader")
 const TOON_BLEND := preload("res://shaders/toon_blend.gdshader")
 
 const UAL := preload("res://assets/anim/ual_standard.glb")
+const UAL2 := preload("res://assets/anim/ual2_standard.glb")      # Library 2 (free tier): sword combo, block, shield, knockback, chores
+# clips that play on a loop while an NPC holds them (loop_clip), though the pack made them one-shots
+const LOOPED := ["Sword_Idle", "Consume", "Farm_Harvest", "Farm_PlantSeed", "Farm_Watering", "Idle_Lantern", "Yes"]
 # actions a driver can ask for: clip, playback speed, fraction of the clip that must play before movement animation resumes
 const ACTIONS := {
-	"attack": ["Sword_Attack", 1.7, 0.62], "attack2": ["Punch_Cross", 1.4, 0.7], "heavy": ["Sword_Attack", 1.05, 0.8],
+	"attack": ["Sword_Regular_A", 1.05, 0.95], "attack2": ["Sword_Regular_B", 1.25, 0.95], "attack3": ["Sword_Regular_C", 2.2, 0.42],
+	"finisher": ["Sword_Attack", 1.05, 0.8], "heavy": ["Sword_Attack", 1.05, 0.8], "dash": ["Sword_Dash_RM", 2.4, 0.95],
+	"bash": ["Shield_OneShot", 1.3, 0.9], "hit_big": ["Hit_Knockback", 1.2, 0.8], "drink": ["Consume", 1.2, 0.95],
 	"roll": ["Roll", 1.35, 0.85], "hit": ["Hit_Chest", 1.4, 0.6], "spell": ["Spell_Simple_Shoot", 1.3, 0.8],
 	"death": ["Death01", 1.0, 99.0], "interact": ["Interact", 1.2, 0.8], "talk": ["Idle_Talking", 1.0, 0.0],
 }
@@ -125,21 +130,12 @@ func setup(scene: PackedScene, height_scale := 1.0) -> void:
 func _animations(model: Node) -> void:
 	var kind := str(skel.get_bone_count())      # VRoid bodies and the Quaternius townsfolk rig differ: each gets its own corrected copy
 	if not libs.has(kind):
-		var src: Node = UAL.instantiate()
-		var sap: AnimationPlayer = src.get_node("AnimationPlayer")
 		lib = AnimationLibrary.new()
-		var orig: AnimationLibrary = sap.get_animation_library("")
-		for an in orig.get_animation_list():
-			lib.add_animation(an, orig.get_animation(an).duplicate(true))
-		for n in lib.get_animation_list():
-			var a := lib.get_animation(n)
-			if n == "Sword_Idle":                                       # the importer loops the *_Loop clips (and drops the suffix)
-				a.loop_mode = Animation.LOOP_LINEAR
-			for ti in range(a.get_track_count() - 1, -1, -1):       # no root motion: the movement code moves us
-				if str(a.track_get_path(ti)).ends_with(":Root"):
-					a.remove_track(ti)
-		_posture_fix(lib, src.find_child("GeneralSkeleton", true, false), skel)
-		src.free()
+		for scene in [UAL, UAL2]:                  # each pack corrected for its own mannequin, then merged
+			var part := _clip_part(scene, skel)
+			for an in part.get_animation_list():
+				if not lib.has_animation(an):
+					lib.add_animation(an, part.get_animation(an))
 		libs[kind] = lib
 	lib = libs[kind]
 	ap = AnimationPlayer.new()
@@ -147,6 +143,24 @@ func _animations(model: Node) -> void:
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL   # advanced in _process, then the head is levelled
 	ap.add_animation_library("", lib)
 	ap.play("Idle")
+
+# one pack's clips, copied, without root motion, the NPC chores looped, posture-corrected from its mannequin onto `tsk`
+static func _clip_part(scene: PackedScene, tsk: Skeleton3D) -> AnimationLibrary:
+	var src: Node = scene.instantiate()
+	var sap: AnimationPlayer = src.find_children("*", "AnimationPlayer", true, false)[0]
+	var orig: AnimationLibrary = sap.get_animation_library("")
+	var part := AnimationLibrary.new()
+	for an in orig.get_animation_list():
+		var a: Animation = orig.get_animation(an).duplicate(true)
+		if LOOPED.has(an):                            # the importer loops the *_Loop clips (and drops the suffix); these too
+			a.loop_mode = Animation.LOOP_LINEAR
+		for ti in range(a.get_track_count() - 1, -1, -1):       # no root motion: the movement code moves us
+			if str(a.track_get_path(ti)).ends_with(":Root"):
+				a.remove_track(ti)
+		part.add_animation(an, a)
+	_posture_fix(part, src.find_child("GeneralSkeleton", true, false), tsk)
+	src.free()
+	return part
 
 # The pack's clips tip the head well down (Idle ~28°): fine on its faceless mannequin, but an anime face then stares at the
 # ground. After each clip frame, turn the neck and head back toward level (in skeleton space the character faces +Z).
@@ -208,9 +222,15 @@ static func _posture_fix(clips: AnimationLibrary, ssk: Skeleton3D, tsk: Skeleton
 				var q: Quaternion = a.track_get_key_value(ti, k)
 				a.track_set_key_value(ti, k, kp.inverse() * q * kb)
 
-var sword: Node3D
+var sword: Node3D                 # right-hand weapon slot (shown while the weapon is drawn)
+var offhand: Node3D               # left-hand slot: shield, bow or book
+var weapon_now := "-"
+var offhand_now := "-"
+const SHIELD_TURN := PI         # turns the raised shield so its face (not its straps) faces forward (checked on screen)
+const WEAPON_DIR := "res://assets/weapons/"
 
-# a simple cel-shaded sword in the right hand, shown while the weapon is drawn (real weapon models come with the weapon packs)
+# weapon slots in both hands; the models (assets/weapons/*.glb, grip at the origin, blade along +Y) come from the driver's
+# weapon_model / offhand_model and are swapped when they change (see _gear)
 func _sword() -> void:
 	if skel.find_bone("RightHand") < 0:
 		return
@@ -219,19 +239,54 @@ func _sword() -> void:
 	skel.add_child(att)
 	sword = Node3D.new()
 	att.add_child(sword)
-	var parts := [[Vector3(0.035, 0.82, 0.012), Vector3(0, 0.5, 0), Color("dfe6f0")], [Vector3(0.2, 0.025, 0.04), Vector3(0, 0.08, 0), Color("c8a04a")],
-		[Vector3(0.03, 0.16, 0.03), Vector3(0, -0.01, 0), Color("4a3020")], [Vector3(0.045, 0.045, 0.045), Vector3(0, -0.1, 0), Color("c8a04a")]]
-	for p in parts:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = p[0]
-		mi.mesh = bm
-		mi.position = p[1]
-		mi.material_override = Toon.mat(p[2], true, {"width": 1.2, "spec": 0.8, "rim": 0.6})
-		sword.add_child(mi)
 	sword.position = Vector3(0.0, 0.06, 0.02)
 	sword.rotation = Vector3(PI * 0.5, 0, 0)       # blade out of the fist (tuned by eye)
 	sword.visible = false
+	var latt := BoneAttachment3D.new()
+	latt.bone_name = "LeftHand"
+	skel.add_child(latt)
+	offhand = Node3D.new()
+	latt.add_child(offhand)
+	offhand.visible = false
+
+# load the hand models the driver asks for (only when they change)
+func _gear() -> void:
+	if sword == null:
+		return
+	var w = driver.get("weapon_model")
+	var o = driver.get("offhand_model")
+	var ws: String = str(w) if w != null else ""          # townsfolk carry nothing unless given something
+	var os_: String = str(o) if o != null else ""
+	if ws != weapon_now:
+		weapon_now = ws
+		_fill(sword, ws)
+	if os_ != offhand_now:
+		offhand_now = os_
+		_fill(offhand, os_)
+		var shield := os_.begins_with("shield")      # a shield on the forearm faces out; a bow or book is held upright
+		offhand.position = Vector3(0.0, 0.0, 0.0) if shield else Vector3(0.0, 0.05, 0.02)
+		# shield: its height along the upright fist (hand +Z), across the hand, its face (not the straps) outwards
+		offhand.basis = Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)) if shield else Basis.from_euler(Vector3(PI * 0.5, 0, 0))
+
+func _fill(slot: Node3D, model: String) -> void:
+	for c in slot.get_children():
+		c.queue_free()
+	if model == "" or not ResourceLoader.exists(WEAPON_DIR + model + ".glb"):
+		return
+	var m: Node3D = (load(WEAPON_DIR + model + ".glb") as PackedScene).instantiate()
+	slot.add_child(m)
+	for mi in m.find_children("*", "MeshInstance3D", true, false):    # cel-shade like everything else
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		for s in mesh.get_surface_count():
+			var src = mesh.surface_get_material(s)
+			var col: Color = src.albedo_color if src is StandardMaterial3D else Color.WHITE
+			var tex = src.albedo_texture if src is StandardMaterial3D else null
+			var tm: ShaderMaterial = Toon.mat(col, true, {"width": 1.0, "spec": 0.8, "rim": 0.5})
+			if tex:
+				tm = tm.duplicate()                       # Toon.mat is shared (cached): textured copies get their own
+				tm.set_shader_parameter("use_tex", true)
+				tm.set_shader_parameter("albedo_tex", tex)
+			(mi as MeshInstance3D).set_surface_override_material(s, tm)
 
 func _play(clip: String, blend: float, speed: float) -> void:
 	if ap.current_animation != clip:
@@ -276,6 +331,9 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 	land_t += dt
 	if land_t < 0.18:
 		_play("Jump_Land", 0.06, 1.6)
+		return true
+	if driver.get("blocking") == true and lib.has_animation("Idle_Shield") and str(driver.get("offhand_model")).begins_with("shield"):
+		_play("Idle_Shield", 0.12, 1.0)                   # shield up (UAL2); a sword-only guard is the GUARD overlay
 		return true
 	var combat = driver.get("combat")
 	if crouch > 0.5:
@@ -395,7 +453,9 @@ func _process(dt: float) -> void:
 			blink_t = randf_range(2.0, 5.0)
 		face_mi.set_blend_shape_value(blink_idx, b)
 	if sword:
+		_gear()
 		sword.visible = bool(driver.get("combat")) if driver.get("combat") != null else false
+		offhand.visible = sword.visible
 	var hf = driver.get("hurt_flash")                 # hit: a red flash that fades
 	var want_tint: float = clampf(float(hf) * 1.4, 0.0, 1.0) if hf != null else 0.0
 	if absf(want_tint - tinted) > 0.01 or (want_tint == 0.0 and tinted != 0.0):
@@ -415,7 +475,14 @@ func _process(dt: float) -> void:
 			_level_head()
 		var blk = driver.get("blocking")
 		guard = move_toward(guard, 1.0 if (blk == true and action_left <= 0.0) else 0.0, dt * 9.0)
-		if guard > 0.01:
+		if blk == true and offhand_now.begins_with("shield") and offhand.get_child_count() > 0:
+			# raised shield: the clip turns the fist palm-down, so hold the shield upright in front of the chest, facing forward,
+			# anchored at the left hand
+			var sc := offhand.global_basis.get_scale()
+			offhand.global_basis = (Basis(Vector3.UP, face + SHIELD_TURN) * Basis(Vector3.RIGHT, -0.12)).scaled(sc)
+		elif offhand_now.begins_with("shield"):
+			offhand.basis = Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0))
+		if guard > 0.01 and not offhand_now.begins_with("shield"):    # sword-only guard (Sword_Block is a quick low deflection, not a held guard)
 			var jolt := float(driver.get("block_flash")) if driver.get("block_flash") != null else 0.0
 			_overlay(GUARD, guard, Vector3(-0.35 * jolt, 0, 0))
 		return

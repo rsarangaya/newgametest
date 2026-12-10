@@ -19,7 +19,7 @@ const BASE := {
 	"wanderer": {"name": "Wanderer", "tier": 0, "role": "No class yet", "main": [], "growth": {},
 		"hp": 1.0, "mp": 1.0, "sp": 1.0, "weapons": [], "armour": "heavy",
 		"passive": {"id": "", "name": "-", "text": "Any weapon at reduced power, no arts. Register at a guild to choose a class."},
-		"arts": [], "branches": [], "starter": {}},
+		"arts": [], "branches": [], "starter": {"weapon": "sword"}},
 	"warrior": {"name": "Warrior", "tier": 1, "role": "Melee damage", "main": ["STR", "VIT"], "growth": {"STR": 2, "VIT": 1},
 		"hp": 1.2, "mp": 0.6, "sp": 1.1, "weapons": ["sword", "greatsword", "axe", "battleaxe"], "armour": "heavy",
 		"passive": {"id": "battle_spirit", "name": "Battle Spirit", "text": "Damage rises as HP falls (up to +30%)."},
@@ -36,7 +36,7 @@ const BASE := {
 		"hp": 0.95, "mp": 0.8, "sp": 1.1, "weapons": ["bow", "crossbow", "dagger"], "armour": "light",
 		"passive": {"id": "hawk_eye", "name": "Hawk Eye", "text": "+5% crit chance (more on aimed shots); see further."},
 		"arts": ["Charged Shot", "Multishot", "Trap"], "branches": ["sniper", "hunter"],
-		"starter": {"weapon": "bow", "outfit": "ranger"},
+		"starter": {"weapon": "dagger", "offhand": "bow", "outfit": "ranger"},
 		"apt": {"stats": {"DEX": 2.0, "AGI": 1.0}, "play": {"distance": 1.0}}},
 	"mage": {"name": "Mage", "tier": 1, "role": "Elemental magic", "main": ["INT", "MND"], "growth": {"INT": 2, "MND": 1},
 		"hp": 0.8, "mp": 1.5, "sp": 0.85, "weapons": ["staff", "wand", "tome"], "armour": "cloth",
@@ -48,7 +48,7 @@ const BASE := {
 		"hp": 1.0, "mp": 1.3, "sp": 0.9, "weapons": ["mace", "staff", "shield"], "armour": "medium",
 		"passive": {"id": "blessing", "name": "Blessing", "text": "Healing is 20% stronger and also cleanses."},
 		"arts": ["Heal", "Barrier", "Holy Smite"], "branches": ["priest", "inquisitor"],
-		"starter": {"weapon": "mace", "outfit": "cleric"},
+		"starter": {"weapon": "mace", "offhand": "buckler", "outfit": "cleric"},
 		"apt": {"stats": {"MND": 2.0, "VIT": 1.0}, "play": {"spells": 0.8, "talks": 1.0}}},
 	"rogue": {"name": "Rogue", "tier": 1, "role": "Crits, stealth", "main": ["AGI", "LUK", "DEX"], "growth": {"AGI": 1, "LUK": 1, "DEX": 1},
 		"hp": 0.9, "mp": 0.8, "sp": 1.2, "weapons": ["dagger", "dual_daggers", "shortbow"], "armour": "light",
@@ -100,6 +100,21 @@ const HIDDEN := {
 	"dragon_knight": {"name": "Dragon Knight", "needs": "The Knight line and a tamed wyvern"},
 	"hero": {"name": "Hero", "needs": "The main story"},
 }
+
+# weapon kind -> model in assets/weapons (tools/blender/make_weapons.py). The free packs have no whip or gauntlets yet: a short
+# blade stands in for the whip, fists are empty hands.
+const MODELS := {"sword": "sword", "greatsword": "claymore", "axe": "axe_small", "battleaxe": "axe_double", "spear": "spear",
+	"mace": "hammer_small", "shield": "shield_heater", "buckler": "shield_round", "bow": "bow_wooden", "shortbow": "bow_wooden2",
+	"crossbow": "bow_wooden", "dagger": "dagger", "dual_daggers": "dagger", "staff": "staff", "wand": "wand", "tome": "spellbook",
+	"whip": "dagger_2", "fists": "", "gauntlets": ""}
+
+# what a class carries: [weapon kind, right-hand model, left-hand model]. The Ranger holds its bow in the off hand and fights
+# with a dagger until the bow moveset exists; the Wanderer has a plain sword.
+static func gear(id: String) -> Array:
+	var st: Dictionary = info(id).get("starter", {})
+	var kind: String = st.get("weapon", "sword")
+	var right: String = "sword_2" if id == "wanderer" or id == "" else MODELS.get(kind, "")
+	return [kind, right, MODELS.get(st.get("offhand", ""), "")]
 
 static func info(id: String) -> Dictionary:
 	return BASE.get(id, BASE.wanderer)
