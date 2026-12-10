@@ -1,0 +1,66 @@
+extends RefCounted
+# One save slot in user://save.json (IndexedDB on the web): where the player is, level, XP, stat points, stats, HP/MP/stamina
+# and money. Grows with the game (inventory, quests, class...) — keep "version" up to date.
+
+const PATH := "user://save.json"
+const VERSION := 1
+
+static func exists() -> bool:
+	return FileAccess.file_exists(PATH)
+
+static func info() -> String:
+	if not exists():
+		return ""
+	var d = _read()
+	if d == null:
+		return ""
+	return "Level %d  ·  %d coins  ·  %s" % [int(d.get("level", 1)), int(d.get("money", 0)), str(d.get("time", ""))]
+
+static func save(player) -> bool:
+	var s = player.stats
+	var d := {
+		"version": VERSION,
+		"time": Time.get_datetime_string_from_system(false, true),
+		"pos": [player.global_position.x, player.global_position.y, player.global_position.z],
+		"yaw": player.yaw,
+		"money": player.money,
+		"level": s.level, "xp": s.xp, "points": s.points, "base": s.base,
+		"hp": s.hp, "mp": s.mp, "sp": s.sp,
+	}
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(d))
+	f.close()
+	return true
+
+static func _read():
+	var f := FileAccess.open(PATH, FileAccess.READ)
+	if f == null:
+		return null
+	var d = JSON.parse_string(f.get_as_text())
+	return d if d is Dictionary else null
+
+static func load_into(player) -> bool:
+	var d = _read()
+	if d == null:
+		return false
+	var s = player.stats
+	s.level = int(d.get("level", 1))
+	s.xp = int(d.get("xp", 0))
+	s.points = int(d.get("points", 0))
+	var b: Dictionary = d.get("base", {})
+	for k in b:
+		s.base[k] = int(b[k])
+	s.hp = minf(float(d.get("hp", s.max_hp())), s.max_hp())
+	s.mp = minf(float(d.get("mp", s.max_mp())), s.max_mp())
+	s.sp = minf(float(d.get("sp", s.max_sp())), s.max_sp())
+	player.money = int(d.get("money", 0))
+	var p: Array = d.get("pos", [])
+	if p.size() == 3:
+		player.global_position = Vector3(p[0], p[1] + 0.3, p[2])
+		player.prev_pos = player.global_position
+		player.cur_pos = player.global_position
+		player.velocity = Vector3.ZERO
+	player.yaw = float(d.get("yaw", 0.0))
+	return true

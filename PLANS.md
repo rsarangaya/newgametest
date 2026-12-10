@@ -95,7 +95,28 @@ Warrior → Berserker or Weapon Master; Knight → Paladin (holy) or Guardian (f
 ### Levelling
 - XP from kills, quests, discovery and crafting. Level cap 60, smooth curve. Your current class also gains class XP (see Classes).
 - Each level gives stat points (3) to spend freely, plus automatic growth from your class.
-- Guild rank is a separate track (F, E, D, C, B, A, S): it rises with quests and rank exams and gates regions and some quests.
+- Adventurer rank is a separate track (see below).
+
+### Adventurer ranks (F, E, D, C, B, A, S)
+
+Every registered adventurer has a rank on their guild card. Rank is earned, not levelled: it rises with **guild points** from completed quests, then a **rank-up exam** at the guild. It decides which quests you may take, which regions open, what the guild pays and how NPCs treat you.
+
+| Rank | Title | Typical level | Points to qualify | Exam | Unlocks |
+|---|---|---|---|---|---|
+| F | Novice | 1–5 | start (registration) | none | Gathering, delivery, slime and rat hunts in Aldwick; basic guild services |
+| E | Apprentice | 5–12 | 100 | Clear a goblin den with a guild examiner watching | Hunts of wolves and goblins, escort on safe roads; Whisperwood (region 2) with main quest 1 |
+| D | Journeyman | 12–20 | 400 | Defeat a named monster (bounty) solo or in a party | Bounties, tier-2 class promotion exam, Ironcrest (region 3) with main quest 2; guild storage |
+| C | Veteran | 20–30 | 1,200 | A dungeon clear to floor 10 | Escort of nobles, dungeon permits, Frostspire (region 4); a guild discount at shops |
+| B | Elite | 30–40 | 3,000 | Win a ranked duel at the Ironcrest arena | Tier-3 master trial, Mirefen (region 5), guild-requested emergency quests (stampedes) |
+| A | Hero-class | 40–50 | 7,000 | Slay a region's big monster | Ember Wastes (region 6), royal requests, the best guild rewards |
+| S | Legend | 50+ | by the guild master | Story finale or a special feat | Unique quests, the S-rank card; NPCs across the world recognise you |
+
+- Quests have a rank: you can take quests of your rank and one above (with a warning); lower-rank quests give fewer points.
+- **Guild points** come from quests (more for higher-rank quests and for clean completion), bounties, stampede defence and monster materials sold to the guild.
+- **Skip exams:** beating a monster well above your rank early (the isekai "new recruit is a monster" moment) offers an early exam; you still can't jump more than one rank at a time.
+- The rank shows on the guild card, the status window and as a small badge in the HUD. Shopkeepers, guards and adventurers react to it (an F-rank gets laughed at in the tavern; a B-rank gets bows).
+- Failing a quest costs a few points; abandoning many quests in a row can bring a warning from the receptionist, never a demotion below your exam rank.
+- Companions have their own ranks too; a party's rank for quest purposes is its leader's.
 
 ### Skills
 - **Weapon skills** improve with use: sword, greatsword, axe, mace and hammer, spear, dagger, bow, crossbow, staff. Use unlocks active arts, such as a sword's dash slash, a bow's charged shot or an axe's whirlwind.
@@ -112,6 +133,15 @@ Warrior → Berserker or Weapon Master; Knight → Paladin (holy) or Guardian (f
 
 ### Quests
 - **Main story:** each chapter opens the next region.
+- **The opening chapter is gentle** (F rank, levels 1–5), so the systems are learned one at a time, isekai style ("a newcomer's first jobs"):
+  1. Wake in the meadow; reach Aldwick's signpost (movement).
+  2. Register at the guild (class choice, guild card).
+  3. **Herb gathering:** pick 5 healing herbs at the meadow's edge (gathering, the item box, the quest log).
+  4. **Slime extermination:** clear 5 slimes threatening the farm fields (combat basics, lock-on, magic stones).
+  5. **Delivery:** take potions to the farmer and learn a recipe (shops, money).
+  6. **Rat cellar / bat cave:** a small cave with bats and giant rats (dodging, a first tiny "dungeon").
+  7. **Goblin scouts:** drive off 3 goblins near the road (blocking and class arts), which reveals a goblin den and leads to the E-rank exam.
+  Later chapters raise the stakes; the first region's big monster (Hill Giant) is optional until the end of chapter 1.
 - **Guild board:** hunts (kill N), bounties (a named monster), gathering, escort, delivery and investigation. Repeatable, scaled by rank.
 - **NPC side quests:** small stories with choices and rewards.
 - Quest log with tracking, map markers and objective steps.
@@ -145,10 +175,10 @@ Researched from isekai anime (sources: CBR's trope articles, Kodansha's K MANGA 
 | Trope | In the game | Phase |
 |---|---|---|
 | **The arrival** ("Truck-kun": a sudden death on Earth, then a goddess in a white void) | Opening: a short Earth scene ends abruptly; a goddess (or system voice) in a white room lets you pick your look and **one isekai bonus**, then drops you in a meadow outside Aldwick in your Earth clothes | 3–4 |
-| **The cheat skill** (the "new life bonus": one broken or unique ability) | Pick one at the start: Appraisal+, Item Box, Skill Copy (learn an enemy's art after surviving it), Mana Overflow (huge MP), Monster Speech (talk to and tame monsters), Lucky Star (rare drops). Each grows with use and makes every class play differently | 4–5 |
+| **The cheat skill** (the "new life bonus": one unique ability) | Pick one at the start: Appraisal+, Item Box, Skill Copy (learn an enemy's art after surviving it), Mana Overflow (more MP), Monster Speech (talk to and tame monsters), Lucky Star (better drops). **Kept modest, not game-breaking** (owner's call): each is a flavour and convenience edge that grows slowly with use, never a win button; exact limits (cooldowns, costs, caps per level) to be decided later | 4–5 |
 | **The status window and the system voice** (stat sheet pop-ups, "You have learned [Fire Bolt]!" messages) | The Tab status window (exists) plus a system message feed: level ups, skills learned, titles earned, skill evolutions, as blue isekai text boxes | 2 |
 | **The guild registration scene** (the receptionist, the crystal, the onlookers' reaction) | The class registration: a receptionist NPC, the appraisal crystal glows by aptitude; an S-grade makes it flare or crack, and nearby adventurers react with lines and whispers | 2 |
-| **Rank F start and the rank-up** (everyone starts at the bottom; strong newcomers rise fast) | Guild rank F to S with exams (planned); quick-rank-up for strong players: beating a named monster early earns a skip exam | 4 |
+| **Rank F start and the rank-up** (everyone starts at the bottom; strong newcomers rise fast) | The adventurer ranks F to S (see Adventurer ranks): guild points, exams, early exams for strong newcomers | 4 |
 | **Guild card** | An item showing name, class, rank, level and kill counts; shown to gate guards (higher ranks get into restricted areas) | 2–4 |
 | **Appraisal / identify** | The Appraisal skill reads monsters (level, class, weaknesses, drops), items (hidden stats, curses) and NPCs (title, class); unidentified rare items until appraised or taken to a shop | 4–5 |
 | **Item box** (endless magic inventory, food stays fresh) | Inventory with weight limit; the Item Box skill removes the limit for a set number of slots and keeps them on death | 2 |
@@ -202,7 +232,9 @@ Rules: only CC0 or equally free licences; keep each pack's licence text in `godo
 - **Animation:** retarget the Quaternius humanoid animations onto the VRoid skeleton in Godot (both are humanoid: BoneMap with SkeletonProfileHumanoid), drive them with an AnimationTree (locomotion blend space, attack state machine, upper-body layer for attacking while moving). The current procedural poses stay as a fallback and for the parkour moves until retargeted clips replace them.
 - **World streaming:** each region is a set of terrain chunks (heightmap mesh plus props, batched like the current level) loaded around the player; far chunks use low-detail meshes; monster spawners only run near the player.
 - **Data:** items, monsters, skills, quests and shops are data files (JSON or Godot resources), so content can be added without code.
-- **Save:** browser localStorage through Godot's user:// (IndexedDB on the web): player, inventory, quests, unlocked regions, party, mounts.
+- **Save:** browser localStorage through Godot's user:// (IndexedDB on the web): player, inventory, quests, unlocked regions, party, mounts. One slot exists (`savegame.gd`); more slots and autosave at inns and signposts later.
+- **Menus (done):** title screen, pause menu, options (rebindable keys, sound, graphics), exit; browser shortcuts blocked during play. Every new system adds its settings and save fields there.
+- **Audio:** everything generated with ZzFX (sound effects, menus); music later with ZzFXM or a CC0 pack.
 - **Performance budget (web):** at most about 25 animated characters on screen, models of 15k triangles or fewer, 256–512 px textures, merged static scenery, adaptive resolution (already in).
 
 ## Roadmap

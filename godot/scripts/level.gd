@@ -43,6 +43,7 @@ const NAT := "res://assets/nature/"
 const VIS := {"tree": [0.0, 115.0, true], "tree_far": [105.0, 700.0, false], "bush": [0.0, 95.0, true], "rock": [0.0, 220.0, true],
 	"grass": [0.0, 48.0, false], "flower": [0.0, 62.0, false], "pebble": [0.0, 45.0, false]}
 var scatter := {}                                   # "file|kind|swap|cell" -> [file, kind, swap, transforms]
+var detail_nodes: Array = []                         # [MultiMeshInstance3D, kind], for the quality setting
 
 var sea_near: MeshInstance3D
 var sea_far: MeshInstance3D
@@ -609,7 +610,17 @@ func _flush_scatter() -> void:
 		if not v[2]:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
+		detail_nodes.append([mmi, e[1]])
 	scatter.clear()
+
+# graphics quality (Options): 0 Low = no grass, flowers or pebbles; 1 Medium = they draw to 65% of the distance; 2 High = all
+func set_detail(q: int) -> void:
+	for d in detail_nodes:
+		var kind: String = d[1]
+		if kind in ["grass", "flower", "pebble"]:
+			var mmi: MultiMeshInstance3D = d[0]
+			mmi.visible = q > 0
+			mmi.visibility_range_end = VIS[kind][1] * (0.65 if q == 1 else 1.0)
 
 func castle(c: Vector3) -> void:
 	box(c + Vector3(0, 9, 0), Vector3(70, 18, 30), CASTLE, Basis(), true, {"width": 2.5})

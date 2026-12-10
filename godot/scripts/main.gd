@@ -19,20 +19,37 @@ const Sfx := preload("res://scripts/sfx.gd")
 const SKY := preload("res://shaders/sky.gdshader")
 const POST := preload("res://shaders/post.gdshader")
 
+const Settings := preload("res://scripts/settings.gd")
+const SaveGame := preload("res://scripts/savegame.gd")
+const Menu := preload("res://scripts/menu.gd")
+
 var player: CharacterBody3D
 var rig_node: Node3D
 var hud_node: CanvasLayer
 var cam_node: Node3D
 var people_list: Array = []
 var post: ShaderMaterial
+var sun: DirectionalLight3D
+var level_node: Node3D
+var sfx_node: Node
+var menu: CanvasLayer
+var started := false               # gameplay has begun in this scene (a new game or load after that reloads the scene)
+var res_cap := 1.0
 
 func _ready() -> void:
+	Settings.load_file()
+	Settings.apply_audio()
 	_inputs()
+	Settings.apply_keys()
+	_install_key_guard()
 	_environment()
 	var level: Node3D = Level.new()
 	add_child(level)
+	level_node = level
 	var sfx: Node = Sfx.new()
+	sfx.process_mode = Node.PROCESS_MODE_ALWAYS          # menu sounds play while the game is paused
 	add_child(sfx)
+	sfx_node = sfx
 	player = Player.new()
 	player.sfx = sfx
 	add_child(player)
@@ -74,7 +91,132 @@ func _ready() -> void:
 	hud.level = level
 	hud_node = hud
 	add_child(hud)
+	menu = Menu.new()
+	menu.main = self
+	add_child(menu)
+	Settings.apply_graphics(self)
 	_debug_at.call_deferred()
+	# title screen, unless a test or a debug address runs the game, or the scene was reloaded for a new game / load
+	var boot: String = Engine.get_meta("boot", "title")
+	if Engine.has_meta("boot"):
+		Engine.remove_meta("boot")
+	var skip := DisplayServer.get_name() == "headless" or (Engine.has_meta("no_capture") and not Engine.has_meta("show_title")) or _debug_query()
+	if boot == "load":
+		SaveGame.load_into(player)
+	if skip or boot != "title":
+		_begin.call_deferred()
+	else:
+		_set_menu("title")
+
+func _debug_query() -> bool:
+	return OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("at=")
+
+# --- menus and game flow ---
+
+var title_cam: Camera3D
+var title_t := 0.0
+
+# behind the title screen: a camera circling slowly over Aldwick (the menu moves it, since the game is paused)
+func title_orbit(dt: float) -> void:
+	if title_cam == null:
+		title_cam = Camera3D.new()
+		title_cam.fov = 55.0
+		add_child(title_cam)
+	title_t += dt * 0.05
+	var a := title_t + 0.6
+	title_cam.position = Vector3(cos(a) * 46.0, 15.0, sin(a) * 46.0)
+	title_cam.look_at(Vector3(0, 3.0, 0))
+	if not title_cam.current:
+		title_cam.make_current()
+
+func _set_menu(name: String) -> void:
+	if name != "title" and title_cam:
+		title_cam.queue_free()
+		title_cam = null
+		for c in cam_node.find_children("*", "Camera3D", true, false):
+			(c as Camera3D).make_current()
+	menu.open(name)
+	get_tree().paused = name != ""
+	hud_node.visible = name != "title"
+	if name != "":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_block_keys(name == "")
+
+func _begin() -> void:
+	started = true
+	_set_menu("")
+	hud_node.playing = true
+	_capture()
+	if Settings.fullscreen:
+		Settings.set_fullscreen(true)
+
+func _capture() -> void:
+	player.click_grace = 0.3                     # the click on the menu button is not an attack
+	if not Engine.has_meta("no_capture"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func start_game(load: bool) -> void:
+	if load and not SaveGame.exists():
+		return
+	if not started:                              # fresh world behind the title: just go
+		if load:
+			SaveGame.load_into(player)
+		_begin()
+		return
+	Engine.set_meta("boot", "load" if load else "new")
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func pause() -> void:
+	if started and menu.current == "":
+		_set_menu("pause")
+
+func resume() -> void:
+	_set_menu("")
+	_capture()
+
+func quit_to_title() -> void:
+	Engine.set_meta("boot", "title")
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+# Exit really closes the game: the desktop build quits; in a browser a page can only close a tab that a script opened,
+# so it tries, and otherwise stops the game and leaves a short note in the page.
+func exit_game() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("""
+			window.__gameBlock = false;
+			try { window.close(); } catch (e) {}
+			setTimeout(function () {
+				document.body.innerHTML = '<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b1530;color:#dbe8ff;font:600 22px sans-serif;text-align:center">The game is closed.<br>You can close this tab now.</div>';
+			}, 150);
+		""")
+	get_tree().quit()
+
+# Browser shortcuts (Ctrl+B, Ctrl+S, Ctrl+F, F5, Tab...) are blocked while playing and allowed in the menus. Browsers never
+# let a page block Ctrl+W, Ctrl+T or Ctrl+N in a normal window, so leaving mid-game asks "Leave site?" first, and in
+# fullscreen the Keyboard Lock API (Chrome, Edge) takes those keys too (see settings.gd set_fullscreen).
+func _install_key_guard() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("""
+		if (!window.__gameKeyGuard) {
+			window.__gameKeyGuard = true;
+			window.__gameBlock = false;
+			var block = ['Tab', 'F1', 'F3', 'F5', 'F6', 'F7', 'F10', 'F12', 'Backspace', ' '];
+			window.addEventListener('keydown', function (e) {
+				if (!window.__gameBlock) return;
+				if (e.ctrlKey || e.metaKey || e.altKey || block.indexOf(e.key) >= 0) e.preventDefault();
+			}, true);
+			window.addEventListener('beforeunload', function (e) {
+				if (window.__gameBlock) { e.preventDefault(); e.returnValue = ''; return ''; }
+			});
+		}
+	""")
+
+func _block_keys(on: bool) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__gameBlock = %s;" % ("true" if on else "false"))
 
 # ?at=x,y,z,yaw,pitch in the page address puts the player there (for checking views)
 func _debug_at() -> void:
@@ -139,8 +281,8 @@ func _fill_camp(i: int, initial: bool) -> void:
 
 func _process(dt: float) -> void:
 	var cap := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if was_captured and not cap and hud_node:       # the browser released the pointer (Esc): show the card again
-		hud_node.playing = false
+	if was_captured and not cap and not hud_node.status_box.visible:   # the browser released the pointer (its Esc): pause
+		pause()
 	was_captured = cap
 	camp_t -= dt
 	if camp_t <= 0.0:
@@ -151,6 +293,11 @@ func _process(dt: float) -> void:
 	post.set_shader_parameter("speed", clampf((hs - 10.5) / 9.0, 0.0, 1.0))
 	# adaptive resolution: if frames come in slow, render the 3D a little smaller (the HUD stays sharp); creep back up when there is room
 	fps_t += dt
+	if not Settings.auto_res:
+		return
+	if res_scale > res_cap:
+		res_scale = res_cap
+		get_viewport().scaling_3d_scale = res_scale
 	if fps_t >= 1.0:
 		fps_t = 0.0
 		var fps := Engine.get_frames_per_second()
@@ -159,8 +306,8 @@ func _process(dt: float) -> void:
 		if fps_low >= 2 and res_scale > 0.6:
 			res_scale = maxf(res_scale - 0.1, 0.6)
 			fps_low = 0
-		elif fps_high >= 5 and res_scale < 1.0:
-			res_scale = minf(res_scale + 0.05, 1.0)
+		elif fps_high >= 5 and res_scale < res_cap:
+			res_scale = minf(res_scale + 0.05, res_cap)
 			fps_high = 0
 		get_viewport().scaling_3d_scale = res_scale
 
@@ -171,10 +318,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		if hud_node and not hud_node.playing:
 			player.click_grace = 0.3                # the click that starts play is not an attack
 			hud_node.playing = true                 # hide the card even if the browser refuses pointer lock
-	elif e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		if hud_node:
-			hud_node.playing = false
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
+		if hud_node.status_box and hud_node.status_box.visible:
+			return
+		pause()
 
 func _inputs() -> void:
 	var map := {
@@ -226,3 +373,4 @@ func _environment() -> void:
 	sun.shadow_bias = 0.05
 	sun.shadow_normal_bias = 1.5
 	add_child(sun)
+	self.sun = sun

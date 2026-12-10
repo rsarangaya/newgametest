@@ -10,7 +10,20 @@ Also decided 2026-12-09: **shops sell every class's gear** (stock depends on tow
 
 Suggested order for Phase 2: (1) `classes` data file and class fields on `stats.gd` (growth, multipliers, proficiency, passive); (2) Wanderer start and the guild registration (crystal UI, class choice) in the hall house; (3) download weapon models and extra animation clips (Quaternius Medieval Weapons, Universal Animation Library 2 / KayKit Adventurers animations) and retarget; (4) per-class movesets and first arts, one class at a time (Warrior and Knight first, since sword combat exists); (5) inventory and equipment slots; (6) class outfits in Blender; play-test each class.
 
+Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
+
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
+
+## 2026-12-09: start menu, options, save/load, shortcut guard (deployed)
+
+- **Title screen** (`scripts/menu.gd`): Start Game, Load Game (greyed out without a save; shows level, coins and date), Options, Exit; a camera circles Aldwick behind it. The game is paused under every menu.
+- **Pause menu** (Esc, or when the browser releases the pointer): Resume, Save Game, Load Game, Options, Quit to Title, Exit Game. New game and load after play reload the scene (`Engine` meta "boot").
+- **Options**: Controls (every action rebindable: click, press a key; a clash swaps keys; mouse sensitivity; reset), Sound (master, effects, mute; an "Effects" bus), Graphics (Low/Medium/High: shadows, MSAA, grass; fullscreen; automatic resolution). Saved in `user://settings.cfg` (`scripts/settings.gd`). The HUD's controls box shows the current keys.
+- **Save/load** (`scripts/savegame.gd`): one slot, `user://save.json` (IndexedDB on the web): position, level, XP, points, stats, HP/MP/stamina, money. Extend it as systems are added.
+- **Exit** really closes: the desktop build quits; on the web it calls `window.close()` (works when a script opened the tab, as in the app's preview) and otherwise stops the game and leaves a "game is closed" note.
+- **Browser shortcuts** are blocked during play and allowed in menus (a capture-phase keydown guard: Ctrl/Alt/Meta combos, Tab, F1/F3/F5/F6/F7/F10/F12, Backspace, Space). Browsers never let a page block Ctrl+W, Ctrl+T or Ctrl+N in a normal window, so leaving mid-game asks "Leave site?" first; in fullscreen, the Keyboard Lock API (Chrome, Edge) catches those too.
+- Menu sounds are ZzFX (`ui_hover`, `ui_confirm`, `ui_back`).
+- Checks: `tests/menutest.gd` (windowed, real clicks and keys) 14/14 pass: boot to title, rebind and walk with the new key, Esc pause, save, resume, quit to title, load restores the spot. In the web build: the guard blocks Ctrl+B, Ctrl+S and Tab only while playing, Esc pauses, Save works, Exit closed the tab. Movement and combat tests pass (headless and the test windows skip the title). Deployed `docs/index-78385af.pck`.
 
 ## 2026-12-09: heads looking at the ground fixed (owner: "the head is facing the wrong direction")
 

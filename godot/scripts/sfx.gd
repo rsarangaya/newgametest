@@ -22,6 +22,10 @@ const SOUNDS := {
 	"levelup": [0.6, 0, 520, 0.02, 0.25, 0.35, 0, 1, 0, 0, 260, 0.08, 0.12, 0, 0, 0, 0, 0.8, 0.02, 0, -3000],
 	"block":  [0.7, 0.05, 900, 0, 0.02, 0.12, 2, 1, -4, 0, 0, 0, 0, 0.5, 0, 0, 0, 0.6, 0.02, 0, -4000],
 	"splash": [0.7, 0.3, 400, 0.01, 0.1, 0.4, 4, 1, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0.5, 0.05, 0, -2500],
+	# menus: a soft tick on hover, a bright two-note confirm, a falling back/cancel blip
+	"ui_hover":   [0.25, 0, 1600, 0, 0.005, 0.03, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.6, 0.01, 0, -5000],
+	"ui_confirm": [0.45, 0, 880, 0, 0.03, 0.12, 0, 1, 0, 0, 440, 0.04, 0, 0, 0, 0, 0, 0.7, 0.02, 0, -4000],
+	"ui_back":    [0.4, 0, 660, 0, 0.03, 0.1, 0, 1, -8, 0, 0, 0, 0, 0, 0, 0, 0, 0.7, 0.02, 0, -3500],
 }
 const VARIANTS := {"step": 4, "land": 2, "climb": 2}
 
@@ -50,5 +54,6 @@ func play(name: String, volume_db := 0.0, pitch := 1.0) -> void:
 	next = (next + 1) % voices.size()
 	p.stream = list[rng.randi() % list.size()]
 	p.volume_db = volume_db
+	p.bus = &"Effects"                 # the options' effects volume (settings.gd makes the bus)
 	p.pitch_scale = pitch
 	p.play()

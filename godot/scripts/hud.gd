@@ -78,7 +78,7 @@ func _ready() -> void:
 	wasted_lbl.text = "Ya dead idiot"
 	help_box = _box(Color(0, 0, 0, 0.72))
 	help = _label(font, 17, Color.WHITE, 0, help_box)
-	help.text = "Move  WASD    Look  MOUSE (or drag)    Jump  SPACE    Sprint  SHIFT\nAttack  LEFT CLICK / F    Block  RIGHT CLICK / G    Dodge  R    Lock on  Q\nSlide / crouch  C    Climb: hold SPACE into a wall    Status  TAB\nCamera  V    Respawn  F9    This box  H"
+	refresh_help()
 	card = _box(Color(0, 0, 0, 0.78))
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -87,8 +87,19 @@ func _ready() -> void:
 	t1.text = "Click to play"
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var t2 := _label(font, 18, Color("d0d0d0"), 4, v)
-	t2.text = "Sprint, slide down the ramps, climb the rooftops. Esc frees the mouse."
+	t2.text = "Click to take the mouse. Esc opens the menu."
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+# the controls box, from the current key bindings (Options > Controls can change them)
+func refresh_help() -> void:
+	if help == null:
+		return
+	var S = load("res://scripts/settings.gd")
+	var k := func(a: String) -> String: return S.key_name(a).to_upper()
+	help.text = "Move  %s%s%s%s    Look  MOUSE (or drag)    Jump  %s    Sprint  %s\n" % [k.call("fwd"), k.call("left"), k.call("back"), k.call("right"), k.call("jump"), k.call("sprint")] \
+		+ "Attack  LEFT CLICK / %s    Block  RIGHT CLICK / %s    Dodge  %s    Lock on  %s\n" % [k.call("attack"), k.call("block"), k.call("dodge"), k.call("lockon")] \
+		+ "Slide / crouch  %s    Climb: hold %s into a wall    Status  %s\n" % [k.call("crouch"), k.call("jump"), k.call("status")] \
+		+ "Camera  %s    Respawn  %s    This box  %s    Menu  ESC" % [k.call("view"), k.call("respawn"), k.call("help")]
 
 func _box(c: Color) -> PanelContainer:
 	var p := PanelContainer.new()
