@@ -38,6 +38,7 @@ var res_cap := 1.0
 
 func _ready() -> void:
 	Settings.load_file()
+	Settings.apply_gpu_preference()                    # high-performance graphics card where there is one (next launch)
 	Settings.apply_audio()
 	_inputs()
 	Settings.apply_keys()

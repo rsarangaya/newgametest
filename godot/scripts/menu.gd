@@ -450,7 +450,7 @@ func _sound_tab(holder: Control) -> Control:
 func _graphics_tab(holder: Control) -> Control:
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.add_theme_constant_override("separation", 18)
+	v.add_theme_constant_override("separation", 9)
 	holder.add_child(v)
 	var h := _row(v, "Quality")
 	var ob := OptionButton.new()
@@ -462,7 +462,7 @@ func _graphics_tab(holder: Control) -> Control:
 		Settings.quality = i
 		_changed())
 	h.add_child(ob)
-	_note("Low: no shadows or grass, lower resolution (for slow PCs).  Medium: simpler shadows, less grass.  High: everything.", v, 15)
+	_note("Low: no shadows or grass (slow PCs).  Medium: simpler shadows, less grass.  High: everything.", v, 15)
 	var hf := _row(v, "Fullscreen")
 	var cf := CheckBox.new()
 	cf.button_pressed = Settings.fullscreen
@@ -471,7 +471,7 @@ func _graphics_tab(holder: Control) -> Control:
 		Settings.set_fullscreen(on)          # needs the click's user gesture on the web, so only here and on Start
 		_changed())
 	hf.add_child(cf)
-	_note("In fullscreen (Chrome and Edge), browser shortcuts like Ctrl+W and Ctrl+T are locked too; hold Esc to leave fullscreen.", v, 15)
+	_note("Fullscreen also locks Ctrl+W and Ctrl+T (Chrome, Edge). Hold Esc to leave it.", v, 15)
 	var ha := _row(v, "Automatic resolution")
 	var ca := CheckBox.new()
 	ca.button_pressed = Settings.auto_res
@@ -479,7 +479,21 @@ func _graphics_tab(holder: Control) -> Control:
 		Settings.auto_res = on
 		_changed())
 	ha.add_child(ca)
-	_note("Lowers the 3D resolution a little when frames come in slow; the menus and HUD stay sharp. The game always asks the browser for the high-performance graphics card.", v, 15)
+	_note("Lowers the 3D resolution a little when frames come in slow.", v, 15)
+	var hg := _row(v, "Prefer high-performance graphics card")
+	var cg := CheckBox.new()
+	cg.button_pressed = Settings.high_gpu
+	cg.toggled.connect(func(on: bool) -> void:
+		Settings.high_gpu = on
+		Settings.apply_gpu_preference()
+		show_toast("Applies the next time the game starts")
+		_changed())
+	hg.add_child(cg)
+	var gpu := Settings.gpu_name()
+	var tip := "Drawing with: %s." % gpu
+	if OS.has_feature("web") and Settings.gpu_is_integrated(gpu):
+		tip += "  Browsers use the card Windows gives them: for the fast one, set your browser to High performance in Windows Settings > System > Display > Graphics."
+	_note(tip, v, 15)
 	return v
 
 func _show_tab(name: String) -> void:

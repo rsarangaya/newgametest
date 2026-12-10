@@ -21,6 +21,7 @@ static var mute := false
 static var quality := 2          # index into QUALITY
 static var fullscreen := false
 static var auto_res := true      # adaptive render scale
+static var high_gpu := true      # prefer the high-performance graphics card where there is a choice
 
 static func defaults() -> void:
 	keys.clear()
@@ -33,6 +34,7 @@ static func defaults() -> void:
 	quality = 2
 	fullscreen = false
 	auto_res = true
+	high_gpu = true
 
 static func load_file() -> void:
 	defaults()
@@ -48,6 +50,7 @@ static func load_file() -> void:
 	quality = clampi(int(cf.get_value("graphics", "quality", quality)), 0, 2)
 	fullscreen = bool(cf.get_value("graphics", "fullscreen", fullscreen))
 	auto_res = bool(cf.get_value("graphics", "auto_res", auto_res))
+	high_gpu = bool(cf.get_value("graphics", "high_gpu", high_gpu))
 
 static func save_file() -> void:
 	var cf := ConfigFile.new()
@@ -60,6 +63,7 @@ static func save_file() -> void:
 	cf.set_value("graphics", "quality", quality)
 	cf.set_value("graphics", "fullscreen", fullscreen)
 	cf.set_value("graphics", "auto_res", auto_res)
+	cf.set_value("graphics", "high_gpu", high_gpu)
 	cf.save(PATH)
 
 # the action's main key is the first key event in its InputMap entry: replace it, keep any others (arrows) and mouse buttons
@@ -131,3 +135,53 @@ static func set_fullscreen(on: bool) -> void:
 			JavaScriptBridge.eval("if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock(); if (document.fullscreenElement) document.exitFullscreen();")
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+
+# --- graphics card ---
+# Asking for the high-performance GPU where a machine has two (a laptop's integrated + dedicated card):
+# - Web: export_presets.cfg's head include makes Godot's WebGL context ask for powerPreference 'high-performance' unless
+#   localStorage 'isekai_gpu' is 'default'; this setting writes that flag (it applies from the next page load).
+# - Windows: Godot's executable already exports NvOptimusEnablement / AmdPowerXpressRequestHighPerformance. On top, the game
+#   sets Windows' own per-app preference for itself (Settings > System > Display > Graphics: 'High performance'), in
+#   HKCU\Software\Microsoft\DirectX\UserGpuPreferences; it applies from the next launch. Turning the option off removes it.
+const GPU_KEY := "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences"
+
+static func apply_gpu_preference() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("try { localStorage.setItem('isekai_gpu', '%s'); } catch (e) {}" % ("high" if high_gpu else "default"))
+		return
+	if OS.get_name() != "Windows" or OS.has_feature("editor"):
+		return                               # the editor is not the game: leave its GPU choice alone
+	var exe := OS.get_executable_path().replace("/", "\\")
+	var out := []
+	OS.execute("reg", ["query", GPU_KEY, "/v", exe], out, true)
+	var has := "GpuPreference=2" in "".join(out)
+	if high_gpu and not has:
+		OS.execute("reg", ["add", GPU_KEY, "/v", exe, "/t", "REG_SZ", "/d", "GpuPreference=2;", "/f"], [], true)
+	elif not high_gpu and has:
+		OS.execute("reg", ["delete", GPU_KEY, "/v", exe, "/f"], [], true)
+
+# the graphics card the game is drawing with (on the web the browser may only give a generic name)
+static func gpu_name() -> String:
+	if OS.has_feature("web"):
+		# the real card behind the browser's WebGL (e.g. "ANGLE (Intel, Intel(R) UHD Graphics (0x...) Direct3D11 ...)")
+		var r := str(JavaScriptBridge.eval("""
+			(function () {
+				try {
+					var gl = document.createElement('canvas').getContext('webgl2');
+					var d = gl && gl.getExtension('WEBGL_debug_renderer_info');
+					return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '';
+				} catch (e) { return ''; }
+			})()
+		"""))
+		if r.begins_with("ANGLE (") and r.get_slice_count(",") > 1:
+			r = r.get_slice(",", 1).strip_edges().split(" (0x")[0].split(" Direct3D")[0]
+		if r != "":
+			return r
+	var n := RenderingServer.get_video_adapter_name()
+	var v := RenderingServer.get_video_adapter_vendor()
+	return n if n != "" else v
+
+# integrated graphics (a likely sign a faster card is sitting unused on a laptop)
+static func gpu_is_integrated(name: String) -> bool:
+	var s := name.to_lower()
+	return s.contains("intel") or s.contains("uhd") or s.contains("iris") or (s.contains("radeon") and s.contains("graphics") and not s.contains(" rx"))

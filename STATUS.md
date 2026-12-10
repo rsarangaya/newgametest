@@ -14,6 +14,13 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-09: GPU preference option (deployed)
+
+- Options > Graphics > **Prefer high-performance graphics card** (on by default, saved as `high_gpu`), with "Drawing with: <card>" (the real WebGL renderer on the web, the Godot adapter name on desktop).
+- Web: the head include's `powerPreference: 'high-performance'` request now honours the option (localStorage `isekai_gpu`). **Finding:** Chromium-based browsers on Windows ignore a page's powerPreference: the whole browser draws on the card Windows assigns it. This PC has an Intel UHD and an NVIDIA RTX A3000 Laptop GPU; the browser uses the Intel one, native Godot uses the NVIDIA one. So when the web build sees integrated graphics, the Graphics tab tells the player to set their browser to High performance in Windows Settings > System > Display > Graphics.
+- Desktop (Windows) builds: besides Godot's own NvOptimus/AmdPowerXpress exports, `settings.gd apply_gpu_preference()` writes Windows' per-app GPU preference for the game's exe (HKCU\Software\Microsoft\DirectX\UserGpuPreferences, `GpuPreference=2;`), from the next launch; turning the option off removes it. Skipped when running from the editor.
+- Deployed `docs/index-630c37d.pck`. Menu test 14/14.
+
 ## 2026-12-09: isekai-style menus, high-performance GPU (deployed)
 
 - **Menu look** (owner: "fit the isekai aesthetic"): status-window panels (deep-blue glass, glowing blue edge, gold corner brackets, diamonds top and bottom, inner hairline), gold Cinzel title with a warm glow, "~ a tale of another world ~", gold dividers, an RPG-style gold diamond cursor on the hovered/focused choice, gold-edged hover, mana-blue sliders; behind every menu a slowly turning **magic circle** (rings, a band of runes, a hexagram with circles at its points, turning squares) and drifting blue and gold **mana motes**, with a vignette; windows fade in. Font: Cinzel (SIL Open Font License, `godot/assets/fonts/`, licence alongside).
