@@ -35,6 +35,7 @@ var prompt := ""                         # "E  Talk to the receptionist": what t
 var prompt_next := ""                    # offered this frame by guild.gd / interior.gd (the first offer wins)
 var prompt_lbl: Label
 var chain_lbl: Label                      # "7 HITS": blows landed in a row
+var hurt_vig: TextureRect               # red at the screen edges when hit (and a slow pulse at low health)
 var chain_last := 0
 var modal = null                          # a window that has the mouse (guild.gd), besides the status window
 var feed: VBoxContainer                   # system messages: blue isekai text boxes, top centre
@@ -86,6 +87,25 @@ func _ready() -> void:
 	wasted_lbl.text = "Ya dead idiot"
 	prompt_lbl = _label(font, 22, Color(1.0, 0.92, 0.7), 7)
 	chain_lbl = _label(font_money, 40, Color(1.0, 0.82, 0.35), 9)
+	var g := Gradient.new()
+	g.set_color(0, Color(0.85, 0.0, 0.0, 0.0))
+	g.set_color(1, Color(0.85, 0.0, 0.05, 0.85))
+	g.set_offset(0, 0.55)
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.08, 1.08)
+	gt.width = 256
+	gt.height = 256
+	hurt_vig = TextureRect.new()
+	hurt_vig.texture = gt
+	hurt_vig.stretch_mode = TextureRect.STRETCH_SCALE
+	hurt_vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hurt_vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hurt_vig.modulate.a = 0.0
+	root.add_child(hurt_vig)
+	root.move_child(hurt_vig, 0)
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	feed.add_theme_constant_override("separation", 6)
@@ -205,6 +225,8 @@ func _process(dt: float) -> void:
 		var ps := prompt_lbl.get_minimum_size()
 		prompt_lbl.position = Vector2(vs.x * 0.5 - ps.x * 0.5, vs.y - 140)
 	_feed(dt, vs)
+	var low: float = clampf(1.0 - player.stats.hp / maxf(player.stats.max_hp() * 0.25, 1.0), 0.0, 1.0) if player.stats.hp > 0.0 else 0.0
+	hurt_vig.modulate.a = maxf(float(player.hurt_flash) * 0.9, low * (0.25 + 0.15 * sin(Time.get_ticks_msec() * 0.006)))
 	# the hit counter, right of centre; it pops on every hit
 	var cn: int = player.chain_n
 	chain_lbl.visible = cn >= 2 and not ui_open()

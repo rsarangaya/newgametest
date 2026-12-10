@@ -60,6 +60,12 @@ var gait := "normal"               # normal / elderly / child / jog
 var skel: Skeleton3D
 var face_mi: MeshInstance3D
 var blink_idx := -1
+var tint_mats: Array = []           # [ShaderMaterial, its albedo]: flashed red when the driver is hurt (driver.hurt_flash)
+var tinted := 0.0
+var guard := 0.0                    # 0..1: the blocking stance blended over the clip
+# the guard: both hands up in front of the chest, blade across the body (same angle convention as POSES)
+const GUARD := {"upperarm.R": Vector3(1.35, 0.55, 0.45), "forearm.R": Vector3(1.9, 0, 0), "hand.R": Vector3(0.9, 0.5, 0),
+	"upperarm.L": Vector3(1.0, 0.3, -0.2), "forearm.L": Vector3(1.7, 0, 0), "hand.L": Vector3(0.2, 0, 0)}
 var idx := {}                      # key -> bone index
 var ref_local := {}                # bone index -> Quaternion: rest with the arms down
 var ref_inv := {}                  # bone index -> Basis: inverse of the reference global orientation
@@ -79,6 +85,7 @@ var action_left := 0.0
 var holding := false
 var air_t := 0.0
 var was_air := false
+var was_proc := false               # last frame was a procedural pose (slide, climb, mantle)
 var land_t := 9.0
 var turn_rate := 0.0
 
@@ -322,6 +329,7 @@ func _materials(root: Node) -> void:
 			var see_through := mode == BaseMaterial3D.TRANSPARENCY_ALPHA or mode == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 			m.shader = TOON_BLEND if see_through else (TOON_CUT if mode != 0 else Toon.TOON)
 			m.set_shader_parameter("albedo", col)
+			tint_mats.append([m, col])
 			m.set_shader_parameter("use_tex", tex != null)
 			if tex:
 				m.set_shader_parameter("albedo_tex", tex)
@@ -388,12 +396,30 @@ func _process(dt: float) -> void:
 		face_mi.set_blend_shape_value(blink_idx, b)
 	if sword:
 		sword.visible = bool(driver.get("combat")) if driver.get("combat") != null else false
+	var hf = driver.get("hurt_flash")                 # hit: a red flash that fades
+	var want_tint: float = clampf(float(hf) * 1.4, 0.0, 1.0) if hf != null else 0.0
+	if absf(want_tint - tinted) > 0.01 or (want_tint == 0.0 and tinted != 0.0):
+		tinted = want_tint
+		for tm in tint_mats:
+			(tm[0] as ShaderMaterial).set_shader_parameter("albedo", (tm[1] as Color).lerp(Color(1.0, 0.25, 0.2), tinted * 0.7))
 	if _clips(dt, stn, v, hs):
+		if was_proc:
+			# back from a procedural pose: the importer drops clip tracks that never change, so bones without a track would keep
+			# the pose's angles (the slide's lean); start the clips from rest, like a character that never slid
+			skel.reset_bone_poses()
+			cur.clear()
+			was_proc = false
 		ap.active = true
 		ap.advance(dt)
 		if not holding and action_left <= 0.0:           # locomotion only: attacks, hits and death keep their own head
 			_level_head()
+		var blk = driver.get("blocking")
+		guard = move_toward(guard, 1.0 if (blk == true and action_left <= 0.0) else 0.0, dt * 9.0)
+		if guard > 0.01:
+			var jolt := float(driver.get("block_flash")) if driver.get("block_flash") != null else 0.0
+			_overlay(GUARD, guard, Vector3(-0.35 * jolt, 0, 0))
 		return
+	was_proc = true
 	ap.active = false
 	var pose := _pose(dt, stn, v, hs, turn)
 	var k := 1.0 - exp(-dt * 15.0)
@@ -490,6 +516,23 @@ func _blend(a: Dictionary, b: Dictionary, w: float) -> Dictionary:
 		if not b.has(key) and key != "_y":
 			o[key] = (a[key] as Vector3).lerp(Vector3.ZERO, w)
 	return o
+
+# blend some bones toward procedural angles on top of the clip pose (weight w); `add` nudges every bone's angles (a jolt)
+func _overlay(pose: Dictionary, w: float, add := Vector3.ZERO) -> void:
+	for key in pose:
+		if not idx.has(key):
+			continue
+		var i: int = idx[key]
+		var a: Vector3 = pose[key] + add
+		var side := 1.0 if key.ends_with(".R") else (-1.0 if key.ends_with(".L") else 0.0)
+		var z := a.y * side if side != 0.0 else a.y
+		var inv: Basis = ref_inv[i]
+		var q: Quaternion = ref_local[i]
+		var qy := Quaternion((inv * Vector3.UP).normalized(), a.z)
+		var qx := Quaternion((inv * Vector3.LEFT).normalized(), a.x)
+		var qz := Quaternion((inv * Vector3.FORWARD).normalized(), z)
+		var target := q * qy * qx * qz
+		skel.set_bone_pose_rotation(i, skel.get_bone_pose_rotation(i).slerp(target, w))
 
 func _apply() -> void:
 	for i in ref_local:                              # bones the procedural pose does not drive sit in the reference pose

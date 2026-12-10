@@ -113,6 +113,10 @@ var block_t := 9.0                     # seconds since block was pressed (parry 
 var chain_n := 0                       # hits landed in a row (the HUD's hit counter)
 var chain_t := 0.0
 var shake := 0.0                       # camera trauma, read and decayed by cam.gd
+var hurt_flash := 0.0                  # 1 when hit, fades: the HUD's red vignette and the character's red flash read it
+var hurt_stun := 0.0                   # after a flinch: no new attacks for this long
+var poise_t := 0.0                     # after a flinch: further hits hurt but do not interrupt
+var block_flash := 0.0                 # a blow was blocked: the guard jolts (character.gd)
 var stop_left := 0.0                   # hit-stop and slow motion, real seconds
 var slow_left := 0.0
 var last_us := 0
@@ -486,8 +490,8 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		return
 	var to := from - global_position
 	to.y = 0
-	var fwd := Basis(Vector3.UP, yaw) * Vector3.FORWARD
-	if blocking and to.normalized().dot(fwd) > 0.2 and stats.sp > 5.0:
+	var fwd := _guard_dir() if blocking else Basis(Vector3.UP, yaw) * Vector3.FORWARD
+	if blocking and to.normalized().dot(fwd) > -0.2 and stats.sp > 5.0:          # the guard covers the front half
 		play.blocks += 1
 		if block_t < 0.25:                                 # blocked the instant it landed: parry
 			counter_t = 1.8
@@ -502,11 +506,23 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		stats.sp -= dmg * 1.5 * stats.block_cost()
 		dmg = round(dmg * 0.2)
 		_snd("block")
-		shake = maxf(shake, 0.2)
+		shake = maxf(shake, 0.25)
+		hitstop(0.04)
+		velocity += -to.normalized() * 1.8                  # pushed back a step
+		FX.burst(get_parent(), global_position + Vector3.UP * 1.2 + to.normalized() * 0.5, Color(1.0, 0.75, 0.4), 14, 4.0)
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "BLOCK", Color(0.8, 0.85, 0.95), 0.9)
+		block_flash = 1.0
 	else:
 		_snd("hurt", -4.0)
-		if atk_t < 0.0 and roll_t <= 0.0 and charge_t < 0.0:
+		# flinch: interrupts a swing that has not landed yet, then a moment before the next one; at most once every 1.2 s
+		# (poise), so a crowd cannot stun-lock you. Rolls, charges, plunges and spins carry on through it.
+		if poise_t <= 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and not (atk_kind == "spin" and atk_t >= 0.0) and not (atk_t >= 0.0 and atk_hit):
+			atk_t = -1.0
+			atk_queued = false
+			hurt_stun = 0.2
+			poise_t = 1.2
 			_act("hit")
+		hurt_flash = 1.0
 		velocity += -to.normalized() * 3.0
 		shake = maxf(shake, 0.4)
 		hitstop(0.04)
@@ -537,6 +553,8 @@ func _combat(dt: float) -> void:
 	click_grace -= dt
 	counter_t -= dt
 	block_t += dt
+	hurt_stun -= dt
+	poise_t -= dt
 	chain_t -= dt
 	if chain_t <= 0.0:
 		chain_n = 0
@@ -544,8 +562,8 @@ func _combat(dt: float) -> void:
 	var atk_down := (Input.is_action_pressed("attack") or (mouse_ok and Input.is_action_pressed("attack_m"))) and not ui_lock
 	var attack_pressed := (Input.is_action_just_pressed("attack") or (mouse_ok and Input.is_action_just_pressed("attack_m")) or free_click) and not ui_lock
 	free_click = false
-	var block_held := (Input.is_action_pressed("block") or (mouse_ok and Input.is_action_pressed("block_m"))) and not ui_lock
-	if (Input.is_action_just_pressed("block") or (mouse_ok and Input.is_action_just_pressed("block_m"))) and not ui_lock:
+	var block_held := (Input.is_action_pressed("block") or Input.is_action_pressed("block_m")) and not ui_lock    # right mouse works without pointer lock too (web)
+	if (Input.is_action_just_pressed("block") or Input.is_action_just_pressed("block_m")) and not ui_lock:
 		block_t = 0.0
 	atk_held = atk_held + dt if atk_down else 0.0
 	iframe -= dt
@@ -573,7 +591,7 @@ func _combat(dt: float) -> void:
 	blocking = block_held and st == GROUND and atk_t < 0.0 and charge_t < 0.0 and roll_t <= 0.0 and stats.sp > 0.0
 	if blocking:
 		combat_t = maxf(combat_t, 3.0)
-		face_dir = Basis(Vector3.UP, yaw) * Vector3.FORWARD
+		face_dir = _guard_dir()                             # turn to meet the nearest threat
 	# dodge roll: brief invulnerability; it also cancels the end of a swing or a charge
 	if roll_t > 0.0:
 		roll_t -= dt
@@ -629,7 +647,7 @@ func _combat(dt: float) -> void:
 				charge_t = 0.0                             # still holding: charge
 				charge_k = -1
 		return
-	if attack_pressed and roll_t <= 0.0:
+	if attack_pressed and roll_t <= 0.0 and hurt_stun <= 0.0:
 		if st == AIR and _height() > 1.8 and stats.sp >= 10.0:
 			_start_plunge()
 		elif st == SLIDE and stats.sp >= 8.0:
@@ -712,6 +730,23 @@ func _pick_target() -> Node3D:
 			bs = sc
 			best = m
 	return best
+
+# where the guard points: the lock-on target, else the nearest monster within 6 m, else where the camera looks
+func _guard_dir() -> Vector3:
+	var t: Node3D = lock_target
+	if t == null:
+		var bd := 6.0
+		for m in _monsters_near(6.0):
+			var dd: float = m.global_position.distance_to(global_position)
+			if dd < bd:
+				bd = dd
+				t = m
+	if t:
+		var d := t.global_position - global_position
+		d.y = 0
+		if d.length() > 0.05:
+			return d.normalized()
+	return Basis(Vector3.UP, yaw) * Vector3.FORWARD
 
 func _attack_dir() -> Vector3:
 	var t: Node3D = atk_target if atk_target and is_instance_valid(atk_target) and atk_target.alive() else lock_target
@@ -845,6 +880,8 @@ func _process(_dt: float) -> void:
 	last_us = now
 	stop_left -= real
 	slow_left -= real
+	hurt_flash = maxf(hurt_flash - real * 2.5, 0.0)
+	block_flash = maxf(block_flash - real * 5.0, 0.0)
 	var ts := 1.0
 	if slow_left > 0.0:
 		ts = 0.3

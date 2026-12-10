@@ -42,6 +42,10 @@ var ap: AnimationPlayer
 var clips := {}
 var bar: Node3D
 var bar_fg: MeshInstance3D
+var bar_chip: MeshInstance3D      # the light "damage taken" part that trails the red bar down
+var bar_w := 0.9
+var chip := 1.0
+var chip_wait := 0.0
 var bar_t := 0.0
 var lunge := 0.0
 var radius := 0.3
@@ -142,21 +146,24 @@ func _make_bar() -> void:
 	bar = Node3D.new()
 	bar.position.y = spec.h + 0.35
 	add_child(bar)
-	for i in 2:
+	bar_w = 0.9 if spec.get("big", false) == false else 2.0
+	for i in 3:                                   # back, chip, red; the bar node is turned to face the camera every frame
 		var q := MeshInstance3D.new()
 		var qm := QuadMesh.new()
-		qm.size = Vector2(0.9 if spec.get("big", false) == false else 2.0, 0.09)
+		qm.size = Vector2(bar_w + (0.04 if i == 0 else 0.0), 0.09 + (0.03 if i == 0 else 0.0))
 		q.mesh = qm
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		mat.no_depth_test = true
 		mat.render_priority = 10 + i
-		mat.albedo_color = Color(0.1, 0.05, 0.08) if i == 0 else Color(0.85, 0.15, 0.15)
+		mat.albedo_color = [Color(0.1, 0.05, 0.08), Color(1.0, 0.85, 0.6), Color(0.85, 0.15, 0.15)][i]
+		q.position.z = i * 0.002
 		q.material_override = mat
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bar.add_child(q)
 		if i == 1:
+			bar_chip = q
+		if i == 2:
 			bar_fg = q
 	bar.visible = false
 
@@ -355,5 +362,17 @@ func _physics_process(dt: float) -> void:
 	bar.visible = (bar_t > 0.0 or (player and player.lock_target == self)) and (vcam == null or vcam.global_position.distance_to(bar.global_position) > 2.0)   # not in your face when knocked at the camera
 	if bar.visible:
 		var f := clampf(stats.hp / stats.max_hp(), 0.0, 1.0)
+		if vcam:
+			bar.global_basis = vcam.global_basis           # face the screen (a billboard material would ignore the scaling below)
 		bar_fg.scale.x = maxf(f, 0.001)
-		bar_fg.position.x = -(1.0 - f) * (bar_fg.mesh as QuadMesh).size.x * 0.5 * 0.0
+		bar_fg.position.x = -(1.0 - f) * bar_w * 0.5     # drains from the right
+		if chip < f:
+			chip = f
+		if chip > f:
+			chip_wait -= dt
+			if chip_wait <= 0.0:
+				chip = move_toward(chip, f, dt * 0.8)
+		else:
+			chip_wait = 0.45
+		bar_chip.scale.x = maxf(chip, 0.001)
+		bar_chip.position.x = -(1.0 - chip) * bar_w * 0.5
