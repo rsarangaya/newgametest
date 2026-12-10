@@ -49,22 +49,35 @@ func _mult(k: String) -> float:
 func passive() -> String:
 	return str(info().get("passive", {}).get("id", ""))
 
-func max_hp() -> float: return (60.0 + base.VIT * 12.0 + level * 8.0) * _mult("hp")
+# a passive of this class or of any class before it in its line (a Monk keeps the Acolyte's Blessing)
+func has_passive(id: String) -> bool:
+	if cls == "":
+		return false
+	for c in Classes.lineage(cls):
+		if str(Classes.info(c).get("passive", {}).get("id", "")) == id:
+			return true
+	return false
+func _mastery() -> float: return 1.1 if has_passive("mastery") else 1.0
+
+func max_hp() -> float: return (60.0 + base.VIT * 12.0 + level * 8.0) * _mult("hp") * _mastery()
 func max_mp() -> float: return (20.0 + base.INT * 8.0 + base.MND * 3.0) * _mult("mp")
 func max_sp() -> float: return (80.0 + base.AGI * 4.0) * _mult("sp")
 func patk() -> float:
 	var a: float = (4.0 + base.STR * 2.2 + weapon_atk + level) * atk_buff
-	if passive() == "battle_spirit" and max_hp() > 0.0:          # Warrior: up to +30% as HP falls
+	if has_passive("valor"):                                     # Knight
+		a *= 1.15
+	a *= _mastery()
+	if has_passive("battle_spirit") and max_hp() > 0.0:          # Swordsman line: up to +30% as HP falls
 		a *= 1.0 + 0.3 * (1.0 - clampf(hp / max_hp(), 0.0, 1.0))
 	return a
-func matk() -> float: return 4.0 + base.INT * 2.4 + level
+func matk() -> float: return (4.0 + base.INT * 2.4 + level) * (1.15 if has_passive("spell_mastery") else 1.0) * _mastery()
 func pdef() -> float: return (base.VIT * 1.2 + armor) * def_buff
 func mdef() -> float: return base.MND * 1.4
 func crit() -> float:
 	var c: float = 0.05 + base.DEX * 0.004 + base.LUK * 0.002
-	match passive():
-		"hawk_eye": c += 0.05
-		"shadow_step": c += 0.03
+	for k in [["hawk_eye", 0.05], ["shadow_step", 0.03], ["keen_eye", 0.05], ["lethal", 0.05]]:
+		if has_passive(k[0]):
+			c += k[1]
 	return c
 func xp_next() -> int: return int(30.0 * pow(level, 1.55))
 
@@ -80,8 +93,10 @@ func proficiency() -> float:
 func over_armoured() -> bool:
 	return cls != "" and Classes.heavier(armor_weight, str(info().get("armour", "heavy")))
 func move_mult() -> float: return 0.9 if over_armoured() else 1.0
-func block_cost() -> float: return 0.6 if passive() == "guardian" else 1.0
-func heal_mult() -> float: return 1.2 if passive() == "blessing" else 1.0
+func block_cost() -> float: return 0.6 if has_passive("guardian") else 1.0
+func heal_mult() -> float: return (1.2 if has_passive("blessing") else 1.0) * (1.2 if has_passive("devotion") else 1.0)
+func mp_cost() -> float: return 0.8 if has_passive("insight") else 1.0
+func gold_mult() -> float: return 1.25 if has_passive("plunder") else 1.0
 
 # damage dealt by `attacker` with power multiplier `mult` of `type`; returns [amount, crit]
 static func roll(attacker, defender, mult: float, type: String) -> Array:
@@ -134,8 +149,8 @@ func gain_xp(n: int) -> int:
 	return ups
 
 func regen(dt: float, fighting: bool) -> void:
-	var sp_rate := (18.0 if fighting else 30.0) * (0.7 if over_armoured() else 1.0)
+	var sp_rate := (18.0 if fighting else 30.0) * (0.7 if over_armoured() else 1.0) * (1.3 if has_passive("rhythm") else 1.0)
 	sp = minf(max_sp(), sp + dt * sp_rate)
-	mp = minf(max_mp(), mp + dt * (0.6 + base.MND * 0.08) * (1.6 if passive() == "mana_flow" else 1.0))
+	mp = minf(max_mp(), mp + dt * (0.6 + base.MND * 0.08) * (1.6 if has_passive("mana_flow") else 1.0))
 	if not fighting:
 		hp = minf(max_hp(), hp + dt * (1.0 + base.VIT * 0.15))

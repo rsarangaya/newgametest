@@ -58,31 +58,36 @@ Every town has some of these, and cities have all of them:
 
 The class is who you are in this world: it sets your stat growth, what you fight with, what you wear, your skills and your look. It is shown at the top of the status window, on the guild card and over your head when appraised.
 
-**Getting a class.** You arrive with no class ("Wanderer": any weapon at reduced power, no arts). The first quest in Aldwick is registering at the Adventurer's Guild: you touch the appraisal crystal, which reads your aptitudes (from your starting stats and how you played the tutorial: lots of sword hits raise Warrior and Knight, dodging raises Rogue and Monk, and so on) and shows every base class with an aptitude grade from S to F. You choose freely; a high grade gives a small starting bonus (+2 to that class's main stat). Registering also gives the class's starter outfit and weapon.
+**Getting a class.** You arrive with no class ("Wanderer": any weapon at reduced power, no arts). The first quest in Aldwick is registering at the Adventurer's Guild: you touch the appraisal crystal, which reads your aptitudes (from your starting stats and how you played the tutorial: lots of sword hits raise the Swordsman, dodging raises the Thief, and so on) and shows every base class with an aptitude grade from S to F. You choose freely; a high grade gives a small starting bonus (+2 to that class's main stat). Registering also gives the class's starter outfit and weapon.
 
-**Base classes (tier 1, from level 1)**
+**The class tree (decided 2026-12-10, after Ragnarok Online's jobs).** The owner asked for upgrades like "swordsman -> knight, cleric -> priest -> monk", with Ragnarok as the reference: there, a Novice takes a first job at job level 10, each first job splits into two second jobs at job level 40-50 (Acolyte -> Priest or Monk, Swordman -> Knight or Crusader...), and later rebirth and third jobs; skills carry over. Here: Wanderer -> one of **six first classes** at registration -> at **class level 20** one of **two upgrades** -> at **class level 40** that upgrade's **master class**. Names that are Ragnarok's own (Lord Knight, Champion, Stalker, Assassin Cross...) are not used; generic ones are fine (owner, 2026-12-10).
 
-| Class | Role | Main stats | Weapons (full power) | Armour | Class passive | Signature arts (first skills) |
-|---|---|---|---|---|---|---|
-| Warrior | Melee damage | STR, VIT | Sword, greatsword, axe, battle axe | Heavy | Battle Spirit: damage rises as HP falls | Power Slash, Whirlwind, War Cry |
-| Knight | Defender | VIT, STR | Sword, spear, mace + shield | Heavy | Guardian: blocking costs less stamina; taunt pulls enemies | Shield Bash, Parry Counter, Rally (party defence) |
-| Ranger | Ranged | DEX, AGI | Bow, crossbow, dagger | Light | Hawk Eye: aimed shots crit more; see further | Charged Shot, Multishot, Trap |
-| Mage | Elemental magic | INT, MND | Staff, wand, tome | Cloth | Mana Flow: faster MP regen | Fire Bolt, Ice Lance, Thunder (one school at start, more learned) |
-| Cleric | Healer, holy | MND, VIT | Mace, staff, shield | Medium | Blessing: healing also cleanses | Heal, Barrier, Holy Smite |
-| Rogue | Crits, stealth | AGI, LUK, DEX | Dagger, dual daggers, short bow | Light | Shadow Step: backstabs crit; better drops (steal) | Backstab, Smoke Bomb, Steal |
-| Monk | Unarmed combos | AGI, STR | Fists, gauntlets, staff | Light | Flow: chained hits build speed | Rush Combo, Ki Blast, Counter Stance |
-| Tamer | Monster partner | LUK, MND | Whip, short bow, dagger | Light | Beast Bond: taming always works on weakened monsters; tamed monsters fight beside you | Tame, Command (attack/guard), Beast Heal |
+| First class (tier 1) | Upgrade (tier 2, class Lv 20) | Master (tier 3, class Lv 40) |
+|---|---|---|
+| Swordsman | Knight (two-handed offence) / Guardian (shield, defence) | Grand Knight / Paladin |
+| Mage | Wizard (destruction) / Sage (scholar, utility) | Archmage / Elder Sage |
+| Archer | Hunter (traps, hawk) / Bard (songs) | Warden / Skald |
+| Acolyte | Priest (healing) / Monk (fists, ki) | Oracle / Grandmaster |
+| Thief | Assassin (lethal strikes) / Rogue (tricks, plunder) | Shadow / Trickster |
+| Tamer | Beast Lord (big beasts) / Summoner (spirits) | Beast King / Spirit Caller |
 
-- **Growth:** each class adds its own automatic stat growth per level (Warrior +2 STR +1 VIT ...) on top of the 3 free points, and scales max HP, MP and stamina differently (Knight most HP, Mage most MP).
+| First class | Main stats | Weapons (full power) | Armour | Passive | Arts |
+|---|---|---|---|---|---|
+| Swordsman | STR, VIT | Sword, greatsword, axe, battle axe, spear, shield | Heavy | Battle Spirit: damage rises as HP falls | Power Slash, Whirlwind, War Cry |
+| Mage | INT, MND | Staff, wand, tome | Cloth | Mana Flow: faster MP regen | Fire Bolt, Ice Lance, Thunder |
+| Archer | DEX, AGI | Bow, crossbow, dagger | Light | Hawk Eye: aimed shots crit more | Charged Shot, Multishot, Trap |
+| Acolyte | MND, VIT | Mace, staff, shield, fists | Medium | Blessing: healing stronger, cleanses | Heal, Barrier, Holy Smite |
+| Thief | AGI, LUK, DEX | Dagger, dual daggers, short bow | Light | Shadow Step: backstabs crit | Backstab, Smoke Bomb, Steal |
+| Tamer | LUK, MND | Whip, short bow, dagger | Light | Beast Bond: tamed monsters fight beside you | Tame, Command, Beast Heal |
+
+- **What an upgrade brings:** its own growth, multipliers, weapons and armour, a new passive (Knight Valor +15% attack, Guardian Bulwark cheaper blocking, Wizard Spell Mastery +15% magic, Sage Insight arts cost 20% less MP, Hunter Keen Eye and Assassin Lethal +5% crit, Bard Rhythm faster stamina, Priest Devotion +20% healing, Monk Flow, Rogue Plunder +25% gold, Beast Lord and Summoner partner passives), and three new arts. **Everything learned before is kept:** the arts of every class in the line (hotbar 3 -> 6 -> 9, keys 1-9) and their passives. A master class keeps its upgrade's weapons, gets +1 more growth in its main stat, the Mastery passive (+10% HP, attack, magic) and three more arts.
+- **Arts built so far:** all six first classes except the Tamer, plus the Guardian and the Monk. The other upgrades' and masters' arts are named and show "soon" on the hotbar.
+- **Promotion:** at the guild (the receptionist: "Class upgrade" on the card), once the class level is reached; the guild-rank requirement (D for the upgrade, B for the master) and a promotion exam / master trial quest come with the quest system (Phase 4).
+- **Growth:** each class adds its own automatic stat growth per level on top of the 3 free points, and scales max HP, MP and stamina differently.
 - **Proficiency:** class weapons hit at full power and unlock their arts; other weapons can be used at -30% damage and without arts. Armour heavier than the class allows slows movement and stamina regen.
-- **Moveset:** each class has its own controls on top of the shared movement: Knight raises a shield and parries; Ranger has an aim mode (hold block to aim, attack to shoot); Mage and Cleric have a cast mode with a spell hotbar; Rogue can crouch-sneak for backstabs; Monk chains light hits into finishers; Tamer gives its monster orders.
+- **Moveset:** each class has its own controls on top of the shared movement: Guardian raises a shield and parries; Archer has an aim mode (hold block to aim, attack to shoot); Mage and Acolyte cast with a hotbar; Thief can crouch-sneak for backstabs; Monk chains punches; Tamer gives its monster orders.
 
-**Advanced classes (tier 2: level 20, guild rank D, a promotion exam quest).** Each base class branches in two:
-Warrior → Berserker or Weapon Master; Knight → Paladin (holy) or Guardian (fortress); Ranger → Sniper or Hunter (with a hawk or wolf); Mage → Elementalist (all elements) or Sorcerer (dark, curses); Cleric → Priest (healing) or Inquisitor (holy offence); Rogue → Assassin or Treasure Hunter; Monk → Martial Master or Ki Sage (magic fists); Tamer → Beast Lord (rides and fights with big monsters) or Summoner (calls spirits).
-
-**Master classes (tier 3: level 40, rank B, a master trial).** One per advanced class, for example Sword Saint, Holy Knight, Bulwark, Archmage, Saint, Shadow, Beast King. Each brings an ultimate art.
-
-**Hidden classes (the isekai surprise).** Never listed until unlocked; the appraisal crystal reveals them when conditions are met: Magic Swordsman (sword skill 20 + a magic school at 10), Sage (four magic schools at 10), Dragon Knight (Knight line + tame a wyvern), Hero (main story). These are strong but have unusual requirements.
+**Hidden classes (the isekai surprise).** Never listed until unlocked; the appraisal crystal reveals them when conditions are met: Magic Swordsman (sword skill 20 + a magic school at 10), Magus (four magic schools at 10), Dragon Knight (Knight line + tame a wyvern), Hero (main story). These are strong but have unusual requirements.
 
 **Subclass (from tier 2).** Pick any other class you have reached level 10 in as a subclass: you get its weapon proficiencies and its tier-1 skills at 70% power, but not its passive or stat growth.
 
@@ -90,7 +95,7 @@ Warrior → Berserker or Weapon Master; Knight → Paladin (holy) or Guardian (f
 
 **Ties to the other systems.** Gear has class proficiencies and class-flavoured looks; **shops sell everything, not just your class's gear**: any weapon or armour can be bought (for a future class change, a subclass, companions, or to use at reduced power), and the shop marks items your current class is proficient with (and those a companion could use); what a shop stocks depends on the town and region, not on your class; guild quests can ask for a class ("Knights wanted for escort"); party companions use the same classes, with synergy bonuses for a balanced party (front line + ranged + healer); human enemies (bandits, knights of a rival order) use the same classes and their AI follows the class; appraisal shows an enemy's class and level.
 
-**Arts in game since 2026-12-10:** Warrior, Knight, Mage, Cleric, Ranger, Rogue, Monk (scripts/arts.gd, keys 1–3, hotbar; spells and arrows as projectiles with damage types, burn/chill/blind statuses, traps, a shadow step, punches with Flow); the Tamer shows its arts as "soon" (needs the ally system). **Data.** `godot/scripts/classes.gd` (in place since 2026-12-09; skill trees, tier-2/3 growth and outfits still to fill in): growth per level, HP/MP/stamina multipliers, proficiencies, armour weight, passive, skill tree, tier, branch, requirements, starter kit and outfit. New classes are data, not code.
+**Arts in game since 2026-12-10:** Swordsman, Guardian, Mage, Acolyte, Archer, Thief, Monk (scripts/arts.gd, keys 1-9 by class line; spells and arrows as projectiles with damage types, burn/chill/blind statuses, traps, a shadow step, punches with Flow); the rest show "soon". **Data.** `godot/scripts/classes.gd` (in place since 2026-12-09; skill trees, tier-2/3 growth and outfits still to fill in): growth per level, HP/MP/stamina multipliers, proficiencies, armour weight, passive, skill tree, tier, branch, requirements, starter kit and outfit. New classes are data, not code.
 
 ### Levelling
 - XP from kills, quests, discovery and crafting. Level cap 60, smooth curve. Your current class also gains class XP (see Classes).

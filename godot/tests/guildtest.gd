@@ -1,6 +1,6 @@
 extends SceneTree
 # Windowed: plays the guild registration with real key presses and mouse clicks (Input.parse_input_event): walk up to the desk,
-# E to talk, Register, type a name, touch the crystal (the player has fought a lot first, so it should flare S), pick Knight
+# E to talk, Register, type a name, touch the crystal (the player has fought a lot first, so it should flare S), pick Swordsman
 # in the appraisal, confirm, read the guild card and the system messages, talk again, Esc out, and a save/load round trip
 # (the real save file is backed up and put back). Screenshots go to <dir>.
 # Run: godot --path godot -s res://tests/guildtest.gd -- <dir>
@@ -149,14 +149,14 @@ func _run() -> void:
 	check(said >= 2, "onlookers react")
 	await shot("07_onlookers")
 	await wait(1.0)
-	check(g.open and find_button("class_knight") != null, "the appraisal lists the classes")
+	check(g.open and find_button("class_swordsman") != null, "the appraisal lists the classes")
 	await shot("08_appraisal")
-	await click("class_knight")
-	check(g.picked == "knight" and g.detail.text.contains("Knight"), "picking Knight shows its details")
-	await shot("09_knight")
-	await click("Choose Knight")
+	await click("class_swordsman")
+	check(g.picked == "swordsman" and g.detail.text.contains("Swordsman") and g.detail.text.contains("Knight or Guardian"), "picking Swordsman shows its details and its upgrades")
+	await shot("09_swordsman")
+	await click("Choose Swordsman")
 	await click("Yes, register")
-	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "F" and p.guild.get("name", "") == "Aria", "registered: Knight, rank F, card in Aria's name")
+	check(p.stats.cls == "swordsman" and p.guild.get("rank", "") == "F" and p.guild.get("name", "") == "Aria", "registered: Swordsman, rank F, card in Aria's name")
 	await wait(0.2)
 	check(main.hud_node.feed_items.size() >= 2, "system messages in the feed (%d)" % main.hud_node.feed_items.size())
 	await shot("10_card")
@@ -176,6 +176,26 @@ func _run() -> void:
 	await shot("12_status")
 	check(main.hud_node.status_lines.text.contains("Guild rank F"), "status window shows the guild rank")
 	await tap(KEY_TAB)
+	# class upgrade at the guild: too low a level shows the paths; at class level 20 "Become Knight"
+	p.stats.class_levels.swordsman.lv = 5
+	g.talk()
+	await wait(0.3)
+	await click("Class upgrade")
+	await wait(0.2)
+	check(g.open and find_button("Become Knight") == null and g.box.find_child("up_knight", true, false) != null, "below class Lv 20: the upgrades are shown but locked")
+	p.stats.class_levels.swordsman.lv = 20
+	await click("Back")
+	await click("Class upgrade")
+	await wait(0.2)
+	await shot("13_upgrade")
+	await click("Become Knight")
+	await wait(0.3)
+	check(p.stats.cls == "knight" and p.stats.has_passive("battle_spirit") and p.stats.weapon_kind == "greatsword", "promoted: Knight, keeps Battle Spirit, greatsword in hand")
+	check(p.arts_bar().size() == 6 and p.arts_bar()[0][0] == "power_slash", "the Knight keeps the Swordsman's arts (hotbar of 6)")
+	await shot("14_knight")
+	await click("Close")
+	await wait(0.6)
+	await shot("15_knight_hotbar")
 	# save and load: back up the real save first
 	var path := ProjectSettings.globalize_path(SaveGame.PATH)
 	var had := FileAccess.file_exists(SaveGame.PATH)
@@ -186,6 +206,18 @@ func _run() -> void:
 	p.player_name = ""
 	SaveGame.load_into(p)
 	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "F" and p.player_name == "Aria", "save and load keep the class, name and card")
+	# an old save (version 3, the Knight was a first class) comes back as a Swordsman with its level
+	var f3 := FileAccess.open(SaveGame.PATH, FileAccess.READ)
+	var d3: Dictionary = JSON.parse_string(f3.get_as_text())
+	f3.close()
+	d3.version = 3
+	d3["class"] = "knight"
+	d3.class_levels = {"knight": {"lv": 7, "xp": 0}, "warrior": {"lv": 3, "xp": 0}}
+	f3 = FileAccess.open(SaveGame.PATH, FileAccess.WRITE)
+	f3.store_string(JSON.stringify(d3))
+	f3.close()
+	SaveGame.load_into(p)
+	check(p.stats.cls == "swordsman" and p.stats.class_level() == 7, "an old Knight save loads as a Swordsman, class Lv 7")
 	if had:
 		var f := FileAccess.open(SaveGame.PATH, FileAccess.WRITE)
 		f.store_buffer(backup)

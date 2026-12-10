@@ -7,7 +7,11 @@ extends RefCounted
 # weapons:   kinds used at full power (others hit at OFF_CLASS power and without arts); Wanderer uses everything at WANDERER power
 # armour:    the heaviest armour worn without penalty (cloth < light < medium < heavy)
 # passive:   id (stats.gd implements the stat ones), name, text
-# arts:      signature arts (first skills); branches: the two tier-2 classes; starter: kit given at registration
+# arts:      the class's three arts; branches: what it can be promoted to; starter: the gear it carries; from: the class before
+#
+# The tree (after Ragnarok Online's jobs, PLANS.md "Classes"): Wanderer -> one of six first classes at registration -> at class
+# level 20 one of two upgrades (Swordsman -> Knight or Guardian, Acolyte -> Priest or Monk...) -> at class level 40 its master
+# class. A promoted class keeps the arts and passives of the classes before it (hotbar 3 -> 6 -> 9).
 # apt:       how the appraisal crystal scores aptitude: stat weights and play counters (see aptitude())
 
 const OFF_CLASS := 0.7
@@ -20,83 +24,131 @@ const BASE := {
 		"hp": 1.0, "mp": 1.0, "sp": 1.0, "weapons": [], "armour": "heavy",
 		"passive": {"id": "", "name": "-", "text": "Any weapon at reduced power, no arts. Register at a guild to choose a class."},
 		"arts": [], "branches": [], "starter": {"weapon": "sword"}},
-	"warrior": {"name": "Warrior", "tier": 1, "role": "Melee damage", "main": ["STR", "VIT"], "growth": {"STR": 2, "VIT": 1},
-		"hp": 1.2, "mp": 0.6, "sp": 1.1, "weapons": ["sword", "greatsword", "axe", "battleaxe"], "armour": "heavy",
+	# ---- tier 1: the six first classes (chosen at registration) ----
+	"swordsman": {"name": "Swordsman", "tier": 1, "role": "Melee fighter", "main": ["STR", "VIT"], "growth": {"STR": 2, "VIT": 1},
+		"hp": 1.25, "mp": 0.6, "sp": 1.1, "weapons": ["sword", "greatsword", "axe", "battleaxe", "spear", "shield"], "armour": "heavy",
 		"passive": {"id": "battle_spirit", "name": "Battle Spirit", "text": "Damage rises as HP falls (up to +30%)."},
-		"arts": ["Power Slash", "Whirlwind", "War Cry"], "branches": ["berserker", "weapon_master"],
-		"starter": {"weapon": "sword", "outfit": "warrior"},
-		"apt": {"stats": {"STR": 2.0, "VIT": 1.0}, "play": {"hits": 1.0, "kills": 1.0}}},
-	"knight": {"name": "Knight", "tier": 1, "role": "Defender", "main": ["VIT", "STR"], "growth": {"VIT": 2, "STR": 1},
-		"hp": 1.35, "mp": 0.6, "sp": 1.0, "weapons": ["sword", "spear", "mace", "shield"], "armour": "heavy",
-		"passive": {"id": "guardian", "name": "Guardian", "text": "Blocking costs 40% less stamina; taunts pull enemies."},
-		"arts": ["Shield Bash", "Parry Counter", "Rally"], "branches": ["paladin", "guardian"],
-		"starter": {"weapon": "sword", "offhand": "shield", "outfit": "knight"},
-		"apt": {"stats": {"VIT": 2.0, "STR": 1.0}, "play": {"hits": 0.6, "blocks": 1.5}}},
-	"ranger": {"name": "Ranger", "tier": 1, "role": "Ranged", "main": ["DEX", "AGI"], "growth": {"DEX": 2, "AGI": 1},
-		"hp": 0.95, "mp": 0.8, "sp": 1.1, "weapons": ["bow", "crossbow", "dagger"], "armour": "light",
-		"passive": {"id": "hawk_eye", "name": "Hawk Eye", "text": "+5% crit chance (more on aimed shots); see further."},
-		"arts": ["Charged Shot", "Multishot", "Trap"], "branches": ["sniper", "hunter"],
-		"starter": {"weapon": "dagger", "offhand": "bow", "outfit": "ranger"},
-		"apt": {"stats": {"DEX": 2.0, "AGI": 1.0}, "play": {"distance": 1.0}}},
+		"arts": ["Power Slash", "Whirlwind", "War Cry"], "branches": ["knight", "guardian"],
+		"starter": {"weapon": "sword", "outfit": "swordsman"},
+		"apt": {"stats": {"STR": 2.0, "VIT": 1.0}, "play": {"hits": 1.0, "kills": 1.0, "blocks": 0.6}}},
 	"mage": {"name": "Mage", "tier": 1, "role": "Elemental magic", "main": ["INT", "MND"], "growth": {"INT": 2, "MND": 1},
 		"hp": 0.8, "mp": 1.5, "sp": 0.85, "weapons": ["staff", "wand", "tome"], "armour": "cloth",
 		"passive": {"id": "mana_flow", "name": "Mana Flow", "text": "MP regenerates 60% faster."},
-		"arts": ["Fire Bolt", "Ice Lance", "Thunder"], "branches": ["elementalist", "sorcerer"],
+		"arts": ["Fire Bolt", "Ice Lance", "Thunder"], "branches": ["wizard", "sage"],
 		"starter": {"weapon": "staff", "outfit": "mage"},
 		"apt": {"stats": {"INT": 2.0, "MND": 1.0}, "play": {"spells": 1.5}}},
-	"cleric": {"name": "Cleric", "tier": 1, "role": "Healer, holy", "main": ["MND", "VIT"], "growth": {"MND": 2, "VIT": 1},
-		"hp": 1.0, "mp": 1.3, "sp": 0.9, "weapons": ["mace", "staff", "shield"], "armour": "medium",
+	"archer": {"name": "Archer", "tier": 1, "role": "Ranged", "main": ["DEX", "AGI"], "growth": {"DEX": 2, "AGI": 1},
+		"hp": 0.95, "mp": 0.8, "sp": 1.1, "weapons": ["bow", "crossbow", "dagger"], "armour": "light",
+		"passive": {"id": "hawk_eye", "name": "Hawk Eye", "text": "+5% crit chance (more on aimed shots); see further."},
+		"arts": ["Charged Shot", "Multishot", "Trap"], "branches": ["hunter", "bard"],
+		"starter": {"weapon": "dagger", "offhand": "bow", "outfit": "archer"},
+		"apt": {"stats": {"DEX": 2.0, "AGI": 1.0}, "play": {"distance": 1.0}}},
+	"acolyte": {"name": "Acolyte", "tier": 1, "role": "Healer, holy", "main": ["MND", "VIT"], "growth": {"MND": 2, "VIT": 1},
+		"hp": 1.0, "mp": 1.3, "sp": 0.95, "weapons": ["mace", "staff", "shield", "fists", "gauntlets"], "armour": "medium",
 		"passive": {"id": "blessing", "name": "Blessing", "text": "Healing is 20% stronger and also cleanses."},
-		"arts": ["Heal", "Barrier", "Holy Smite"], "branches": ["priest", "inquisitor"],
-		"starter": {"weapon": "mace", "offhand": "buckler", "outfit": "cleric"},
-		"apt": {"stats": {"MND": 2.0, "VIT": 1.0}, "play": {"spells": 0.8, "talks": 1.0}}},
-	"rogue": {"name": "Rogue", "tier": 1, "role": "Crits, stealth", "main": ["AGI", "LUK", "DEX"], "growth": {"AGI": 1, "LUK": 1, "DEX": 1},
+		"arts": ["Heal", "Barrier", "Holy Smite"], "branches": ["priest", "monk"],
+		"starter": {"weapon": "mace", "offhand": "buckler", "outfit": "acolyte"},
+		"apt": {"stats": {"MND": 2.0, "VIT": 1.0}, "play": {"spells": 0.8, "talks": 1.0, "climbs": 0.3}}},
+	"thief": {"name": "Thief", "tier": 1, "role": "Crits, stealth", "main": ["AGI", "LUK", "DEX"], "growth": {"AGI": 1, "LUK": 1, "DEX": 1},
 		"hp": 0.9, "mp": 0.8, "sp": 1.2, "weapons": ["dagger", "dual_daggers", "shortbow"], "armour": "light",
 		"passive": {"id": "shadow_step", "name": "Shadow Step", "text": "+3% crit chance, backstabs always crit; better drops."},
-		"arts": ["Backstab", "Smoke Bomb", "Steal"], "branches": ["assassin", "treasure_hunter"],
-		"starter": {"weapon": "dagger", "outfit": "rogue"},
+		"arts": ["Backstab", "Smoke Bomb", "Steal"], "branches": ["assassin", "rogue"],
+		"starter": {"weapon": "dagger", "outfit": "thief"},
 		"apt": {"stats": {"AGI": 1.2, "LUK": 1.0, "DEX": 0.8}, "play": {"dodges": 1.2, "slides": 0.6}}},
-	"monk": {"name": "Monk", "tier": 1, "role": "Unarmed combos", "main": ["AGI", "STR"], "growth": {"AGI": 2, "STR": 1},
-		"hp": 1.05, "mp": 0.8, "sp": 1.25, "weapons": ["fists", "gauntlets", "staff"], "armour": "light",
-		"passive": {"id": "flow", "name": "Flow", "text": "Chained hits build attack speed."},
-		"arts": ["Rush Combo", "Ki Blast", "Counter Stance"], "branches": ["martial_master", "ki_sage"],
-		"starter": {"weapon": "gauntlets", "outfit": "monk"},
-		"apt": {"stats": {"AGI": 2.0, "STR": 1.0}, "play": {"dodges": 1.0, "hits": 0.6, "climbs": 0.6}}},
 	"tamer": {"name": "Tamer", "tier": 1, "role": "Monster partner", "main": ["LUK", "MND"], "growth": {"LUK": 2, "MND": 1},
 		"hp": 0.95, "mp": 1.0, "sp": 1.0, "weapons": ["whip", "shortbow", "dagger"], "armour": "light",
 		"passive": {"id": "beast_bond", "name": "Beast Bond", "text": "Taming always works on weakened monsters; tamed monsters fight beside you."},
 		"arts": ["Tame", "Command", "Beast Heal"], "branches": ["beast_lord", "summoner"],
 		"starter": {"weapon": "whip", "outfit": "tamer"},
 		"apt": {"stats": {"LUK": 2.0, "MND": 1.0}, "play": {"talks": 1.0, "kills": 0.4}}},
+	# ---- tier 2: upgrades (class level 20 at a guild); each keeps the arts and passive of the class before it ----
+	"knight": {"name": "Knight", "tier": 2, "from": "swordsman", "role": "Two-handed offence", "main": ["STR", "VIT"], "growth": {"STR": 2, "VIT": 1, "AGI": 1},
+		"hp": 1.35, "mp": 0.6, "sp": 1.15, "weapons": ["sword", "greatsword", "spear", "axe", "battleaxe"], "armour": "heavy",
+		"passive": {"id": "valor", "name": "Valor", "text": "+15% physical attack."},
+		"arts": ["Lance Charge", "Earthsplitter", "Valiant Roar"], "branches": ["grand_knight"],
+		"starter": {"weapon": "greatsword", "outfit": "knight"}},
+	"guardian": {"name": "Guardian", "tier": 2, "from": "swordsman", "role": "Shield and defence", "main": ["VIT", "STR"], "growth": {"VIT": 2, "STR": 1, "MND": 1},
+		"hp": 1.45, "mp": 0.7, "sp": 1.05, "weapons": ["sword", "spear", "mace", "shield"], "armour": "heavy",
+		"passive": {"id": "guardian", "name": "Bulwark", "text": "Blocking costs 40% less stamina; taunts pull enemies."},
+		"arts": ["Shield Bash", "Parry Counter", "Rally"], "branches": ["paladin"],
+		"starter": {"weapon": "sword", "offhand": "shield", "outfit": "guardian"}},
+	"wizard": {"name": "Wizard", "tier": 2, "from": "mage", "role": "Destructive magic", "main": ["INT", "MND"], "growth": {"INT": 3, "MND": 1},
+		"hp": 0.8, "mp": 1.6, "sp": 0.85, "weapons": ["staff", "wand", "tome"], "armour": "cloth",
+		"passive": {"id": "spell_mastery", "name": "Spell Mastery", "text": "+15% magic attack."},
+		"arts": ["Meteor", "Blizzard", "Chain Lightning"], "branches": ["archmage"],
+		"starter": {"weapon": "staff", "outfit": "wizard"}},
+	"sage": {"name": "Sage", "tier": 2, "from": "mage", "role": "Scholar of magic", "main": ["INT", "DEX"], "growth": {"INT": 2, "DEX": 1, "MND": 1},
+		"hp": 0.9, "mp": 1.5, "sp": 0.95, "weapons": ["tome", "staff", "wand", "dagger"], "armour": "light",
+		"passive": {"id": "insight", "name": "Insight", "text": "Arts cost 20% less MP."},
+		"arts": ["Earth Spike", "Dispel", "Mana Shield"], "branches": ["elder_sage"],
+		"starter": {"weapon": "tome", "outfit": "sage"}},
+	"hunter": {"name": "Hunter", "tier": 2, "from": "archer", "role": "Traps and a hawk", "main": ["DEX", "AGI"], "growth": {"DEX": 2, "AGI": 1, "LUK": 1},
+		"hp": 1.0, "mp": 0.8, "sp": 1.15, "weapons": ["bow", "crossbow", "dagger"], "armour": "light",
+		"passive": {"id": "keen_eye", "name": "Keen Eye", "text": "+5% more crit chance."},
+		"arts": ["Falcon Strike", "Blast Trap", "Rain of Arrows"], "branches": ["warden"],
+		"starter": {"weapon": "dagger", "offhand": "bow", "outfit": "hunter"}},
+	"bard": {"name": "Bard", "tier": 2, "from": "archer", "role": "Songs that aid and hinder", "main": ["DEX", "MND"], "growth": {"DEX": 1, "MND": 2, "AGI": 1},
+		"hp": 0.95, "mp": 1.2, "sp": 1.1, "weapons": ["bow", "shortbow", "dagger"], "armour": "light",
+		"passive": {"id": "rhythm", "name": "Rhythm", "text": "Stamina regenerates 30% faster."},
+		"arts": ["War Song", "Lullaby", "Discord"], "branches": ["skald"],
+		"starter": {"weapon": "dagger", "offhand": "shortbow", "outfit": "bard"}},
+	"priest": {"name": "Priest", "tier": 2, "from": "acolyte", "role": "Healing and protection", "main": ["MND", "INT"], "growth": {"MND": 3, "INT": 1},
+		"hp": 1.0, "mp": 1.5, "sp": 0.95, "weapons": ["mace", "staff", "shield"], "armour": "medium",
+		"passive": {"id": "devotion", "name": "Devotion", "text": "Healing is a further 20% stronger."},
+		"arts": ["Sanctuary", "Purify", "Revive"], "branches": ["oracle"],
+		"starter": {"weapon": "mace", "offhand": "buckler", "outfit": "priest"}},
+	"monk": {"name": "Monk", "tier": 2, "from": "acolyte", "role": "Unarmed combos", "main": ["AGI", "STR"], "growth": {"AGI": 2, "STR": 1, "MND": 1},
+		"hp": 1.1, "mp": 0.9, "sp": 1.25, "weapons": ["fists", "gauntlets", "staff"], "armour": "light",
+		"passive": {"id": "flow", "name": "Flow", "text": "Chained hits build attack speed."},
+		"arts": ["Rush Combo", "Ki Blast", "Counter Stance"], "branches": ["grandmaster"],
+		"starter": {"weapon": "gauntlets", "outfit": "monk"}},
+	"assassin": {"name": "Assassin", "tier": 2, "from": "thief", "role": "Lethal strikes", "main": ["AGI", "DEX"], "growth": {"AGI": 2, "DEX": 1, "LUK": 1},
+		"hp": 0.95, "mp": 0.8, "sp": 1.25, "weapons": ["dagger", "dual_daggers"], "armour": "light",
+		"passive": {"id": "lethal", "name": "Lethal", "text": "+5% more crit chance."},
+		"arts": ["Venom Blade", "Shadow Cloak", "Twin Fang"], "branches": ["shadow"],
+		"starter": {"weapon": "dual_daggers", "offhand": "dagger", "outfit": "assassin"}},
+	"rogue": {"name": "Rogue", "tier": 2, "from": "thief", "role": "Tricks and plunder", "main": ["LUK", "AGI"], "growth": {"LUK": 2, "AGI": 1, "DEX": 1},
+		"hp": 1.0, "mp": 0.85, "sp": 1.2, "weapons": ["dagger", "shortbow", "sword"], "armour": "light",
+		"passive": {"id": "plunder", "name": "Plunder", "text": "Monsters drop 25% more gold."},
+		"arts": ["Ambush", "Dirty Trick", "Pilfer"], "branches": ["trickster"],
+		"starter": {"weapon": "dagger", "offhand": "shortbow", "outfit": "rogue"}},
+	"beast_lord": {"name": "Beast Lord", "tier": 2, "from": "tamer", "role": "Fights beside big beasts", "main": ["LUK", "STR"], "growth": {"LUK": 2, "STR": 1, "VIT": 1},
+		"hp": 1.1, "mp": 0.9, "sp": 1.1, "weapons": ["whip", "spear", "axe"], "armour": "medium",
+		"passive": {"id": "pack_leader", "name": "Pack Leader", "text": "Tamed monsters hit 20% harder (once tamed partners exist)."},
+		"arts": ["Beast Rage", "Ride", "Roar"], "branches": ["beast_king"],
+		"starter": {"weapon": "whip", "outfit": "beast_lord"}},
+	"summoner": {"name": "Summoner", "tier": 2, "from": "tamer", "role": "Calls spirits", "main": ["MND", "LUK"], "growth": {"MND": 2, "LUK": 1, "INT": 1},
+		"hp": 0.9, "mp": 1.4, "sp": 0.95, "weapons": ["whip", "staff", "tome"], "armour": "cloth",
+		"passive": {"id": "spirit_bond", "name": "Spirit Bond", "text": "Summoned spirits last longer (once spirits exist)."},
+		"arts": ["Spirit Call", "Elemental Pact", "Soul Link"], "branches": ["spirit_caller"],
+		"starter": {"weapon": "whip", "outfit": "summoner"}},
 }
 
-# tier 2: level 20, guild rank D, a promotion exam; tier 3: level 40, rank B, a master trial. Growth and arts to be filled in
-# when promotions are built (Phase 5); listed now so the guild can show the tree.
-const ADVANCED := {
-	"berserker": {"name": "Berserker", "from": "warrior", "master": "warlord"},
-	"weapon_master": {"name": "Weapon Master", "from": "warrior", "master": "sword_saint"},
-	"paladin": {"name": "Paladin", "from": "knight", "master": "holy_knight"},
-	"guardian": {"name": "Guardian", "from": "knight", "master": "bulwark"},
-	"sniper": {"name": "Sniper", "from": "ranger", "master": "deadeye"},
-	"hunter": {"name": "Hunter", "from": "ranger", "master": "beastmaster"},
-	"elementalist": {"name": "Elementalist", "from": "mage", "master": "archmage"},
-	"sorcerer": {"name": "Sorcerer", "from": "mage", "master": "warlock"},
-	"priest": {"name": "Priest", "from": "cleric", "master": "saint"},
-	"inquisitor": {"name": "Inquisitor", "from": "cleric", "master": "templar"},
-	"assassin": {"name": "Assassin", "from": "rogue", "master": "shadow"},
-	"treasure_hunter": {"name": "Treasure Hunter", "from": "rogue", "master": "phantom_thief"},
-	"martial_master": {"name": "Martial Master", "from": "monk", "master": "fist_saint"},
-	"ki_sage": {"name": "Ki Sage", "from": "monk", "master": "enlightened"},
-	"beast_lord": {"name": "Beast Lord", "from": "tamer", "master": "beast_king"},
-	"summoner": {"name": "Summoner", "from": "tamer", "master": "spirit_caller"},
+# tier 3: master classes (class level 40 in the tier-2 class). Same weapons and multipliers as the class before them, a
+# little more growth, the Mastery passive (+10% HP, attack and magic) and three more arts.
+const MASTERS := {
+	"grand_knight": {"name": "Grand Knight", "from": "knight", "arts": ["Dragon Fang", "Sword Storm", "Unbreakable"]},
+	"paladin": {"name": "Paladin", "from": "guardian", "arts": ["Holy Shield", "Judgement", "Aegis"]},
+	"archmage": {"name": "Archmage", "from": "wizard", "arts": ["Starfall", "Absolute Zero", "Mana Burst"]},
+	"elder_sage": {"name": "Elder Sage", "from": "sage", "arts": ["Gravity Well", "Spell Echo", "Arcane Ward"]},
+	"warden": {"name": "Warden", "from": "hunter", "arts": ["Piercing Gale", "Hawk Dive", "Camouflage"]},
+	"skald": {"name": "Skald", "from": "bard", "arts": ["Battle Hymn", "Requiem", "Encore"]},
+	"oracle": {"name": "Oracle", "from": "priest", "arts": ["Divine Light", "Miracle", "Benediction"]},
+	"grandmaster": {"name": "Grandmaster", "from": "monk", "arts": ["Hundred Fists", "Ki Explosion", "Iron Body"]},
+	"shadow": {"name": "Shadow", "from": "assassin", "arts": ["Death Mark", "Shadow Clone", "Silent Kill"]},
+	"trickster": {"name": "Trickster", "from": "rogue", "arts": ["Mirage", "Sleight of Hand", "Grand Heist"]},
+	"beast_king": {"name": "Beast King", "from": "beast_lord", "arts": ["Alpha Call", "Primal Fury", "Bond Shield"]},
+	"spirit_caller": {"name": "Spirit Caller", "from": "summoner", "arts": ["Great Spirit", "Spirit Storm", "Possession"]},
 }
-const ADVANCED_REQ := {"level": 20, "rank": "D"}
-const MASTER_REQ := {"level": 40, "rank": "B"}
+const ADVANCED_REQ := {"level": 20}                    # class level in the tier-1 class (guild rank D and an exam come with quests, Phase 4)
+const MASTER_REQ := {"level": 40}                      # class level in the tier-2 class (rank B and a master trial later)
+# saves from before the tree (2026-12-10): old class ids -> the tier-1 class of their line (levels kept)
+const RENAMED_V3 := {"warrior": "swordsman", "knight": "swordsman", "ranger": "archer", "cleric": "acolyte", "rogue": "thief", "monk": "acolyte"}
 
 # hidden classes: never listed until the appraisal crystal reveals them
 const HIDDEN := {
 	"magic_swordsman": {"name": "Magic Swordsman", "needs": "Sword skill 20 and a magic school at 10"},
-	"sage": {"name": "Sage", "needs": "Four magic schools at 10"},
+	"magus": {"name": "Magus", "needs": "Four magic schools at 10"},
 	"dragon_knight": {"name": "Dragon Knight", "needs": "The Knight line and a tamed wyvern"},
 	"hero": {"name": "Hero", "needs": "The main story"},
 }
@@ -116,8 +168,40 @@ static func gear(id: String) -> Array:
 	var right: String = "sword_2" if id == "wanderer" or id == "" else MODELS.get(kind, "")
 	return [kind, right, MODELS.get(st.get("offhand", ""), "")]
 
+static var _masters := {}
 static func info(id: String) -> Dictionary:
-	return BASE.get(id, BASE.wanderer)
+	if BASE.has(id):
+		return BASE[id]
+	if MASTERS.has(id):                                   # a master: the tier-2 class it comes from, stronger
+		if not _masters.has(id):
+			var m: Dictionary = MASTERS[id]
+			var d: Dictionary = BASE[m.from].duplicate(true)
+			d.name = m.name
+			d.tier = 3
+			d.from = m.from
+			d.arts = m.arts
+			d.branches = []
+			d.role = "Master " + str(d.role).to_lower()
+			d.growth[d.main[0]] = int(d.growth.get(d.main[0], 0)) + 1
+			d.passive = {"id": "mastery", "name": "Mastery", "text": "+10% HP, attack and magic."}
+			_masters[id] = d
+		return _masters[id]
+	return BASE.wanderer
+
+# the line a class belongs to, first class first: "monk" -> ["acolyte", "monk"]; a master has three
+static func lineage(id: String) -> Array:
+	var out := []
+	var c := id
+	while c != "" and (BASE.has(c) or MASTERS.has(c)) and int(info(c).tier) > 0:
+		out.push_front(c)
+		c = str(info(c).get("from", ""))
+	return out
+
+# what a class can be promoted to, and the class level that takes ([] when there is no next step)
+static func next_classes(id: String) -> Array:
+	return info(id).get("branches", [])
+static func promote_level(id: String) -> int:
+	return int(ADVANCED_REQ.level) if int(info(id).get("tier", 0)) == 1 else int(MASTER_REQ.level)
 
 static func base_ids() -> Array:
 	var a := []

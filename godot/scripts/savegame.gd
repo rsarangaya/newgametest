@@ -3,7 +3,8 @@ extends RefCounted
 # money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date.
 
 const PATH := "user://save.json"
-const VERSION := 3                    # 2: class, class levels, play counters; 3: name and guild card
+const VERSION := 4                    # 2: class, class levels, play counters; 3: name and guild card; 4: the class tree
+const Classes := preload("res://scripts/classes.gd")
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -58,8 +59,14 @@ static func load_into(player) -> bool:
 	s.cls = str(d.get("class", "wanderer"))
 	var cl: Dictionary = d.get("class_levels", {})
 	s.class_levels = {}
+	var old := int(d.get("version", 1)) < 4                # before the tree: Warrior, Knight, Ranger... were all first classes
+	if old:
+		s.cls = Classes.RENAMED_V3.get(s.cls, s.cls)
 	for id in cl:
-		s.class_levels[id] = {"lv": int(cl[id].get("lv", 1)), "xp": int(cl[id].get("xp", 0))}
+		var nid: String = Classes.RENAMED_V3.get(id, id) if old else id
+		var e := {"lv": int(cl[id].get("lv", 1)), "xp": int(cl[id].get("xp", 0))}
+		if not s.class_levels.has(nid) or int(s.class_levels[nid].lv) < e.lv:     # two old classes in one line: keep the higher
+			s.class_levels[nid] = e
 	if not s.class_levels.has(s.cls):
 		s.class_levels[s.cls] = {"lv": 1, "xp": 0}
 	if player.has_method("equip_class"):

@@ -265,10 +265,12 @@ func offer(text: String) -> void:
 func _draw_artbar() -> void:
 	var bar: Array = player.arts_bar()
 	var S = load("res://scripts/settings.gd")
+	var w := 160.0 if bar.size() <= 3 else (128.0 if bar.size() <= 6 else 108.0)    # narrower as a promoted class's bar grows
+	artbar.size = Vector2(bar.size() * (w + 8.0) - 8.0 + (bar.size() / 3 - 1) * 10.0, 50)
 	for i in bar.size():
 		var id: String = bar[i][0]
 		var a: Dictionary = bar[i][1]
-		var r := Rect2(i * 168, 0, 160, 50)
+		var r := Rect2(i * (w + 8.0) + (i / 3) * 10.0, 0, w, 50)                # a small gap between each class's three
 		var todo: bool = a.get("todo", false) or id == ""
 		var cd: float = float(player.art_cd.get(id, 0.0))
 		var afford: bool = not todo and player.stats.sp >= float(a.get("sp", 0)) and player.stats.mp >= float(a.get("mp", 0))
@@ -280,7 +282,7 @@ func _draw_artbar() -> void:
 		artbar.draw_rect(r, edge, false, 2.0)
 		var txt := Color(1, 1, 1) if not todo else Color(0.55, 0.6, 0.7)
 		artbar.draw_string(font, r.position + Vector2(8, 19), S.key_name("art%d" % (i + 1)).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.84, 0.48))
-		artbar.draw_string(font, r.position + Vector2(26, 19), str(a.get("name", "-")), HORIZONTAL_ALIGNMENT_LEFT, 130, 15, txt)
+		artbar.draw_string(font, r.position + Vector2(26, 19), str(a.get("name", "-")), HORIZONTAL_ALIGNMENT_LEFT, w - 30.0, 15 if w > 120.0 else 13, txt)
 		var sub := "soon" if todo else ("%.0f s" % ceilf(cd) if cd > 0.0 else ("%d SP" % a.sp if int(a.sp) > 0 else "%d MP" % a.mp))
 		artbar.draw_string(font, r.position + Vector2(26, 40), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.85, 1.0) if afford or todo else Color(1.0, 0.5, 0.45))
 

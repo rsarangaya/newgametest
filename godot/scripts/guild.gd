@@ -413,7 +413,10 @@ func talk() -> void:
 	receptionist.act("talk")
 	player.play.talks += 1
 	if registered():
-		_card("Welcome back, %s! Here's your card. Class changes and quests open up once you've made a name for yourself." % player.guild.name)
+		var nxt: Array = Classes.next_classes(player.stats.cls)
+		var ready: bool = nxt.size() > 0 and player.stats.class_level() >= Classes.promote_level(player.stats.cls)
+		_card(("Welcome back, %s! Your class level is high enough for an upgrade. Shall we look at it?" if ready
+			else "Welcome back, %s! Here's your card. Quests open up once you've made a name for yourself.") % player.guild.name)
 		return
 	_clear()
 	_title("Receptionist")
@@ -502,11 +505,11 @@ func _pick(id: String) -> void:
 		growth.append("+%d %s" % [c.growth[k], k])
 	var br := []
 	for b in c.branches:
-		br.append(Classes.ADVANCED[b].name)
+		br.append(Classes.info(b).name)
 	var w := []
 	for k in c.weapons:
 		w.append(str(k).replace("_", " "))
-	detail.text = "[b][color=#%s]%s  ·  grade %s[/color][/b]\n%s.  Main stats: %s\nPer level: %s (plus 3 free points)\nHP ×%.2f   MP ×%.2f   Stamina ×%.2f\nWeapons: %s\nArmour: up to %s\n[color=#ffd47a]%s:[/color] %s\nFirst arts: %s\nLater: %s (level 20)%s" % [
+	detail.text = "[b][color=#%s]%s  ·  grade %s[/color][/b]\n%s.  Main stats: %s\nPer level: %s (plus 3 free points)\nHP ×%.2f   MP ×%.2f   Stamina ×%.2f\nWeapons: %s\nArmour: up to %s\n[color=#ffd47a]%s:[/color] %s\nFirst arts: %s\nUpgrades: %s (class level 20)%s" % [
 		GRADE_COL[g].to_html(false), c.name, g, c.role, ", ".join(c.main), ", ".join(growth), c.hp, c.mp, c.sp, ", ".join(w), c.armour,
 		c.passive.name, c.passive.text, ", ".join(c.arts), " or ".join(br),
 		("\n[color=#ffd47a]Grade %s: +2 %s on registering.[/color]" % [g, c.main[0]]) if g == "S" or g == "A" else ""]
@@ -548,7 +551,7 @@ func _register() -> void:
 	player.system("Guild card obtained: Rank F")
 	_snd("levelup", -4.0)
 	receptionist.act("talk")
-	_card("Congratulations, %s, you're an adventurer now! Rank F to start: take quests, earn points and you'll climb. Your %s gear is still being prepared." % [player.player_name, c.name])
+	_card("Congratulations, %s, you're an adventurer now! Rank F to start: take quests, earn points and you'll climb. Take this %s gear with you." % [player.player_name, c.name])
 
 func _card(say: String) -> void:
 	_clear()
@@ -575,9 +578,76 @@ func _card(say: String) -> void:
 	head.add_theme_font_size_override("font_size", 18)
 	head.add_theme_color_override("font_color", Color(1.0, 0.84, 0.48))
 	v.add_child(head)
-	var body := _text("Name:  %s\nClass:  %s (class Lv %d, aptitude %s)\nRank:  %s  %s\nLevel:  %d\nGuild points:  %d\nMonsters defeated:  %d\nRegistered:  %s" % [
-		gd.get("name", ""), ci.get("name", ""), st.class_level(), gd.get("grade", "-"), gd.rank, RANKS.get(gd.rank, ""), st.level,
+	var line := []
+	for c in Classes.lineage(st.cls):
+		line.append(Classes.info(c).name)
+	var body := _text("Name:  %s\nClass:  %s (class Lv %d, aptitude %s)\nLine:  %s\nRank:  %s  %s\nLevel:  %d\nGuild points:  %d\nMonsters defeated:  %d\nRegistered:  %s" % [
+		gd.get("name", ""), ci.get("name", ""), st.class_level(), gd.get("grade", "-"), " > ".join(line), gd.rank, RANKS.get(gd.rank, ""), st.level,
 		int(gd.get("points", 0)), int(player.play.kills), gd.get("registered", "")], 18, v)
 	body.custom_minimum_size = Vector2(440, 0)
-	_buttons([["Close", close]])
+	_buttons([["Close", close]] + ([["Class upgrade", _upgrades]] if Classes.next_classes(st.cls).size() > 0 else []))
 	_show()
+
+# ---------- class upgrades (promotion): Swordsman -> Knight or Guardian at class level 20, then the master class at 40 ----------
+
+func _upgrades() -> void:
+	var st = player.stats
+	var need: int = Classes.promote_level(st.cls)
+	var ready: bool = st.class_level() >= need
+	_clear()
+	_title("Class upgrade")
+	if ready:
+		_text("You've mastered the basics of the %s. Choose your path; you keep everything you've learned so far." % st.info().name, 17)
+	else:
+		_text("A %s can be upgraded at class level %d (you are %d). Here's what's waiting for you." % [st.info().name, need, st.class_level()], 17)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	box.add_child(row)
+	var opts: Array = []
+	for id in Classes.next_classes(st.cls):
+		var c: Dictionary = Classes.info(id)
+		var growth := []
+		for k in c.growth:
+			growth.append("+%d %s" % [c.growth[k], k])
+		var w := []
+		for k in c.weapons:
+			w.append(str(k).replace("_", " "))
+		var nx := []
+		for b in Classes.next_classes(id):
+			nx.append(Classes.info(b).name)
+		var d := RichTextLabel.new()
+		d.bbcode_enabled = true
+		d.fit_content = true
+		d.custom_minimum_size = Vector2(330, 0)
+		d.add_theme_font_size_override("normal_font_size", 16)
+		d.add_theme_font_size_override("bold_font_size", 19)
+		d.text = "[b][color=#ffd47a]%s[/color][/b]\n%s\nPer level: %s\nHP x%.2f   MP x%.2f   Stamina x%.2f\nWeapons: %s\nArmour: up to %s\n[color=#ffd47a]%s:[/color] %s\nNew arts: %s%s" % [
+			c.name, c.role, ", ".join(growth), c.hp, c.mp, c.sp, ", ".join(w), c.armour, c.passive.name, c.passive.text,
+			", ".join(c.arts), ("\nLater: %s (class Lv %d)" % [" or ".join(nx), Classes.MASTER_REQ.level]) if nx.size() > 0 else ""]
+		d.name = "up_" + id
+		row.add_child(d)
+		if ready:
+			opts.append(["Become " + str(c.name), func(): _promote(id)])
+	_buttons([["Back", func(): _card("Here's your card."), true]] + opts)
+	_show()
+
+func _promote(id: String) -> void:
+	var st = player.stats
+	var before: String = st.info().name
+	st.set_class(id)
+	player.equip_class()
+	st.full()
+	var c: Dictionary = Classes.info(id)
+	player.system("Class upgraded: %s > %s" % [before, c.name])
+	var bar: Array = player.arts_bar()
+	var learned := 0
+	for ab in bar.slice(bar.size() - 3):
+		if ab[0] != "" and not ab[1].get("todo", false):
+			player.system("Art learned: %s" % ab[1].name)
+			learned += 1
+	if learned == 0:
+		player.system("%s arts: they will awaken soon" % c.name)
+	player.system("Passive: %s" % c.passive.name)
+	_snd("levelup", -4.0)
+	receptionist.act("talk")
+	_card("Congratulations, %s! From today you're a %s. Your new gear is ready." % [player.player_name, c.name])

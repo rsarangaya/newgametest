@@ -30,7 +30,7 @@ func _run() -> void:
 	cam.fov = 42
 	root.add_child(cam)
 	cam.make_current()
-	for id in ["wanderer", "knight", "ranger", "mage", "cleric", "rogue"]:
+	for id in ["wanderer", "guardian", "archer", "mage", "acolyte", "thief", "knight", "monk", "assassin"]:
 		p.stats.set_class(id)
 		p.equip_class()
 		p.combat_t = 30.0
@@ -47,7 +47,7 @@ func _run() -> void:
 		p.set_physics_process(false)                    # keep `blocking` as set
 		await create_timer(0.6).timeout
 		await shot(id + "_3_block")
-		if id == "knight":
+		if id == "guardian":
 			cam.look_at_from_position(main.rig_node.global_position + Vector3(0.3, 1.4, -3.0), main.rig_node.global_position + Vector3(0, 1.1, 0))
 			await create_timer(0.1).timeout
 			await shot(id + "_3_block_front")

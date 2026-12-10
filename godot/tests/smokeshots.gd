@@ -22,7 +22,7 @@ func _run() -> void:
 	main.hud_node.playing = true
 	var p = main.player
 	p.global_position = Vector3(0, 0.3, 95)
-	p.stats.set_class("rogue")
+	p.stats.set_class("thief")
 	p.equip_class()
 	p.stats.full()
 	await wait(0.5)

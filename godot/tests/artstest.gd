@@ -74,8 +74,8 @@ func _run() -> void:
 	main.hud_node.help_t = 0.0
 	p = main.player
 	var base := Vector3(0, 0.3, 95)
-	# ---- Warrior ----
-	p.stats.set_class("warrior")
+	# ---- Swordsman ----
+	p.stats.set_class("swordsman")
 	p.equip_class()
 	p.stats.full()
 	await clear()
@@ -126,16 +126,16 @@ func _run() -> void:
 		if is_instance_valid(m) and m.state == "chase":
 			chasing += 1
 	check(is_equal_approx(p.stats.atk_buff, 1.3) and chasing >= 2, "War Cry: +30%% attack, enemies turn on you (%d)" % chasing)
-	# ---- Knight ----
+	# ---- Guardian (Swordsman upgrade: its arts on 4-6) ----
 	await clear()
-	p.stats.set_class("knight")
+	p.stats.set_class("guardian")
 	p.equip_class()
 	p.stats.full()
 	p.global_position = base
 	var g2 := spawn("goblin", base + Vector3(0, 0, -1.7))
 	face(g2.global_position)
 	await wait(0.6)
-	await tap(KEY_1)
+	await tap(KEY_4)
 	await wait(0.35)
 	await shot("05_shield_bash")
 	check(g2.stagger > 0.4, "Shield Bash stuns (stagger %.2f)" % g2.stagger)
@@ -151,7 +151,7 @@ func _run() -> void:
 		var t0 := Time.get_ticks_msec()
 		while w.atk_t < 0.0 and Time.get_ticks_msec() - t0 < 5000:
 			await process_frame
-		await tap(KEY_2)
+		await tap(KEY_5)
 		var hpb: float = p.stats.hp
 		var hw: float = w.stats.hp
 		await wait(0.9)
@@ -164,7 +164,7 @@ func _run() -> void:
 	await clear()                                         # no wolf biting during the healing check
 	p.stats.hp = p.stats.max_hp() * 0.5
 	await wait(0.6)
-	await tap(KEY_3)
+	await tap(KEY_6)
 	await wait(0.3)
 	await shot("07_rally")
 	var h0: float = p.stats.hp
@@ -203,9 +203,9 @@ func _run() -> void:
 		if [t1, t2, t3][i].stats.hp < hs[i]:
 			zapped += 1
 	check(zapped >= 2, "Thunder strikes and leaps (%d of 3)" % zapped)
-	# ---- Cleric ----
+	# ---- Acolyte ----
 	await clear()
-	p.stats.set_class("cleric")
+	p.stats.set_class("acolyte")
 	p.equip_class()
 	p.stats.full()
 	p.stats.hp = p.stats.max_hp() * 0.4
@@ -239,9 +239,9 @@ func _run() -> void:
 	await shot("13_holy_smite")
 	await wait(0.3)
 	check(s1.stats.hp < sh[0] and s2.stats.hp < sh[1], "Holy Smite hits both goblins around the target")
-	# ---- Ranger ----
+	# ---- Archer ----
 	await clear()
-	p.stats.set_class("ranger")
+	p.stats.set_class("archer")
 	p.equip_class()
 	p.stats.full()
 	p.global_position = base
@@ -292,9 +292,9 @@ func _run() -> void:
 	await wait(0.1)
 	await shot("16_trap")
 	check(tw.stats.hp < th and tw.stagger > 1.5, "Trap catches the wolf (held %.1f s)" % tw.stagger)
-	# ---- Rogue ----
+	# ---- Thief ----
 	await clear()
-	p.stats.set_class("rogue")
+	p.stats.set_class("thief")
 	p.equip_class()
 	p.stats.full()
 	p.global_position = base
@@ -334,7 +334,7 @@ func _run() -> void:
 	await wait(0.3)
 	await shot("19_steal")
 	check(p.money > m0 and gs.has_meta("stolen"), "Steal lifts gold (%d -> %d)" % [m0, p.money])
-	# ---- Monk ----
+	# ---- Monk (Acolyte upgrade: its arts on 4-6) ----
 	await clear()
 	p.stats.set_class("monk")
 	p.equip_class()
@@ -345,7 +345,7 @@ func _run() -> void:
 	await wait(0.5)
 	var kh: float = k1.stats.hp
 	var hits0: int = p.play.hits
-	await tap(KEY_1)
+	await tap(KEY_4)
 	await wait(0.5)
 	await shot("20_rush_combo")
 	await wait(0.9)
@@ -358,7 +358,7 @@ func _run() -> void:
 	face(k2.global_position)
 	await wait(0.5)
 	var k2h: float = k2.stats.hp
-	await tap(KEY_2)
+	await tap(KEY_5)
 	await wait(0.3)
 	await shot("21_ki_blast")
 	await wait(0.4)
@@ -375,7 +375,7 @@ func _run() -> void:
 		var t0 := Time.get_ticks_msec()
 		while w3.atk_t < 0.0 and Time.get_ticks_msec() - t0 < 5000:
 			await process_frame
-		await tap(KEY_3)
+		await tap(KEY_6)
 		var hpb: float = p.stats.hp
 		var hw: float = w3.stats.hp
 		await wait(0.9)
@@ -396,5 +396,8 @@ func _run() -> void:
 	await shot("23_punch")
 	await wait(0.4)
 	check(k3.stats.hp < k3h, "Monk basic attack punches")
+	var bar: Array = p.arts_bar()
+	check(bar.size() == 6 and bar[0][0] == "heal" and bar[3][0] == "rush_combo", "a Monk's hotbar: the Acolyte's arts on 1-3, its own on 4-6")
+	await shot("24_monk_hotbar")
 	print("arts test: %d failed" % fails)
 	quit(1 if fails > 0 else 0)

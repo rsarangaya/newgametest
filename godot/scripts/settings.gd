@@ -10,6 +10,7 @@ const ACTIONS := [
 	["attack", "Attack (also left click)", KEY_F], ["block", "Block (also right click)", KEY_G], ["dodge", "Dodge roll", KEY_R],
 	["lockon", "Lock on", KEY_Q], ["status", "Status window", KEY_TAB], ["view", "Camera view", KEY_V], ["help", "Controls box", KEY_H],
 	["interact", "Talk / use", KEY_E], ["art1", "Art 1", KEY_1], ["art2", "Art 2", KEY_2], ["art3", "Art 3", KEY_3],
+	["art4", "Art 4", KEY_4], ["art5", "Art 5", KEY_5], ["art6", "Art 6", KEY_6], ["art7", "Art 7", KEY_7], ["art8", "Art 8", KEY_8], ["art9", "Art 9", KEY_9],
 	["respawn", "Respawn", KEY_F9],
 ]
 const QUALITY := ["Low", "Medium", "High"]

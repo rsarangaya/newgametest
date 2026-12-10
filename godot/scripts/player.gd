@@ -492,6 +492,7 @@ func _die() -> void:
 	event("WASTED")
 
 func gain_xp(n: int, coins: int, at: Vector3) -> void:
+	coins = int(round(coins * stats.gold_mult()))
 	money += coins
 	play.kills += 1
 	FX.popup(get_parent(), at, "+%d XP" % n + ("   +%d G" % coins if coins > 0 else ""), Color(0.55, 0.9, 1.0), 0.9)
@@ -676,11 +677,11 @@ func _combat(dt: float) -> void:
 		st = GROUND
 		_act("roll")
 		_snd("jump", -6.0, 0.7)
-	# arts: 1, 2, 3; a press while busy (a swing, a cast, a flinch) is kept for 0.4 s and fires as soon as you are free
+	# arts: 1-9 (3 per class in the line); a press while busy (a swing, a cast, a flinch) is kept for 0.4 s and fires as soon as you are free
 	art_buf_t -= dt
 	if not ui_lock:
-		for s in [1, 2, 3]:
-			if Input.is_action_just_pressed("art%d" % s):
+		for s in range(1, 10):
+			if InputMap.has_action("art%d" % s) and Input.is_action_just_pressed("art%d" % s):
 				art_buf = s
 				art_buf_t = 0.4
 	if art_buf_t > 0.0 and not ui_lock and atk_t < 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and hurt_stun <= 0.0 and (st == GROUND or st == SLIDE):
@@ -754,7 +755,7 @@ func _combat(dt: float) -> void:
 
 # the hotbar for the current class: [[id, data], ...] by slot
 func arts_bar() -> Array:
-	return Arts.hotbar(stats.cls, stats.info().get("arts", []))
+	return Arts.hotbar(stats.cls)
 
 func _use_art(slot: int) -> void:
 	var bar := arts_bar()
@@ -770,12 +771,13 @@ func _use_art(slot: int) -> void:
 	if float(art_cd.get(id, 0.0)) > 0.0:
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "%.0f s" % ceilf(art_cd[id]), Color(0.7, 0.75, 0.85), 0.8)
 		return
-	if stats.sp < float(a.sp) or stats.mp < float(a.mp):
-		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "Not enough %s" % ("MP" if stats.mp < float(a.mp) else "stamina"), Color(0.7, 0.75, 0.85), 0.8)
+	var mp_need: float = float(a.mp) * stats.mp_cost()
+	if stats.sp < float(a.sp) or stats.mp < mp_need:
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "Not enough %s" % ("MP" if stats.mp < mp_need else "stamina"), Color(0.7, 0.75, 0.85), 0.8)
 		_snd("ui_back", -6.0)
 		return
 	stats.sp -= float(a.sp)
-	stats.mp -= float(a.mp)
+	stats.mp -= mp_need
 	art_cd[id] = float(a.cd)
 	combat_t = 8.0
 	sprint = false
@@ -1291,7 +1293,7 @@ func _start_attack(air: bool, chained: bool) -> void:
 		atk_push = COMBO_PUSH[combo]
 		atk_lift = COMBO_LIFT[combo]
 		atk_tilt = COMBO_TILT[combo]
-	if stats.passive() == "flow" and not dash:           # Flow: a running chain of hits speeds the next blow (up to 30%)
+	if stats.has_passive("flow") and not dash:           # Flow: a running chain of hits speeds the next blow (up to 30%)
 		var k := 1.0 - minf(0.3, chain_n * 0.03)
 		atk_dur *= k
 		atk_hit_at *= k
