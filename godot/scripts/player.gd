@@ -459,7 +459,7 @@ func _die() -> void:
 func gain_xp(n: int, coins: int, at: Vector3) -> void:
 	money += coins
 	play.kills += 1
-	FX.popup(get_parent(), at, "+%d XP" % n + ("   +%d c" % coins if coins > 0 else ""), Color(0.55, 0.9, 1.0), 0.9)
+	FX.popup(get_parent(), at, "+%d XP" % n + ("   +%d G" % coins if coins > 0 else ""), Color(0.55, 0.9, 1.0), 0.9)
 	var ups: int = stats.gain_xp(n)
 	if ups > 0:
 		event("LEVEL UP")

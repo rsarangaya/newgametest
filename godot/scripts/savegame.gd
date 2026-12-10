@@ -14,7 +14,7 @@ static func info() -> String:
 	var d = _read()
 	if d == null:
 		return ""
-	return "%s  Lv %d  ·  %d coins  ·  %s" % [str(d.get("class", "wanderer")).capitalize(), int(d.get("level", 1)), int(d.get("money", 0)), str(d.get("time", ""))]
+	return "%s  Lv %d  ·  %d gold  ·  %s" % [str(d.get("class", "wanderer")).capitalize(), int(d.get("level", 1)), int(d.get("money", 0)), str(d.get("time", ""))]
 
 static func save(player) -> bool:
 	var s = player.stats

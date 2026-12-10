@@ -512,7 +512,7 @@ func _talk(s: Node3D) -> void:
 
 func _rest(s: Node3D) -> void:
 	if player.money < REST_COST:
-		s.speak("A room's %d coins a night, love. Come back when you've got it." % REST_COST, 4.0)
+		s.speak("A room's %d gold a night, love. Come back when you've got it." % REST_COST, 4.0)
 		return
 	if player.stats.hp >= player.stats.max_hp() - 0.5 and player.stats.mp >= player.stats.max_mp() - 0.5:
 		s.speak("You look fresh as a daisy! I'll save you a bed for later.", 3.5)
@@ -524,7 +524,7 @@ func _rest(s: Node3D) -> void:
 		player.money -= REST_COST
 		player.stats.full()
 		var ok: bool = SaveGame.save(player)
-		player.system("Rested at The Sleeping Slime (-%d coins): HP and MP restored" % REST_COST)
+		player.system("Rested at The Sleeping Slime (-%d gold): HP and MP restored" % REST_COST)
 		if ok:
 			player.system("Game saved")
 		s.speak("Sleep well? Breakfast is on the house.", 3.5))

@@ -79,8 +79,8 @@ func _ready() -> void:
 	lock_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lock_ui.draw.connect(_draw_lock)
 	root.add_child(lock_ui)
-	money_lbl = _label(font_money, 40, Color("f0f0f0"), 10)
-	add_lbl = _label(font_money, 28, Color("7ecf6a"), 8)
+	money_lbl = _label(font_money, 40, Color(1.0, 0.84, 0.36), 10)      # gold
+	add_lbl = _label(font_money, 28, Color(1.0, 0.93, 0.6), 8)
 	sub_lbl = _label(font, 26, Color.WHITE, 7)
 	wasted_lbl = _label(font_money, 96, Color("c8282d"), 14)
 	wasted_lbl.text = "Ya dead idiot"
@@ -164,12 +164,12 @@ func _process(dt: float) -> void:
 		map.queue_redraw()
 		bars.queue_redraw()
 	# cash, top right
-	money_lbl.text = "$%d" % int(player.money)
+	money_lbl.text = "%d G" % int(player.money)                 # gold
 	money_lbl.position = Vector2(vs.x - 32 - money_lbl.get_minimum_size().x, 22)
 	var ct: float = player.cash_t
 	add_lbl.visible = ct > 0.0
 	if ct > 0.0:
-		add_lbl.text = "+$%d" % int(player.cash_add)
+		add_lbl.text = "+%d G" % int(player.cash_add)
 		add_lbl.modulate.a = clampf(ct / 0.5, 0.0, 1.0)
 		add_lbl.position = Vector2(vs.x - 32 - add_lbl.get_minimum_size().x, 70)
 	# help box, top left: shown at the start and on H
@@ -194,7 +194,7 @@ func _process(dt: float) -> void:
 	sub_lbl.visible = et > 0.0 and ev != "" and ev != "WASTED"
 	if sub_lbl.visible:
 		var bonus: int = P.BONUS.get(ev, 0)
-		sub_lbl.text = ev.capitalize() + ("   +$%d" % bonus if bonus > 0 else "")
+		sub_lbl.text = ev.capitalize() + ("   +%d G" % bonus if bonus > 0 else "")
 		sub_lbl.modulate.a = clampf(et / 0.3, 0.0, 1.0)
 		var ss := sub_lbl.get_minimum_size()
 		sub_lbl.position = Vector2(vs.x * 0.5 - ss.x * 0.5, vs.y - 92)
