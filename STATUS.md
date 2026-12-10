@@ -2,9 +2,13 @@
 
 Where the game stands. Newest first; update with every change. The long log from the ComboTest days is in `history/`.
 
-## NEXT: Phase 2 (gear and money). Resume from here.
+## NEXT: Phase 2 (classes and gear). Resume from here.
 
-Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 5); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
+The owner made the **class system** the core of the game (2026-12-09, "very important"). PLANS.md "Classes" has the design: start as Wanderer, register at Aldwick's guild (appraisal crystal, aptitude grades S–F), 8 base classes (Warrior, Knight, Ranger, Mage, Cleric, Rogue, Monk, Tamer) with stat growth, weapon proficiency, armour weight, passive, signature arts and their own moveset; tier-2 advanced classes (level 20, rank D, exam), tier-3 masters (level 40, rank B), hidden classes, subclass from tier 2, class change at the guild. The roadmap was reordered: Phase 2 = classes and gear, 3 = money and shops, 4 = guild and quests, 5 = magic and skills (full trees, promotions), 6 open world, 7 mounts, 8 party, 9+ more world.
+
+Suggested order for Phase 2: (1) `classes` data file and class fields on `stats.gd` (growth, multipliers, proficiency, passive); (2) Wanderer start and the guild registration (crystal UI, class choice) in the hall house; (3) download weapon models and extra animation clips (Quaternius Medieval Weapons, Universal Animation Library 2 / KayKit Adventurers animations) and retarget; (4) per-class movesets and first arts, one class at a time (Warrior and Knight first, since sword combat exists); (5) inventory and equipment slots; (6) class outfits in Blender; play-test each class.
+
+Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
 ## 2026-12-09: heads looking at the ground fixed (owner: "the head is facing the wrong direction")
 

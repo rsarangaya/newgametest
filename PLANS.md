@@ -11,7 +11,7 @@ You wake up in a fantasy world as an adventurer. The world is open in the *Breat
 1. **Moving through the world feels great.** Keep the Apex-style movement (sprint, slide, mantle, climb, wall kick) and add riding.
 2. **The world reacts and is alive.** Monsters roam, hunt, sleep and flee. Towns have routines. Big monsters are landmarks.
 3. **Progress you can see.** New regions, a status screen with numbers going up, better gear, a growing party, a guild rank badge.
-4. **The isekai fantasy.** A status window, skills with names, an adventurer's guild with ranks F to S, appraisal, an item box, a tavern to recruit companions.
+4. **The isekai fantasy.** A class read by the guild's appraisal crystal and promoted through the ranks, a status window, skills with names, an adventurer's guild with ranks F to S, appraisal, an item box, a tavern to recruit companions.
 
 ## World and progression
 
@@ -54,15 +54,53 @@ Every town has some of these, and cities have all of them:
 - **Resistances:** per damage type, as a percentage (it can be negative, which is a weakness), from race, gear, buffs and skills. Monsters have weaknesses: skeletons take extra blunt, slimes resist blunt, ice monsters fear fire.
 - **Status effects:** poison, burn, freeze, shock, stun, bleed, curse, slow; buffs such as haste, barrier, regen and might.
 
+### Classes (core system: everything else builds on it)
+
+The class is who you are in this world: it sets your stat growth, what you fight with, what you wear, your skills and your look. It is shown at the top of the status window, on the guild card and over your head when appraised.
+
+**Getting a class.** You arrive with no class ("Wanderer": any weapon at reduced power, no arts). The first quest in Aldwick is registering at the Adventurer's Guild: you touch the appraisal crystal, which reads your aptitudes (from your starting stats and how you played the tutorial: lots of sword hits raise Warrior and Knight, dodging raises Rogue and Monk, and so on) and shows every base class with an aptitude grade from S to F. You choose freely; a high grade gives a small starting bonus (+2 to that class's main stat). Registering also gives the class's starter outfit and weapon.
+
+**Base classes (tier 1, from level 1)**
+
+| Class | Role | Main stats | Weapons (full power) | Armour | Class passive | Signature arts (first skills) |
+|---|---|---|---|---|---|---|
+| Warrior | Melee damage | STR, VIT | Sword, greatsword, axe, battle axe | Heavy | Battle Spirit: damage rises as HP falls | Power Slash, Whirlwind, War Cry |
+| Knight | Defender | VIT, STR | Sword, spear, mace + shield | Heavy | Guardian: blocking costs less stamina; taunt pulls enemies | Shield Bash, Parry Counter, Rally (party defence) |
+| Ranger | Ranged | DEX, AGI | Bow, crossbow, dagger | Light | Hawk Eye: aimed shots crit more; see further | Charged Shot, Multishot, Trap |
+| Mage | Elemental magic | INT, MND | Staff, wand, tome | Cloth | Mana Flow: faster MP regen | Fire Bolt, Ice Lance, Thunder (one school at start, more learned) |
+| Cleric | Healer, holy | MND, VIT | Mace, staff, shield | Medium | Blessing: healing also cleanses | Heal, Barrier, Holy Smite |
+| Rogue | Crits, stealth | AGI, LUK, DEX | Dagger, dual daggers, short bow | Light | Shadow Step: backstabs crit; better drops (steal) | Backstab, Smoke Bomb, Steal |
+| Monk | Unarmed combos | AGI, STR | Fists, gauntlets, staff | Light | Flow: chained hits build speed | Rush Combo, Ki Blast, Counter Stance |
+| Tamer | Monster partner | LUK, MND | Whip, short bow, dagger | Light | Beast Bond: taming always works on weakened monsters; tamed monsters fight beside you | Tame, Command (attack/guard), Beast Heal |
+
+- **Growth:** each class adds its own automatic stat growth per level (Warrior +2 STR +1 VIT ...) on top of the 3 free points, and scales max HP, MP and stamina differently (Knight most HP, Mage most MP).
+- **Proficiency:** class weapons hit at full power and unlock their arts; other weapons can be used at -30% damage and without arts. Armour heavier than the class allows slows movement and stamina regen.
+- **Moveset:** each class has its own controls on top of the shared movement: Knight raises a shield and parries; Ranger has an aim mode (hold block to aim, attack to shoot); Mage and Cleric have a cast mode with a spell hotbar; Rogue can crouch-sneak for backstabs; Monk chains light hits into finishers; Tamer gives its monster orders.
+
+**Advanced classes (tier 2: level 20, guild rank D, a promotion exam quest).** Each base class branches in two:
+Warrior → Berserker or Weapon Master; Knight → Paladin (holy) or Guardian (fortress); Ranger → Sniper or Hunter (with a hawk or wolf); Mage → Elementalist (all elements) or Sorcerer (dark, curses); Cleric → Priest (healing) or Inquisitor (holy offence); Rogue → Assassin or Treasure Hunter; Monk → Martial Master or Ki Sage (magic fists); Tamer → Beast Lord (rides and fights with big monsters) or Summoner (calls spirits).
+
+**Master classes (tier 3: level 40, rank B, a master trial).** One per advanced class, for example Sword Saint, Holy Knight, Bulwark, Archmage, Saint, Shadow, Beast King. Each brings an ultimate art.
+
+**Hidden classes (the isekai surprise).** Never listed until unlocked; the appraisal crystal reveals them when conditions are met: Magic Swordsman (sword skill 20 + a magic school at 10), Sage (four magic schools at 10), Dragon Knight (Knight line + tame a wyvern), Hero (main story). These are strong but have unusual requirements.
+
+**Subclass (from tier 2).** Pick any other class you have reached level 10 in as a subclass: you get its weapon proficiencies and its tier-1 skills at 70% power, but not its passive or stat growth.
+
+**Changing class.** At any guild, for a fee. Skill points spent in a class stay with it, so returning later restores its skills. Stat points are not refunded (a respec at the church costs money). Each class keeps its own class level, which is what tier requirements check; character level is shared.
+
+**Ties to the other systems.** Gear has class restrictions and class-flavoured looks; shops stock by the town's common classes; guild quests can ask for a class ("Knights wanted for escort"); party companions use the same classes, with synergy bonuses for a balanced party (front line + ranged + healer); human enemies (bandits, knights of a rival order) use the same classes and their AI follows the class; appraisal shows an enemy's class and level.
+
+**Data.** `classes` data file: growth per level, HP/MP/stamina multipliers, proficiencies, armour weight, passive, skill tree, tier, branch, requirements, starter kit and outfit. New classes are data, not code.
+
 ### Levelling
-- XP from kills, quests, discovery and crafting. Level cap 60, smooth curve.
-- Each level gives stat points (3) to spend freely, plus small automatic growth.
+- XP from kills, quests, discovery and crafting. Level cap 60, smooth curve. Your current class also gains class XP (see Classes).
+- Each level gives stat points (3) to spend freely, plus automatic growth from your class.
 - Guild rank is a separate track (F, E, D, C, B, A, S): it rises with quests and rank exams and gates regions and some quests.
 
 ### Skills
 - **Weapon skills** improve with use: sword, greatsword, axe, mace and hammer, spear, dagger, bow, crossbow, staff. Use unlocks active arts, such as a sword's dash slash, a bow's charged shot or an axe's whirlwind.
 - **Magic schools:** fire, ice, lightning, wind, earth, light (healing, holy), dark (curses, drain). Learned from tomes or trainers, levelled by casting.
-- **Skill points** from levels unlock passive and active nodes in small trees per weapon and school.
+- **Skill points** from levels unlock passive and active nodes in the **class skill tree** (see Classes) and in small trees per weapon and magic school; a class only opens the weapon and school trees it is proficient in.
 - **Isekai unique skills** (rare, from story or hidden quests): Appraisal (see enemy stats and weaknesses), Item Box (a bigger inventory, kept on death), Mana Sense (shows hidden things), Language Comprehension (a story flavour).
 - Hotbar of 4 active skills plus 2 spells, swapped from the skill menu.
 
@@ -85,7 +123,7 @@ Every town has some of these, and cities have all of them:
 - Sinks: gear, potions, upgrades, inn, stable fees, mounts, party wages, fast travel (small fee), respec.
 
 ### Party
-- Recruit up to 3 companions at taverns, through quests or story. Each has a class (knight, ranger, cleric, mage, rogue), their own level, gear and skills.
+- Recruit up to 3 companions at taverns, through quests or story. Each has a class from the same class system (and can be promoted), their own level, gear and skills; a balanced party gets synergy bonuses.
 - Simple AI orders: follow, attack my target, defend me, hold position, use skills freely or only on command.
 - Companions can be knocked out and revived. Some have personal quests.
 
@@ -142,17 +180,20 @@ Each phase ends playable and deployed.
 |---|---|---|
 | 0 (done) | Foundation | Movement, cel look, water, GTA-style HUD, VRoid player and NPCs, ZzFX sounds, web build |
 | 1 (done 2026-12-09) | Combat core | Stats (HP, MP, stamina), sword combat with retargeted animations, lock-on, dodge, block; first monsters (slime, wolf, goblin) with AI; damage numbers; XP and level-ups; death and respawn |
-| 2 (next, see STATUS.md) | Gear and money | Inventory, equipment slots and looks, loot drops, currency, item shop, equipment shop, blacksmith upgrades; turn the kit houses round the square into Aldwick's shops, guild hall and inn (the fantasy village look is in place since 2026-12-09: Quaternius village and nature kits) |
-| 3 | Guild and quests | Adventurer's guild (board, ranks, exams), quest log and markers, the first main quest, the first region gate |
-| 4 | Magic and skills | Spells and elements, resistances and weaknesses, MP, skill trees, hotbar, status effects, magic shop |
-| 5 | Open world | Meadowlands as a full region: terrain, roaming packs, day and night, the map filling in as you explore, town signposts and fast travel, Hill Giant |
-| 6 | Mounts | Horse at the stable, riding controls, taming (wolf), whistle |
-| 7 | Party | Tavern recruitment, companions with classes, simple AI orders |
-| 8+ | More world | Regions 2–6, cities, dungeons, bosses, story chapters, flying mount |
+| 2 (next, see STATUS.md) | Classes and gear | **The class system core:** start as Wanderer, register at Aldwick's guild hall (appraisal crystal with aptitude grades), choose one of the 8 base classes; class stat growth, proficiencies and armour weight; each class's starter weapon, outfit and moveset with its first arts (sword, greatsword/axe, sword and shield, bow, staff spells, mace and heal, daggers, fists, whip and Tame); class shown on the status window and guild card; classes as a data file. Plus inventory, equipment slots and looks, loot drops |
+| 3 | Money, shops and town | Currency, item shop, equipment shop (stock by class), blacksmith upgrades, inn and church (respec); turn the kit houses round the square into Aldwick's shops, guild hall and inn (the fantasy village look is in place since 2026-12-09) |
+| 4 | Guild and quests | Quest board, ranks and exams, quest log and markers, class-specific quests, the first main quest, the first region gate; class change at the guild |
+| 5 | Magic and skills | Class skill trees in full, spells and elements, resistances and weaknesses, hotbar, status effects, magic shop; tier-2 promotion exams, subclasses, hidden-class conditions |
+| 6 | Open world | Meadowlands as a full region: terrain, roaming packs, day and night, the map filling in as you explore, town signposts and fast travel, Hill Giant |
+| 7 | Mounts | Horse at the stable, riding controls, taming (wolf; easier for Tamers), whistle |
+| 8 | Party | Tavern recruitment, companions with classes and promotions, party synergy, simple AI orders |
+| 9+ | More world | Regions 2–6, cities, dungeons, bosses, story chapters, tier-3 master classes, hidden classes, flying mount |
+
+Assets the class system needs: animation clips for bows, daggers, shields, staves and unarmed combos (Quaternius Universal Animation Library 2 and KayKit Adventurers' animations, CC0), weapon models (Quaternius Medieval Weapons, CC0), class outfits built in Blender on the VRoid bodies (tunic and leather for Ranger and Rogue, plate for Warrior and Knight, robes for Mage and Cleric, gi for Monk), and spell effects (Kenney Particle Pack).
 
 ## Open questions for the owner
 
 - Story premise: summoned hero, reincarnated, or transported by accident? Is there a demon lord?
-- A class choice at the start, or a free build from stats and skills only?
+- Classes: decided (see Classes). Still open: are 8 base classes the right set (add Bard, Alchemist, Necromancer?), and should the class be locked at registration or freely changeable from the start?
 - Is permadeath of party members allowed, or are they only knocked out?
-- How should the player character look: the current hoodie (the "just arrived from Earth" look) changing into adventurer gear early on, or start in fantasy gear?
+- How should the player character look: the plan is to arrive in the current hoodie (the "just arrived from Earth" look) and change into the class outfit at guild registration. Keep that?
