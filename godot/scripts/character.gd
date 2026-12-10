@@ -36,13 +36,14 @@ const BONES := {                   # Godot's humanoid profile names (the models 
 const POSES := {
 	# Apex-style slide: hips ~40 cm off the ground, body reclined ~45°, lead (right) leg almost straight along the ground with the
 	# toes up, trailing (left) leg folded with its shin flat behind (hurdler), head kept level and looking ahead, right hand up
-	# in front as if holding a weapon, left hand trailing low by the hip. World leg angle = hips + thigh (from straight down).
-	"slide": {"hips": Vector3(0.75, 0, 0.2), "spine": Vector3(0.05, 0, 0), "chest": Vector3(0.0, 0, -0.15), "neck": Vector3(-0.35, 0, 0),
-		"head": Vector3(-0.4, 0, -0.05),
+	# in front as if holding a weapon, left hand planted flat on the ground beside and behind the hip (wrist bent back), the upper
+	# body leaning onto it (spine/chest roll, countered at the neck and head). World leg angle = hips + thigh (from straight down).
+	"slide": {"hips": Vector3(0.75, 0.15, 0.2), "spine": Vector3(0.05, 0.45, 0), "chest": Vector3(0.0, 0.35, -0.15), "neck": Vector3(-0.35, -0.4, 0),
+		"head": Vector3(-0.4, -0.3, -0.05),
 		"thigh.R": Vector3(0.45, 0.04, 0), "shin.R": Vector3(-0.12, 0, 0), "foot.R": Vector3(-0.3, 0, 0),
 		"thigh.L": Vector3(-0.15, -0.3, 0), "shin.L": Vector3(-2.1, 0, 0), "foot.L": Vector3(0.35, 0, 0),
 		"upperarm.R": Vector3(0.4, -0.08, 0), "forearm.R": Vector3(0.4, 0.0, 0), "hand.R": Vector3(0.1, 0, 0),
-		"upperarm.L": Vector3(-0.2, 0.12, 0), "forearm.L": Vector3(0.3, 0, 0), "hand.L": Vector3(-0.3, 0, 0), "_drop": 0.6},
+		"upperarm.L": Vector3(-1.05, 0.3, 0), "forearm.L": Vector3(0.05, 0, 0), "hand.L": Vector3(0.8, 0, 0), "_drop": 0.6},
 	"jump": {"spine": Vector3(-0.1, 0, 0), "head": Vector3(0.1, 0, 0), "thigh.R": Vector3(1.3, 0, 0), "shin.R": Vector3(-1.9, 0, 0),
 		"thigh.L": Vector3(0.25, 0, 0), "shin.L": Vector3(-0.7, 0, 0), "upperarm.R": Vector3(-0.4, 0.5, 0), "forearm.R": Vector3(0.6, 0, 0),
 		"upperarm.L": Vector3(1.6, 0.3, 0), "forearm.L": Vector3(0.5, 0, 0)},

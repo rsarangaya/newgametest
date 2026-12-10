@@ -61,6 +61,11 @@ func _run() -> void:
 	hold = true
 	await create_timer(0.4).timeout
 	print("state ", p.state_name())
+	var sk := main.rig_node.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var ground: float = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightFoot")).origin).y
+	for b in ["LeftHand", "LeftLowerLeg", "Hips"]:   # height above the lead foot (on the ground), behind the hips (+z) and to the side
+		var w: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b)).origin
+		print(b, " up %.2f back %.2f side %.2f" % [w.y - ground, w.z - p.global_position.z, w.x - p.global_position.x])
 	for v in [["side", Vector3(3.2, 0.25, 0)], ["front34", Vector3(2.2, 0.5, -2.6)], ["back", Vector3(0.6, 0.9, 3.4)], ["side_other", Vector3(-3.2, 0.25, 0)]]:
 		view = v[1]
 		await create_timer(0.5).timeout

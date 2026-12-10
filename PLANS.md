@@ -8,7 +8,7 @@ You wake up in a fantasy world as an adventurer. The world is open in the *Breat
 
 ## Pillars
 
-1. **Moving through the world feels great.** Keep the Apex-style movement (sprint, slide, mantle, climb, wall kick) and its look (the slide pose follows Apex Legends: low, reclined, lead leg out), and add riding.
+1. **Moving through the world feels great.** Keep the Apex-style movement (sprint, slide, mantle, climb, wall kick) and its look (the slide pose follows Apex Legends: low, reclined, lead leg out, trailing hand on the ground), and add riding.
 2. **The world reacts and is alive.** Monsters roam, hunt, sleep and flee. Towns have routines. Big monsters are landmarks.
 3. **Progress you can see.** New regions, a status screen with numbers going up, better gear, a growing party, a guild rank badge.
 4. **The isekai fantasy.** A class read by the guild's appraisal crystal and promoted through the ranks, a status window, skills with names, an adventurer's guild with ranks F to S, appraisal, an item box, a tavern to recruit companions.
