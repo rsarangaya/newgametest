@@ -88,7 +88,7 @@ Warrior → Berserker or Weapon Master; Knight → Paladin (holy) or Guardian (f
 
 **Changing class.** At any guild, for a fee. Skill points spent in a class stay with it, so returning later restores its skills. Stat points are not refunded (a respec at the church costs money). Each class keeps its own class level, which is what tier requirements check; character level is shared.
 
-**Ties to the other systems.** Gear has class restrictions and class-flavoured looks; shops stock by the town's common classes; guild quests can ask for a class ("Knights wanted for escort"); party companions use the same classes, with synergy bonuses for a balanced party (front line + ranged + healer); human enemies (bandits, knights of a rival order) use the same classes and their AI follows the class; appraisal shows an enemy's class and level.
+**Ties to the other systems.** Gear has class proficiencies and class-flavoured looks; **shops sell everything, not just your class's gear**: any weapon or armour can be bought (for a future class change, a subclass, companions, or to use at reduced power), and the shop marks items your current class is proficient with (and those a companion could use); what a shop stocks depends on the town and region, not on your class; guild quests can ask for a class ("Knights wanted for escort"); party companions use the same classes, with synergy bonuses for a balanced party (front line + ranged + healer); human enemies (bandits, knights of a rival order) use the same classes and their AI follows the class; appraisal shows an enemy's class and level.
 
 **Data.** `classes` data file: growth per level, HP/MP/stamina multipliers, proficiencies, armour weight, passive, skill tree, tier, branch, requirements, starter kit and outfit. New classes are data, not code.
 
@@ -138,6 +138,39 @@ Warrior → Berserker or Weapon Master; Knight → Paladin (holy) or Guardian (f
 - Slots: main hand, off hand, head, body, hands, feet, cloak, two accessories.
 - Weight limit; the Item Box skill extends it. The armour look changes on the character, at least tinted pieces and attached items.
 
+## Isekai tropes to build in
+
+Researched from isekai anime (sources: CBR's trope articles, Kodansha's K MANGA blog, TV Tropes' "New Life in Another World Bonus", Wikipedia's Isekai entry) plus genre staples. Each trope below is turned into a game feature, with the phase it lands in.
+
+| Trope | In the game | Phase |
+|---|---|---|
+| **The arrival** ("Truck-kun": a sudden death on Earth, then a goddess in a white void) | Opening: a short Earth scene ends abruptly; a goddess (or system voice) in a white room lets you pick your look and **one isekai bonus**, then drops you in a meadow outside Aldwick in your Earth clothes | 3–4 |
+| **The cheat skill** (the "new life bonus": one broken or unique ability) | Pick one at the start: Appraisal+, Item Box, Skill Copy (learn an enemy's art after surviving it), Mana Overflow (huge MP), Monster Speech (talk to and tame monsters), Lucky Star (rare drops). Each grows with use and makes every class play differently | 4–5 |
+| **The status window and the system voice** (stat sheet pop-ups, "You have learned [Fire Bolt]!" messages) | The Tab status window (exists) plus a system message feed: level ups, skills learned, titles earned, skill evolutions, as blue isekai text boxes | 2 |
+| **The guild registration scene** (the receptionist, the crystal, the onlookers' reaction) | The class registration: a receptionist NPC, the appraisal crystal glows by aptitude; an S-grade makes it flare or crack, and nearby adventurers react with lines and whispers | 2 |
+| **Rank F start and the rank-up** (everyone starts at the bottom; strong newcomers rise fast) | Guild rank F to S with exams (planned); quick-rank-up for strong players: beating a named monster early earns a skip exam | 4 |
+| **Guild card** | An item showing name, class, rank, level and kill counts; shown to gate guards (higher ranks get into restricted areas) | 2–4 |
+| **Appraisal / identify** | The Appraisal skill reads monsters (level, class, weaknesses, drops), items (hidden stats, curses) and NPCs (title, class); unidentified rare items until appraised or taken to a shop | 4–5 |
+| **Item box** (endless magic inventory, food stays fresh) | Inventory with weight limit; the Item Box skill removes the limit for a set number of slots and keeps them on death | 2 |
+| **The "useless" skill that is secretly broken** | Some cheat skills and hidden classes start weak and look useless (Fruitmaster-style "Gathering", "Cooking") but evolve into very strong ones at high levels | 5 |
+| **Skill levels, evolution and fusion** ("[Swordsmanship] has evolved into [Sword Saint]") | Skills level by use; at max they evolve; two maxed skills can fuse into a new one (e.g. Fire Magic + Swordsmanship → Flame Blade) | 5 |
+| **Titles** ("Slime Slayer", "Dragon Slayer", "Guild's Hope") | Earned from feats; each gives a small passive bonus; one title shown on the status window and to NPCs, who comment on it | 4 |
+| **Monster cores / magic stones** | Monsters drop magic stones (size by monster tier) that the guild buys; also used for crafting and enchanting | 3 |
+| **The tamed cute monster** (the slime, the fluffy wolf; "cute faces with monstrous strength") | A starter pet: a tamed slime that follows you, grows with you, can evolve, and fights; it is the Tamer's first partner and available to every class through a quest | 5–7 |
+| **Races: elves, dwarves, beastkin** | Elf village Lirien (region 2), dwarf smiths in Ironcrest, beastkin traders and companions; race-specific shops and quests | 8+ |
+| **The Demon Lord and the summoned Hero party** | A Demon Lord in the Ember Wastes; a kingdom's officially summoned "Hero" party from Earth appears as rivals or allies through the story; the hidden Hero class ties in | story |
+| **Party betrayal** (the strong one kicked out by an ungrateful party) | An early story beat or side quest option: an NPC party abandons you in a dungeon, which starts a hidden-class unlock | story |
+| **Modern knowledge** (Earth recipes, inventions, the famous mayonnaise) | Cooking and crafting with "Earth recipes" that NPCs have never seen: sell them to the inn and shops for big money and reputation; some unlock new shop stock in town | 3 |
+| **Slow life** (the farm, the cosy home after an overworked life) | A buyable house in Aldwick (later others) with storage, a small farm plot and decor; optional, for players who want downtime | 6+ |
+| **Dungeons with floors and a core** | Dungeons with numbered floors, a boss every 5 floors, a dungeon core at the bottom; the guild ranks dungeons | 8+ |
+| **Monster stampede** (a wave threatens the town) | A town-defence event: guild-wide emergency quest, waves at the gate, rewards and rank points | 6 |
+| **The adventurer's tavern** (the bully who picks a fight with the newcomer) | A tavern scene after registration: a rank-D bully picks a fight; winning gives a title and a friend | 3–4 |
+| **Corrupt noble** (a staple, but overdone) | Use sparingly and give them motives: one noble questline with choices, not a cartoon villain | story |
+| **Magic academy** | Optional: a mage academy in Ironcrest with classes, exams and rival students (good for the Mage line) | 8+ |
+| **Long, joking title** | Quest and achievement names in light-novel style ("That Time I Got Chased by Twenty Slimes") | any |
+
+**Left out on purpose:** casual slavery and slave markets, and the leering fan-service humour some series use. They are genre staples but they don't fit this game. Harem routes are replaced by companion **bonds** (affinity that unlocks personal quests and combo skills); whether bonds can become romance is an open question.
+
 ## Art direction and assets
 
 The anime cel look stays. Humans are **VRoid** models, which suit an anime isekai. Monsters, weapons, props and buildings come from **Quaternius**, **KayKit** and **Kenney**, all CC0. Their low-poly stylised look sits well under the cel shader and outlines.
@@ -180,8 +213,8 @@ Each phase ends playable and deployed.
 |---|---|---|
 | 0 (done) | Foundation | Movement, cel look, water, GTA-style HUD, VRoid player and NPCs, ZzFX sounds, web build |
 | 1 (done 2026-12-09) | Combat core | Stats (HP, MP, stamina), sword combat with retargeted animations, lock-on, dodge, block; first monsters (slime, wolf, goblin) with AI; damage numbers; XP and level-ups; death and respawn |
-| 2 (next, see STATUS.md) | Classes and gear | **The class system core:** start as Wanderer, register at Aldwick's guild hall (appraisal crystal with aptitude grades), choose one of the 8 base classes; class stat growth, proficiencies and armour weight; each class's starter weapon, outfit and moveset with its first arts (sword, greatsword/axe, sword and shield, bow, staff spells, mace and heal, daggers, fists, whip and Tame); class shown on the status window and guild card; classes as a data file. Plus inventory, equipment slots and looks, loot drops |
-| 3 | Money, shops and town | Currency, item shop, equipment shop (stock by class), blacksmith upgrades, inn and church (respec); turn the kit houses round the square into Aldwick's shops, guild hall and inn (the fantasy village look is in place since 2026-12-09) |
+| 2 (next, see STATUS.md) | Classes and gear | **The class system core:** start as Wanderer, register at Aldwick's guild hall (the registration scene: receptionist, appraisal crystal with aptitude grades, onlookers reacting; a guild card), system-message feed for level ups and new skills, choose one of the 8 base classes; class stat growth, proficiencies and armour weight; each class's starter weapon, outfit and moveset with its first arts (sword, greatsword/axe, sword and shield, bow, staff spells, mace and heal, daggers, fists, whip and Tame); class shown on the status window and guild card; classes as a data file. Plus inventory, equipment slots and looks, loot drops |
+| 3 | Money, shops and town | Currency, item shop, equipment shop (every class's gear, stock by town and region; your class's proficient items marked), blacksmith upgrades, inn and church (respec); turn the kit houses round the square into Aldwick's shops, guild hall and inn (the fantasy village look is in place since 2026-12-09) |
 | 4 | Guild and quests | Quest board, ranks and exams, quest log and markers, class-specific quests, the first main quest, the first region gate; class change at the guild |
 | 5 | Magic and skills | Class skill trees in full, spells and elements, resistances and weaknesses, hotbar, status effects, magic shop; tier-2 promotion exams, subclasses, hidden-class conditions |
 | 6 | Open world | Meadowlands as a full region: terrain, roaming packs, day and night, the map filling in as you explore, town signposts and fast travel, Hill Giant |
@@ -193,7 +226,8 @@ Assets the class system needs: animation clips for bows, daggers, shields, stave
 
 ## Open questions for the owner
 
-- Story premise: summoned hero, reincarnated, or transported by accident? Is there a demon lord?
+- Story premise: summoned hero, reincarnated, or transported by accident? The trope list proposes a sudden death on Earth, a goddess in a white room and a chosen isekai bonus (cheat skill), with a Demon Lord and a rival summoned Hero party. Keep that?
+- Companion bonds: can they become romance, or stay friendship only?
 - Classes: decided (see Classes). Still open: are 8 base classes the right set (add Bard, Alchemist, Necromancer?), and should the class be locked at registration or freely changeable from the start?
 - Is permadeath of party members allowed, or are they only knocked out?
 - How should the player character look: the plan is to arrive in the current hoodie (the "just arrived from Earth" look) and change into the class outfit at guild registration. Keep that?
