@@ -71,6 +71,14 @@ func _process(dt: float) -> void:
 			lim = maxf(base.distance_to(hit.position) - 0.3, 0.4)
 		dist = lim if lim < dist else lerpf(dist, lim, 1.0 - exp(-dt * 5.0))
 		cam.global_transform = Transform3D(b, base + back * dist)
+	# screen shake from hits (player.shake: 0..1 trauma; the offset grows with its square)
+	var tr: float = player.shake
+	if tr > 0.0:
+		player.shake = maxf(tr - dt * 1.6, 0.0)
+		var k := tr * tr
+		var n := Time.get_ticks_msec() * 0.001
+		cam.global_position += cam.global_transform.basis * Vector3(sin(n * 53.0), sin(n * 47.0 + 1.0), 0.0) * 0.13 * k
+		cam.rotate_object_local(Vector3.FORWARD, sin(n * 61.0 + 2.0) * 0.045 * k)
 	if watch:
 		var wp := watch.global_position + Vector3.UP * 0.9
 		var side := Basis(Vector3.UP, float(watch.get("yaw")) + PI * 0.5) * Vector3(0, 0, -3.2)

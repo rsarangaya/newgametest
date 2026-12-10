@@ -18,11 +18,12 @@ static func info() -> String:
 
 static func save(player) -> bool:
 	var s = player.stats
+	var spot: Vector3 = player.global_position if player.outside_spot == null else player.outside_spot
 	var d := {
 		"version": VERSION,
 		"time": Time.get_datetime_string_from_system(false, true),
-		"pos": [player.global_position.x, player.global_position.y, player.global_position.z],
-		"yaw": player.yaw,
+		"pos": [spot.x, spot.y, spot.z],                   # inside a building: the spot outside its door
+		"yaw": player.yaw if player.outside_spot == null else player.outside_yaw,
 		"money": player.money,
 		"level": s.level, "xp": s.xp, "points": s.points, "base": s.base,
 		"hp": s.hp, "mp": s.mp, "sp": s.sp,

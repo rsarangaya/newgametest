@@ -64,6 +64,7 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	var aabb := _aabb(model)
 	var s: float = spec.h / maxf(aabb.size.y, 0.01)
 	model.scale = Vector3.ONE * s
+	base_scale = model.scale
 	model.position.y = -aabb.position.y * s
 	# the body is as wide as the model (long wolves, the round yeti), so nothing walks through its silhouette
 	radius = clampf(maxf(aabb.size.x, aabb.size.z) * s * 0.42, 0.25, 2.0)
@@ -176,24 +177,57 @@ func _wander_point() -> Vector3:
 func alive() -> bool:
 	return dead_t < 0.0
 
-func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash") -> void:
+# `push`: knockback (m/s) away from `from`; `lift`: launch speed upwards (juggles). Big monsters barely move.
+func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.5, lift := 0.0) -> void:
 	if not alive():
 		return
 	stats.hp -= dmg
+	_squash(1.0 + clampf(dmg / maxf(stats.max_hp(), 1.0), 0.08, 0.3))
+	var away := (global_position - from)
+	away.y = 0
+	var heavy: bool = spec.get("big", false)
 	FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.2), str(int(dmg)) + ("!" if crit else ""), Color(1.0, 0.85, 0.2) if crit else Color.WHITE, 1.3 if crit else 1.0)
 	bar_t = 6.0
 	aggro = true
 	state = "chase"
 	if stats.hp <= 0.0:
+		velocity += away.normalized() * push * (0.2 if heavy else 1.4) + Vector3.UP * (lift + 2.0 if not heavy else 0.0)   # sent flying
 		_die()
 		return
-	if not spec.get("big", false):
-		stagger = 0.35
+	if not heavy:
+		stagger = 0.35 + push * 0.04 + lift * 0.08
 		atk_t = -1.0
-		var away := (global_position - from)
-		away.y = 0
-		velocity += away.normalized() * 3.5
+		velocity += away.normalized() * push
+		if lift > 0.0 and not spec.has("fly"):
+			velocity.y = lift
 		_anim("hit", 1.4, true)
+	elif push > 6.0:                                       # big ones flinch only at heavy blows
+		velocity += away.normalized() * push * 0.15
+		_anim("hit", 1.2, true)
+
+# a parried attack: knocked off balance for a while
+func parried(from: Vector3) -> void:
+	if not alive():
+		return
+	atk_t = -1.0
+	stagger = 1.3 if not spec.get("big", false) else 0.7
+	var away := global_position - from
+	away.y = 0
+	velocity += away.normalized() * (5.0 if not spec.get("big", false) else 1.5)
+	_squash(1.2)
+	_anim("hit", 1.0, true)
+
+var base_scale := Vector3.ONE
+var squash_tw: Tween
+# a quick swell on impact (reads as a hit flash without touching the materials)
+func _squash(k: float) -> void:
+	if model == null:
+		return
+	if squash_tw:
+		squash_tw.kill()
+	model.scale = base_scale * Vector3(k, 1.0 / k, k)
+	squash_tw = model.create_tween()
+	squash_tw.tween_property(model, "scale", base_scale, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _die() -> void:
 	dead_t = 0.0
@@ -210,7 +244,10 @@ func _physics_process(dt: float) -> void:
 		dead_t += dt
 		if not clips.has("death"):                     # no death clip: tip over
 			model.rotation.z = lerpf(model.rotation.z, PI * 0.5, 1.0 - exp(-dt * 6.0))
-		velocity = Vector3(0, velocity.y - 19.0 * dt, 0) if not is_on_floor() else Vector3.ZERO
+		velocity.y = velocity.y - 19.0 * dt if not is_on_floor() or velocity.y > 0.0 else 0.0   # keeps the blow's momentum, then settles
+		var damp := exp(-dt * (2.0 if not is_on_floor() else 7.0))
+		velocity.x *= damp
+		velocity.z *= damp
 		move_and_slide()
 		if dead_t > 4.0:
 			model.position.y -= dt * 0.6
@@ -247,6 +284,7 @@ func _physics_process(dt: float) -> void:
 			atk_hit = false
 			atk_cd = 1.4 + rng.randf() * 0.8
 			_anim("attack", 1.0, true)
+			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.35), "!", Color(1.0, 0.3, 0.2), 1.4)   # the tell: block or dodge now
 			if spec.get("lunge", false):
 				lunge = 0.25
 		elif dist > spec.range * 0.8:
@@ -285,19 +323,22 @@ func _physics_process(dt: float) -> void:
 			atk_hit = true
 			if player_ok and dist < spec.range * 1.3:
 				var r: Array = Stats.roll(stats, player.stats, spec.mult, "blunt")
-				player.take_hit(r[0], r[1], global_position)
+				player.take_hit(r[0], r[1], global_position, self)
 		if atk_t > dur:
 			atk_t = -1.0
 	if stagger > 0.0:
 		want = Vector3.ZERO
-	var h := Vector3(velocity.x, 0, velocity.z).lerp(want * speed, 1.0 - exp(-dt * 8.0))
+	var grip := 8.0 if stagger <= 0.0 else 2.5                # staggered: the knockback slides them further
+	if not is_on_floor() and not spec.has("fly"):
+		grip = 0.5                                             # launched: carried by the blow
+	var h := Vector3(velocity.x, 0, velocity.z).lerp(want * speed, 1.0 - exp(-dt * grip))
 	velocity.x = h.x
 	velocity.z = h.z
 	if spec.has("fly"):
 		var gy := home.y + float(spec.fly) + (0.0 if state != "chase" else -0.8)
 		velocity.y = (gy - global_position.y) * 2.0
 	else:
-		velocity.y = -1.0 if is_on_floor() else velocity.y - 19.0 * dt
+		velocity.y = -1.0 if is_on_floor() and velocity.y <= 0.0 else velocity.y - 19.0 * dt
 	move_and_slide()
 	if h.length() > 0.3 and atk_t < 0.0:
 		yaw = lerp_angle(yaw, atan2(h.x, h.z), 1.0 - exp(-dt * 10.0))
@@ -310,7 +351,8 @@ func _physics_process(dt: float) -> void:
 			_anim("walk", hs / spec.walk)
 		else:
 			_anim("idle")
-	bar.visible = bar_t > 0.0 or (player and player.lock_target == self)
+	var vcam := get_viewport().get_camera_3d()
+	bar.visible = (bar_t > 0.0 or (player and player.lock_target == self)) and (vcam == null or vcam.global_position.distance_to(bar.global_position) > 2.0)   # not in your face when knocked at the camera
 	if bar.visible:
 		var f := clampf(stats.hp / stats.max_hp(), 0.0, 1.0)
 		bar_fg.scale.x = maxf(f, 0.001)

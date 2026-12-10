@@ -1,0 +1,617 @@
+extends Node3D
+# Buildings you can enter (after ComboTest's interior.js / game.js enterBuilding): the guild hall, the general store, the inn and
+# the smithy round Aldwick's plaza get a front door with a hanging sign. At the door, E enters: the screen fades, the outside
+# world is hidden (and frozen: monsters, NPCs, the sun's shadows), and the player stands inside a furnished room with people who
+# have jobs: sitting and chatting, serving, working the forge, walking between the shelves. E next to someone with something to
+# say talks to them (speech bubbles); the innkeeper lets you rest (heal and save, 5 coins). The door inside (E) takes you back
+# out in front of the building. The rooms are built once at start, far from the island (x 600+, y 80), hidden until used.
+# The Adventurer's Guild desk (guild.gd: receptionist, crystal, registration) stands at the back of the guild hall.
+
+const Guild := preload("res://scripts/guild.gd")
+const Standee := preload("res://scripts/standee.gd")
+const SaveGame := preload("res://scripts/savegame.gd")
+const TEX := "res://assets/village/tex/"
+const RING := 27.5                # the plaza houses' distance from the fountain (level.gd)
+const HOUSES := {"house_timber": [6, 8], "house_long": [6, 10], "house_hall": [8, 12], "house_shop": [8, 10]}   # level.gd: width, length
+const BUILDINGS := [
+	{"id": "guild", "name": "Adventurer's Guild", "angle": 300.0, "kit": "house_hall", "room": Vector3(15, 5.4, 13)},
+	{"id": "shop", "name": "Aldwick Goods", "angle": 150.0, "kit": "house_shop", "room": Vector3(11, 4.2, 9)},
+	{"id": "inn", "name": "The Sleeping Slime", "angle": 210.0, "kit": "house_long", "room": Vector3(13, 4.4, 11)},
+	{"id": "smithy", "name": "Ironhand Smithy", "angle": 30.0, "kit": "house_timber", "room": Vector3(10, 4.4, 9)},
+]
+const REST_COST := 5
+
+var main: Node
+var player: Node3D
+var hud: Node
+var sfx: Node
+var guild: Node3D
+var buildings: Array = []           # BUILDINGS with their door spots filled in
+var rooms := {}                   # id -> {"node", "origin", "b", "door_out", "face_out", "people", "lights", "fx"}
+var inside := ""                  # id of the room the player is in
+var hidden: Array = []            # [node, visible, process_mode] of the outside world while inside
+var busy := false                 # fading
+var fade: ColorRect
+var mats := {}
+var t := 0.0
+var hammer_t := 0.0
+
+func setup(m: Node) -> void:
+	main = m
+	player = m.player
+	hud = m.hud_node
+	sfx = m.sfx_node
+	var layer := CanvasLayer.new()
+	layer.layer = 25
+	add_child(layer)
+	fade = ColorRect.new()
+	fade.color = Color(0, 0, 0, 0)
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(fade)
+	buildings = BUILDINGS.duplicate(true)
+	for i in buildings.size():
+		var b: Dictionary = buildings[i]
+		_front_door(b)
+		_build_room(b, Vector3(600.0 + i * 45.0, 80.0, 600.0))
+
+# ---------- outside: a door and a sign on each building ----------
+
+func _front_door(b: Dictionary) -> void:
+	var a := deg_to_rad(float(b.angle))
+	var out := Vector3(cos(a), 0, sin(a))
+	var c := out * RING
+	var f := -out                                                     # the front faces the fountain
+	var l: float = HOUSES[b.kit][1]
+	var face := Basis.looking_at(-f, Vector3.UP)                      # +Z out of the front wall
+	var door := c + f * (l * 0.5 + 0.06)
+	b["door_out"] = door
+	b["face_out"] = f
+	var n := Node3D.new()
+	add_child(n)
+	_box(n, door + Vector3.UP * 1.15, Vector3(1.5, 2.3, 0.12), face, _mat("wood_dark"), null)
+	_box(n, door + Vector3.UP * 2.36, Vector3(1.8, 0.16, 0.2), face, _mat("wood"), null)
+	for s in [-1.0, 1.0]:
+		_box(n, door + face.x * s * 0.84 + Vector3.UP * 1.18, Vector3(0.16, 2.36, 0.2), face, _mat("wood"), null)
+	_box(n, door + face.x * 0.5 + face.z * 0.08 + Vector3.UP * 1.1, Vector3(0.08, 0.08, 0.06), face, _mat("gold"), null)   # handle
+	# a hanging sign on a bracket beside the door, and a lantern
+	var sp := door + face.x * 1.6 + face.z * 0.55 + Vector3.UP * 2.75
+	_box(n, door + face.x * 1.6 + face.z * 0.3 + Vector3.UP * 3.1, Vector3(0.08, 0.08, 0.65), face, _mat("iron"), null)
+	_box(n, sp, Vector3(0.06, 0.62, 1.15), face, _mat("wood"), null)
+	for s in [-1.0, 1.0]:
+		var lab := _label(n, b.name, sp + face.x * s * 0.04, 30, Color(1.0, 0.86, 0.5))
+		lab.basis = Basis.looking_at(face.x * -s, Vector3.UP)
+		lab.width = 260
+		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box(n, door - face.x * 1.2 + face.z * 0.15 + Vector3.UP * 2.3, Vector3(0.22, 0.3, 0.22), face, _mat("lamp"), null)
+
+# ---------- inside ----------
+
+func _mat(k: String) -> StandardMaterial3D:
+	if mats.has(k):
+		return mats[k]
+	var m := StandardMaterial3D.new()
+	m.roughness = 0.9
+	var tex := {"wood": ["T_WoodTrim_BaseColor.png", Color(0.85, 0.7, 0.55), 0.6], "floor": ["T_WoodTrim_BaseColor.png", Color(0.75, 0.6, 0.45), 0.35],
+		"plaster": ["T_Plaster_BaseColor.png", Color(1.0, 0.96, 0.9), 0.25], "stone": ["T_UnevenBrick_BaseColor.png", Color(0.95, 0.92, 0.88), 0.35],
+		"brick": ["T_RedBrick_BaseColor.png", Color(1, 1, 1), 0.4]}
+	if tex.has(k):
+		var d: Array = tex[k]
+		m.albedo_texture = load(TEX + d[0])
+		m.albedo_color = d[1]
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * float(d[2])
+	else:
+		var cols := {"wood_dark": Color("4a3020"), "gold": Color("e0b050"), "iron": Color("3b3b40"), "cloth_blue": Color("2b3f7a"),
+			"cloth_red": Color("8a2a2a"), "cloth_green": Color("2f6a3a"), "rug": Color("7a3b2a"), "barrel": Color("7a5232"), "steel": Color("b8bcc4"),
+			"glass_r": Color("d94a4a"), "glass_b": Color("4a7ad9"), "glass_g": Color("4ad97a"), "glass_y": Color("e0c050"), "bread": Color("c08a4a"),
+			"sack": Color("c8b48a"), "coal": Color("2a2422"), "white": Color("efe9dc")}
+		m.albedo_color = cols.get(k, Color.MAGENTA)
+		if k.begins_with("glass"):
+			m.emission_enabled = true
+			m.emission = m.albedo_color * 0.35
+	if k == "lamp" or k == "fire" or k == "window":
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = {"lamp": Color(1.0, 0.82, 0.45), "fire": Color(1.0, 0.5, 0.12), "window": Color(0.78, 0.88, 1.0)}[k]
+	mats[k] = m
+	return m
+
+func _box(parent: Node3D, at: Vector3, size: Vector3, b: Basis, m: Material, body: StaticBody3D) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = bm
+	mi.material_override = m
+	mi.transform = Transform3D(b, at)
+	parent.add_child(mi)
+	if body:
+		var bs := BoxShape3D.new()
+		bs.size = size
+		var cs := CollisionShape3D.new()
+		cs.shape = bs
+		cs.transform = mi.transform
+		body.add_child(cs)
+	return mi
+
+func _cyl(parent: Node3D, at: Vector3, r: float, h: float, m: Material, body: StaticBody3D, seg := 12) -> void:
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = seg
+	cm.rings = 1
+	var mi := MeshInstance3D.new()
+	mi.mesh = cm
+	mi.material_override = m
+	mi.position = at
+	parent.add_child(mi)
+	if body:
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = r
+		sh.height = h
+		cs.shape = sh
+		cs.position = at
+		body.add_child(cs)
+
+func _label(parent: Node3D, text: String, at: Vector3, size: int, col: Color) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = size
+	l.pixel_size = 0.005
+	l.modulate = col
+	l.outline_size = 6
+	l.position = at
+	parent.add_child(l)
+	return l
+
+func _light(r: Dictionary, at: Vector3, col: Color, energy: float, rng: float, flicker := false) -> void:
+	var o := OmniLight3D.new()
+	o.light_color = col
+	o.light_energy = energy
+	o.omni_range = rng
+	o.omni_attenuation = 0.8
+	o.shadow_enabled = false
+	o.position = at
+	r.node.add_child(o)
+	r.lights.append([o, energy, flicker])
+
+func _person(r: Dictionary, model: String, at: Vector3, look: Vector3, clip := "", title := "", lines: Array = [], solid := true) -> Node3D:
+	var s := Standee.new()
+	r.node.add_child(s)
+	s.setup(model, r.node.to_global(at), r.node.to_global(look))
+	s.loop_clip = clip
+	s.title = title
+	s.lines = lines
+	r.people.append(s)
+	if solid:
+		var cap := CapsuleShape3D.new()
+		cap.radius = 0.3
+		cap.height = 1.6
+		var cs := CollisionShape3D.new()
+		cs.shape = cap
+		cs.position = at + Vector3.UP * 0.8
+		r.body.add_child(cs)
+	return s
+
+func _walker(r: Dictionary, model: String, pts: Array, title := "", lines: Array = []) -> Node3D:
+	var s := _person(r, model, pts[0], pts[1], "", title, lines, false)
+	for p in pts:
+		s.path.append(r.node.to_global(p))
+	return s
+
+func _table(r: Dictionary, at: Vector3, round := true) -> void:
+	if round:
+		_cyl(r.node, at + Vector3.UP * 0.74, 0.65, 0.06, _mat("wood"), r.body, 16)
+	else:
+		_box(r.node, at + Vector3.UP * 0.74, Vector3(1.6, 0.06, 0.9), Basis(), _mat("wood"), r.body)
+	_cyl(r.node, at + Vector3.UP * 0.37, 0.08, 0.72, _mat("wood_dark"), null)
+	_cyl(r.node, at + Vector3(0.15, 0.82, 0.1), 0.06, 0.12, _mat("barrel"), null)          # a mug
+	_box(r.node, at + Vector3(-0.2, 0.79, -0.15), Vector3(0.3, 0.03, 0.22), Basis(), _mat("white"), null)
+
+func _stool(r: Dictionary, at: Vector3) -> void:
+	_cyl(r.node, at + Vector3.UP * 0.23, 0.22, 0.46, _mat("wood_dark"), null, 10)
+
+func _seat(r: Dictionary, model: String, table: Vector3, ang: float, clip: String, lines: Array) -> void:
+	var at := table + Vector3(sin(ang), 0, cos(ang)) * 1.05
+	_stool(r, at)
+	_person(r, model, at, table, clip, "", lines)
+
+func _shelf(r: Dictionary, at: Vector3, yaw: float, w: float, goods: Array) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	_box(r.node, at + b * Vector3(0, 1.1, -0.2), Vector3(w, 2.2, 0.05), b, _mat("wood"), null)          # open shelving: a back, two sides, boards
+	for e in [-1.0, 1.0]:
+		_box(r.node, at + b * Vector3(e * (w * 0.5 - 0.03), 1.1, 0.03), Vector3(0.06, 2.2, 0.5), b, _mat("wood_dark"), null)
+	var col := BoxShape3D.new()
+	col.size = Vector3(w, 2.2, 0.5)
+	var cs := CollisionShape3D.new()
+	cs.shape = col
+	cs.transform = Transform3D(b, at + b * Vector3(0, 1.1, 0.03))
+	r.body.add_child(cs)
+	for lv in 4:
+		var y := 0.35 + lv * 0.5
+		_box(r.node, at + b * Vector3(0, y - 0.03, 0.08), Vector3(w - 0.1, 0.04, 0.5), b, _mat("wood_dark"), null)
+		var n := int(w / 0.32)
+		for k in n:
+			var g: String = goods[(k + lv) % goods.size()]
+			var x := -w * 0.5 + 0.2 + k * (w - 0.3) / maxf(n - 1, 1)
+			if g.begins_with("glass"):
+				_cyl(r.node, at + b * Vector3(x, y + 0.11, 0.12), 0.06, 0.2, _mat(g), null, 6)
+			else:
+				_box(r.node, at + b * Vector3(x, y + 0.08, 0.12), Vector3(0.2, 0.16, 0.2), b, _mat(g), null)
+
+func _barrel(r: Dictionary, at: Vector3) -> void:
+	_cyl(r.node, at + Vector3.UP * 0.45, 0.35, 0.9, _mat("barrel"), r.body, 12)
+	for y in [0.15, 0.75]:
+		_cyl(r.node, at + Vector3.UP * y, 0.36, 0.05, _mat("iron"), null, 12)
+
+func _build_room(b: Dictionary, origin: Vector3) -> void:
+	var node := Node3D.new()
+	add_child(node)
+	node.global_position = origin
+	var body := StaticBody3D.new()
+	node.add_child(body)
+	var r := {"node": node, "origin": origin, "b": b, "people": [], "lights": [], "body": body, "fx": []}
+	rooms[b.id] = r
+	var W: float = b.room.x
+	var H: float = b.room.y
+	var D: float = b.room.z
+	var hw := W * 0.5
+	var hd := D * 0.5
+	var I := Basis()
+	# shell: plank floor, plaster walls over a stone footing, timber posts and beams, a ceiling
+	_box(node, Vector3(0, -0.1, 0), Vector3(W + 0.6, 0.2, D + 0.6), I, _mat("floor"), body)
+	_box(node, Vector3(0, H + 0.1, 0), Vector3(W + 0.6, 0.2, D + 0.6), I, _mat("plaster"), body)
+	for s in [-1.0, 1.0]:
+		_box(node, Vector3(s * (hw + 0.15), H * 0.5, 0), Vector3(0.3, H, D), I, _mat("plaster"), body)
+		_box(node, Vector3(0, H * 0.5, s * (hd + 0.15)), Vector3(W + 0.6, H, 0.3), I, _mat("plaster"), body)
+		_box(node, Vector3(s * (hw - 0.02), 0.45, 0), Vector3(0.08, 0.9, D), I, _mat("stone"), null)
+		_box(node, Vector3(0, 0.45, s * (hd - 0.02)), Vector3(W, 0.9, 0.08), I, _mat("stone"), null)
+	for x in range(-int(hw), int(hw) + 1, 3):
+		_box(node, Vector3(x, H - 0.15, 0), Vector3(0.25, 0.3, D), I, _mat("wood_dark"), null)
+	for s in [-1.0, 1.0]:
+		for z in [-hd + 0.12, hd - 0.12]:
+			_box(node, Vector3(s * (hw - 0.12), H * 0.5, z), Vector3(0.25, H, 0.25), I, _mat("wood_dark"), null)
+		for z in range(-int(hd) + 2, int(hd) - 1, 3):                  # daylight windows on the side walls
+			_box(node, Vector3(s * (hw - 0.01), H * 0.55, z), Vector3(0.04, 1.2, 0.9), I, _mat("window"), null)
+			_box(node, Vector3(s * (hw - 0.03), H * 0.55, z), Vector3(0.06, 1.3, 0.08), I, _mat("wood_dark"), null)
+			_box(node, Vector3(s * (hw - 0.03), H * 0.55, z), Vector3(0.06, 0.08, 1.0), I, _mat("wood_dark"), null)
+	# the way out: a door in the middle of the -Z wall, light coming round it
+	_box(node, Vector3(0, 1.15, -hd + 0.02), Vector3(1.4, 2.3, 0.06), I, _mat("wood_dark"), null)
+	_box(node, Vector3(0, 2.36, -hd + 0.05), Vector3(1.8, 0.16, 0.12), I, _mat("wood"), null)
+	_box(node, Vector3(0, 1.15, -hd + 0.01), Vector3(1.5, 2.36, 0.02), I, _mat("window"), null)
+	r["entry"] = Vector3(0, 0.05, -hd + 1.4)
+	r["exit"] = Vector3(0, 0, -hd + 0.7)
+	match b.id:
+		"guild": _guild_hall(r, W, H, D)
+		"shop": _shop(r, W, H, D)
+		"inn": _inn(r, W, H, D)
+		"smithy": _smithy(r, W, H, D)
+	node.visible = false
+	node.process_mode = Node.PROCESS_MODE_DISABLED
+
+func _guild_hall(r: Dictionary, W: float, H: float, D: float) -> void:
+	var hw := W * 0.5
+	var hd := D * 0.5
+	var n: Node3D = r.node
+	var I := Basis()
+	# guild banners on the side walls, a long rug from the door to the desk, a chandelier, a weapon rack, tables of adventurers
+	for s in [-1.0, 1.0]:
+		for z in [-1.5, 2.5]:
+			_box(n, Vector3(s * (hw - 0.06), H - 1.6, z), Vector3(0.03, 2.2, 1.0), I, _mat("cloth_blue"), null)
+			_box(n, Vector3(s * (hw - 0.08), H - 1.3, z), Vector3(0.03, 0.4, 0.4), I, _mat("gold"), null)
+	_box(n, Vector3(0, 0.01, -0.5), Vector3(2.4, 0.02, D - 4.0), I, _mat("cloth_red"), null)
+	_cyl(n, Vector3(0, H - 1.2, -0.5), 1.0, 0.08, _mat("iron"), null, 16)
+	for k in 6:
+		var a := k * TAU / 6.0
+		_box(n, Vector3(cos(a) * 1.0, H - 1.05, -0.5 + sin(a)), Vector3(0.08, 0.2, 0.08), I, _mat("lamp"), null)
+	_box(n, Vector3(0, H - 0.6, -0.5), Vector3(0.04, 1.2, 0.04), I, _mat("iron"), null)
+	_light(r, Vector3(0, H - 1.4, -0.5), Color(1.0, 0.85, 0.6), 1.6, 11.0)
+	_light(r, Vector3(0, H - 1.0, hd - 3.0), Color(1.0, 0.9, 0.75), 1.2, 9.0)
+	_box(n, Vector3(-hw + 0.35, 1.0, -hd + 3.0), Vector3(0.25, 2.0, 2.2), I, _mat("wood_dark"), r.body)   # weapon rack
+	for k in 4:
+		_box(n, Vector3(-hw + 0.5, 1.15, -hd + 2.2 + k * 0.5), Vector3(0.05, 1.6, 0.1), Basis(Vector3.RIGHT, 0.1), _mat("steel"), null)
+	_seat_table(r, Vector3(-3.6, 0, -2.2), ["npc_jogger", "npc_police_officer_f"],
+		[["The yeti up north? Level 10, they say. Don't even think about it.", "Slimes shrug off blunt hits. Use a blade on them."],
+		["Wolves hunt in packs. Rookies always forget that.", "I made rank E last week. That goblin den nearly had me."]])
+	_seat_table(r, Vector3(3.8, 0, -2.6), ["npc_student"], [["The receptionist remembers everyone's grade. Scary, right?", "I'm saving up for a real bow."]])
+	# the desk, crystal, receptionist and onlookers (guild.gd), against the back wall
+	guild = Guild.new()
+	guild.top_level = true                                      # its props are placed in world coordinates
+	n.add_child(guild)
+	guild.setup(player, hud, sfx, main.menu.theme_, main.menu.font_head, n.to_global(Vector3(0, 0, hd)), Vector3(0, 0, 1))
+	hud.modal = guild
+
+func _seat_table(r: Dictionary, at: Vector3, models: Array, lines: Array) -> void:
+	_table(r, at)
+	for i in models.size():
+		_seat(r, models[i], at, PI * 0.5 + i * PI, "Sitting_Talking", lines[i] if i < lines.size() else [])
+	if models.size() == 1:
+		_stool(r, at + Vector3(sin(-PI * 0.5), 0, cos(-PI * 0.5)) * 1.05)
+
+func _shop(r: Dictionary, W: float, H: float, D: float) -> void:
+	var hw := W * 0.5
+	var hd := D * 0.5
+	var n: Node3D = r.node
+	var I := Basis()
+	# a counter across the back, shelves of potions and goods along the walls, barrels, sacks and crates
+	_box(n, Vector3(0, 0.55, hd - 2.0), Vector3(4.2, 1.1, 0.8), I, _mat("wood"), r.body)
+	_box(n, Vector3(0, 1.12, hd - 2.0), Vector3(4.4, 0.05, 0.95), I, _mat("wood_dark"), null)
+	for k in 5:
+		_cyl(n, Vector3(-1.6 + k * 0.4, 1.25, hd - 2.0), 0.07, 0.22, _mat(["glass_r", "glass_b", "glass_g", "glass_y", "glass_r"][k]), null, 6)
+	_box(n, Vector3(1.4, 1.2, hd - 2.0), Vector3(0.4, 0.12, 0.3), I, _mat("gold"), null)   # scales
+	_shelf(r, Vector3(0, 0, hd - 0.3), PI, W - 2.0, ["glass_r", "glass_b", "glass_g", "glass_y", "bread", "sack"])
+	for s in [-1.0, 1.0]:
+		_shelf(r, Vector3(s * (hw - 0.3), 0, 0.2), -s * PI * 0.5, D - 4.0, ["glass_r", "bread", "glass_b", "sack", "glass_g"] if s < 0 else ["sack", "bread", "glass_y", "iron"])
+	_barrel(r, Vector3(-hw + 1.0, 0, -hd + 1.0))
+	_barrel(r, Vector3(-hw + 1.8, 0, -hd + 0.9))
+	_box(n, Vector3(hw - 1.0, 0.35, -hd + 1.0), Vector3(0.7, 0.7, 0.7), I, _mat("wood"), r.body)
+	_box(n, Vector3(hw - 1.1, 1.0, -hd + 1.0), Vector3(0.55, 0.6, 0.55), Basis(Vector3.UP, 0.4), _mat("wood"), null)
+	_box(n, Vector3(0, 0.01, 0.0), Vector3(3.0, 0.02, 2.2), I, _mat("rug"), null)
+	_light(r, Vector3(0, H - 0.8, 0.0), Color(1.0, 0.88, 0.65), 1.5, 10.0)
+	_light(r, Vector3(0, H - 0.8, hd - 2.0), Color(1.0, 0.88, 0.65), 0.9, 6.0)
+	_box(n, Vector3(0, H - 0.6, 0.0), Vector3(0.3, 0.3, 0.3), I, _mat("lamp"), null)
+	_person(r, "npc_office_worker", Vector3(0.6, 0, hd - 1.2), Vector3(0, 0, -hd), "", "the shopkeeper",
+		["Welcome to Aldwick Goods! Potions, rope, rations, the lot.", "The supply wagon's late, so most of this is for show today.",
+		"Come back soon: I'll have potions for an adventurer like you."])
+	_walker(r, "npc_elderly_woman", [Vector3(-hw + 1.6, 0, 1.5), Vector3(-hw + 1.6, 0, -1.2), Vector3(-1.0, 0, hd - 3.0), Vector3(hw - 1.6, 0, 0.5)],
+		"the old lady", ["These prices! In my day a loaf was two coppers.", "Are you one of those adventurers? Do be careful, dear."]).body.gait = "elderly"
+
+func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
+	var hw := W * 0.5
+	var hd := D * 0.5
+	var n: Node3D = r.node
+	var I := Basis()
+	# the bar down the right wall with bottles behind it, a fireplace at the back, round tables, a sign over the bar
+	_box(n, Vector3(hw - 2.0, 0.55, 0.5), Vector3(0.8, 1.1, D - 5.0), I, _mat("wood"), r.body)
+	_box(n, Vector3(hw - 2.0, 1.12, 0.5), Vector3(0.95, 0.05, D - 4.8), I, _mat("wood_dark"), null)
+	_shelf(r, Vector3(hw - 0.3, 0, 0.5), -PI * 0.5, D - 5.0, ["glass_g", "glass_y", "barrel", "glass_r", "glass_b"])
+	for k in 3:
+		_stool(r, Vector3(hw - 3.0, 0, -1.2 + k * 1.3))
+	var inn_sign := _label(n, "THE SLEEPING SLIME", Vector3(hw - 0.1, H - 0.7, 0.5), 60, Color(1.0, 0.86, 0.5))
+	inn_sign.basis = Basis(Vector3.UP, -PI * 0.5)
+	# fireplace
+	_box(n, Vector3(-1.0, 1.1, hd - 0.5), Vector3(2.6, 2.2, 0.9), I, _mat("stone"), r.body)
+	_box(n, Vector3(-1.0, 0.55, hd - 0.96), Vector3(1.4, 1.0, 0.06), I, _mat("coal"), null)
+	_box(n, Vector3(-1.0, 0.3, hd - 1.0), Vector3(1.0, 0.35, 0.05), I, _mat("fire"), null)
+	_box(n, Vector3(-1.0, H * 0.5 + 1.1, hd - 0.4), Vector3(1.4, H - 2.2, 0.7), I, _mat("stone"), null)
+	_light(r, Vector3(-1.0, 0.7, hd - 1.6), Color(1.0, 0.55, 0.2), 1.8, 7.0, true)
+	_light(r, Vector3(-1.5, H - 0.9, -1.0), Color(1.0, 0.82, 0.55), 1.2, 10.0)
+	_light(r, Vector3(hw - 2.0, H - 0.9, 0.5), Color(1.0, 0.82, 0.55), 0.9, 7.0)
+	_box(n, Vector3(-1.0, 0.01, hd - 2.4), Vector3(2.6, 0.02, 1.6), I, _mat("rug"), null)
+	_person(r, "npc_elderly_man", Vector3(hw - 1.2, 0, 0.0), Vector3(hw - 4.0, 0, 0.0), "", "the innkeeper", [])
+	r.people[-1].set_meta("rest", true)
+	_seat_table(r, Vector3(-3.6, 0, -1.6), ["npc_jogger", "npc_police_officer"],
+		[["To the new adventurer! ...Whoever that is.", "The stew's good. Don't ask what's in it."], ["They say the guild crystal cracked for someone today."]])
+	_seat_table(r, Vector3(-0.6, 0, 1.3), ["npc_office_worker"], [["Ten years of ledgers. Maybe I should become an adventurer."]])
+	_table(r, Vector3(-3.6, 0, 2.2))
+	_person(r, "npc_child", Vector3(1.4, 0, hd - 2.0), Vector3(-1.0, 0, hd - 1.0), "Dance", "the girl", ["La la la~ Grandpa says I can dance till the fire goes out!"])
+	_walker(r, "npc_shop_clerk", [Vector3(hw - 3.0, 0, 1.8), Vector3(-2.6, 0, -1.6), Vector3(-0.2, 0, 0.3), Vector3(-2.6, 0, 2.8)], "the barmaid",
+		["Coming through!", "Rooms upstairs are for paying guests, love."])
+
+func _smithy(r: Dictionary, W: float, H: float, D: float) -> void:
+	var hw := W * 0.5
+	var hd := D * 0.5
+	var n: Node3D = r.node
+	var I := Basis()
+	# the forge in the back corner with glowing coals and a hood, an anvil, racks of blades, a quench barrel
+	var fg := Vector3(-hw + 1.6, 0, hd - 1.4)
+	_box(n, fg + Vector3.UP * 0.5, Vector3(2.0, 1.0, 1.6), I, _mat("brick"), r.body)
+	_box(n, fg + Vector3.UP * 1.03, Vector3(1.4, 0.06, 1.0), I, _mat("fire"), null)
+	_box(n, fg + Vector3.UP * 2.4, Vector3(2.2, 0.6, 1.8), I, _mat("iron"), null)
+	_box(n, fg + Vector3.UP * (2.7 + (H - 2.7) * 0.5), Vector3(0.7, H - 2.7, 0.7), I, _mat("brick"), null)
+	_light(r, fg + Vector3(0.6, 1.4, -0.8), Color(1.0, 0.45, 0.15), 2.2, 8.0, true)
+	_light(r, Vector3(1.5, H - 0.8, -0.5), Color(1.0, 0.85, 0.65), 1.0, 9.0)
+	var anv := Vector3(0.8, 0, 1.0)
+	_box(n, anv + Vector3.UP * 0.3, Vector3(0.45, 0.6, 0.35), I, _mat("wood_dark"), r.body)
+	_box(n, anv + Vector3.UP * 0.7, Vector3(0.75, 0.22, 0.3), I, _mat("iron"), null)
+	_box(n, anv + Vector3(0.45, 0.72, 0), Vector3(0.25, 0.1, 0.15), I, _mat("iron"), null)
+	r["anvil"] = n.to_global(anv + Vector3.UP * 0.85)
+	var sp := CPUParticles3D.new()
+	sp.emitting = false
+	sp.one_shot = true
+	sp.amount = 24
+	sp.lifetime = 0.5
+	sp.explosiveness = 1.0
+	sp.direction = Vector3.UP
+	sp.spread = 70.0
+	sp.initial_velocity_min = 2.0
+	sp.initial_velocity_max = 4.0
+	sp.gravity = Vector3(0, -9.0, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.02
+	sm.height = 0.04
+	sm.material = _mat("fire")
+	sp.mesh = sm
+	sp.position = anv + Vector3.UP * 0.85
+	n.add_child(sp)
+	r["sparks"] = sp
+	for s in [-1.0, 1.0]:                                             # racks of blades on the side wall
+		var rk := Vector3(hw - 0.25, 0, s * 2.0)
+		_box(n, rk + Vector3.UP * 1.3, Vector3(0.12, 1.8, 1.8), I, _mat("wood_dark"), r.body)
+		for k in 5:
+			_box(n, rk + Vector3(-0.12, 1.3, -0.7 + k * 0.35), Vector3(0.04, 1.3, 0.09), I, _mat("steel"), null)
+			_box(n, rk + Vector3(-0.12, 0.62, -0.7 + k * 0.35), Vector3(0.06, 0.08, 0.28), I, _mat("gold"), null)
+	_barrel(r, Vector3(-hw + 3.4, 0, hd - 1.2))
+	_box(n, Vector3(-hw + 0.8, 0.4, -1.0), Vector3(1.0, 0.8, 2.4), I, _mat("wood"), r.body)   # workbench
+	for k in 3:
+		_box(n, Vector3(-hw + 0.8, 0.84, -1.8 + k * 0.7), Vector3(0.5, 0.08, 0.14), I, _mat("steel"), null)
+	_person(r, "npc_police_officer", anv + Vector3(-0.85, 0, -0.1), anv, "", "the blacksmith",
+		["Ironhand's the name. Best steel this side of Ironcrest.", "Bring me monster materials and coin, and I'll make that blade sing.",
+		"That sword of yours... we'll fix it up one day."])
+	r["smith"] = r.people[-1]
+	_person(r, "npc_student", fg + Vector3(1.4, 0, -0.5), fg, "Push", "the apprentice", ["Pumping these bellows all day... my arms!"])
+
+# ---------- entering and leaving ----------
+
+func _process(dt: float) -> void:
+	if player == null:
+		return
+	t += dt
+	if inside == "":
+		for b in buildings:                                           # at a front door
+			var d: Vector3 = b.door_out
+			if Vector2(player.global_position.x - d.x, player.global_position.z - d.z).length() < 1.8 and absf(player.global_position.y - d.y) < 2.0:
+				hud.offer("%s  Enter %s" % [_key(), b.name])
+				if Input.is_action_just_pressed("interact") and not busy and not hud.ui_open():
+					enter(b.id)
+				break
+		return
+	var r: Dictionary = rooms[inside]
+	if player.global_position.distance_to(r.origin) > 70.0:          # teleported away (respawn): just give the world back
+		_show_world()
+		_close_room()
+		return
+	for c in main.get_children():                                     # monsters respawning outside while we are in here
+		if c is Node3D and c.visible and not _keep(c):
+			hidden.append([c, true, c.process_mode])
+			c.visible = false
+			c.process_mode = Node.PROCESS_MODE_DISABLED
+	for l in r.lights:                                                # fires flicker
+		if l[2]:
+			(l[0] as OmniLight3D).light_energy = l[1] * (0.85 + 0.15 * sin(t * 13.0) * sin(t * 7.3 + 1.0))
+	if r.has("smith"):                                                # the smith hammers away
+		hammer_t -= dt
+		if hammer_t <= 0.0 and r.smith.say_t <= 0.0:
+			hammer_t = 1.6
+			r.smith.act("attack")
+			get_tree().create_timer(0.35).timeout.connect(func():
+				if inside == "smithy":
+					(r.sparks as CPUParticles3D).restart()
+					_snd("clang", -10.0, randf_range(0.9, 1.1)))
+	if busy or hud.ui_open() or (guild and guild._near()):
+		return
+	var lp: Vector3 = r.node.to_local(player.global_position)
+	if Vector2(lp.x - r.exit.x, lp.z - r.exit.z).length() < 1.3:
+		hud.offer("%s  Leave" % _key())
+		if Input.is_action_just_pressed("interact"):
+			leave()
+		return
+	var best: Node3D = null
+	var bd := 2.2
+	for s in r.people:
+		if s.title == "":
+			continue
+		var d: float = Vector2(s.global_position.x - player.global_position.x, s.global_position.z - player.global_position.z).length()
+		if d < bd:
+			bd = d
+			best = s
+	if best:
+		hud.offer("%s  Talk to %s" % [_key(), best.title])
+		if Input.is_action_just_pressed("interact"):
+			_talk(best)
+
+func _talk(s: Node3D) -> void:
+	var to: Vector3 = s.global_position - player.global_position
+	player.yaw = atan2(-to.x, -to.z)
+	player.play.talks += 1
+	if s.has_meta("rest"):
+		_rest(s)
+		return
+	s.talk()
+
+func _rest(s: Node3D) -> void:
+	if player.money < REST_COST:
+		s.speak("A room's %d coins a night, love. Come back when you've got it." % REST_COST, 4.0)
+		return
+	if player.stats.hp >= player.stats.max_hp() - 0.5 and player.stats.mp >= player.stats.max_mp() - 0.5:
+		s.speak("You look fresh as a daisy! I'll save you a bed for later.", 3.5)
+	busy = true
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", 1.0, 0.5)
+	tw.tween_interval(0.6)
+	tw.tween_callback(func():
+		player.money -= REST_COST
+		player.stats.full()
+		var ok: bool = SaveGame.save(player)
+		player.system("Rested at The Sleeping Slime (-%d coins): HP and MP restored" % REST_COST)
+		if ok:
+			player.system("Game saved")
+		s.speak("Sleep well? Breakfast is on the house.", 3.5))
+	tw.tween_property(fade, "color:a", 0.0, 0.5)
+	tw.tween_callback(func(): busy = false)
+
+func _keep(c: Node) -> bool:
+	return c == player or c == main.rig_node or c == main.cam_node or c == self
+
+func enter(id: String) -> void:
+	if busy or inside != "":
+		return
+	busy = true
+	_snd("door", -4.0)
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", 1.0, 0.22)
+	tw.tween_callback(func():
+		var r: Dictionary = rooms[id]
+		hidden.clear()
+		for c in main.get_children():
+			if c is Node3D and not _keep(c):
+				hidden.append([c, c.visible, c.process_mode])
+				c.visible = false
+				c.process_mode = Node.PROCESS_MODE_DISABLED
+		r.node.visible = true
+		r.node.process_mode = Node.PROCESS_MODE_INHERIT
+		inside = id
+		var b: Dictionary = r.b
+		var f: Vector3 = b.face_out
+		player.outside_spot = b.door_out + f * 1.2 + Vector3.UP * 0.1
+		player.outside_yaw = atan2(-f.x, -f.z)
+		_place(r.node.to_global(r.entry), PI)                        # facing into the room (+Z)
+		hud.map.visible = false
+		player.system(b.name))
+	tw.tween_property(fade, "color:a", 0.0, 0.3)
+	tw.tween_callback(func(): busy = false)
+
+func leave() -> void:
+	if busy or inside == "":
+		return
+	busy = true
+	_snd("door", -4.0)
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", 1.0, 0.22)
+	tw.tween_callback(func():
+		var spot: Vector3 = player.outside_spot
+		var yaw: float = player.outside_yaw
+		_close_room()
+		_show_world()
+		_place(spot, yaw))
+	tw.tween_property(fade, "color:a", 0.0, 0.3)
+	tw.tween_callback(func(): busy = false)
+
+func _close_room() -> void:
+	if inside == "":
+		return
+	var r: Dictionary = rooms[inside]
+	if guild and guild.is_open():
+		guild.close()
+	r.node.visible = false
+	r.node.process_mode = Node.PROCESS_MODE_DISABLED
+	inside = ""
+	player.outside_spot = null
+
+func _show_world() -> void:
+	for h in hidden:
+		if is_instance_valid(h[0]):
+			h[0].visible = h[1]
+			h[0].process_mode = h[2]
+	hidden.clear()
+	hud.map.visible = true
+
+func _place(at: Vector3, yaw: float) -> void:
+	player.global_position = at
+	player.velocity = Vector3.ZERO
+	player.prev_pos = at
+	player.cur_pos = at
+	player.yaw = yaw
+	player.pitch = -0.15
+	player.lock_target = null
+
+func _key() -> String:
+	for e in InputMap.action_get_events("interact"):
+		if e is InputEventKey:
+			return OS.get_keycode_string((e as InputEventKey).physical_keycode)
+	return "E"
+
+func _snd(n: String, db := 0.0, pitch := 1.0) -> void:
+	if sfx:
+		sfx.play(n, db, pitch)

@@ -1,15 +1,14 @@
 extends Node3D
-# Aldwick's Adventurer's Guild desk, out in front of the guild hall (house_hall, north-east of the fountain; the hall itself has
-# no interior yet): a counter with the receptionist, the appraisal crystal on its pedestal, a quest board, the guild sign and
+# Aldwick's Adventurer's Guild desk, inside the guild hall (interior.gd builds the hall and calls setup() with the middle of the
+# wall behind the counter and the direction from the door towards it): a counter with the receptionist, the appraisal crystal on its pedestal, a quest board, the guild sign and
 # two adventurers loitering. Talk to the receptionist (interact, E) to register:
 #   welcome -> your name for the card -> touch the crystal (it reads every base class's aptitude with classes.gd aptitude();
 #   its glow is the best grade's colour, an A makes it flare, an S makes it flare and crack, and the onlookers react) ->
 #   the appraisal: pick one of the 8 base classes (details on the right) -> confirm -> class set (S/A: +2 main stat),
 #   guild card (rank F) and system messages. Registered players get their guild card when they talk to her again.
-# The world part and the window both live here; main.gd adds it and hands it the player, HUD, sounds and the menu's theme.
+# The world part and the window both live here; interior.gd adds it and hands it the player, HUD, sounds and the menu's theme.
 
 const Classes := preload("res://scripts/classes.gd")
-const Character := preload("res://scripts/character.gd")
 const GRADE_COL := {"S": Color(1.0, 0.8, 0.25), "A": Color(0.95, 0.45, 1.0), "B": Color(0.4, 0.7, 1.0), "C": Color(0.4, 0.95, 0.6),
 	"D": Color(0.75, 0.8, 0.85), "E": Color(0.6, 0.6, 0.66), "F": Color(0.8, 0.42, 0.42)}
 const LINES := {
@@ -18,36 +17,9 @@ const LINES := {
 	"B": ["Decent. Plenty of B's make it.", "Another rookie, huh.", "Good luck out there."],
 	"low": ["Hah, it barely lit up.", "Don't die to the first slime.", "Everyone starts somewhere."],
 }
-const ANGLE := 300.0              # the hall's place round the plaza (level.gd), degrees
 const RANKS := {"F": "Novice", "E": "Apprentice", "D": "Journeyman", "C": "Veteran", "B": "Elite", "A": "Hero-class", "S": "Legend"}
 
-class Standee extends Node3D:     # a character that stands in place: the fields character.gd reads from its driver
-	var st := 0
-	var crouch_amt := 0.0
-	var inp := Vector2.ZERO
-	var yaw := 0.0
-	var m_from := Vector3.ZERO
-	var m_to := Vector3.ZERO
-	var wall_n := Vector3.ZERO
-	var land_clock := 9.0
-	var land_speed := 0.0
-	var velocity := Vector3.ZERO
-	var action := ""
-	var action_id := 0
-	var say: Label3D
-	var say_t := 0.0
-	func vis_pos() -> Vector3:
-		return global_position
-	func act(a: String) -> void:
-		action = a
-		action_id += 1
-	func speak(text: String, secs := 3.5) -> void:
-		say.text = text
-		say_t = secs
-	func _process(dt: float) -> void:
-		say_t -= dt
-		say.visible = say_t > 0.0
-		say.modulate.a = clampf(say_t * 2.0, 0.0, 1.0)
+const Standee := preload("res://scripts/standee.gd")
 
 var player: Node3D
 var hud: Node
@@ -55,7 +27,8 @@ var sfx: Node
 var theme_: Theme
 var font_head: Font
 
-var out := Vector3.ZERO           # from the fountain towards the hall
+var out := Vector3.ZERO           # from the hall's door towards the counter
+var anchor := Vector3.ZERO        # the middle of the wall behind the counter (inside the hall)
 var side := Vector3.ZERO
 var desk_spot := Vector3.ZERO     # where the player stands to talk
 var receptionist: Standee
@@ -81,33 +54,33 @@ var detail: RichTextLabel
 var picked := ""
 var apt := {}
 
-func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font) -> void:
+func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font, at: Vector3, towards: Vector3) -> void:
 	player = p
 	hud = h
 	sfx = s
 	theme_ = th
 	font_head = fh
-	var a := deg_to_rad(ANGLE)
-	out = Vector3(cos(a), 0, sin(a))
+	anchor = at
+	out = towards.normalized()
 	side = Vector3(-out.z, 0, out.x)
-	var face := Basis.looking_at(out, Vector3.UP)          # +Z towards the fountain: the front of everything here
+	var face := Basis.looking_at(out, Vector3.UP)          # +Z towards the door: the front of everything here
 	var body := StaticBody3D.new()
 	add_child(body)
 	# the counter and its top
-	_box(out * 19.5, Vector3(3.4, 1.05, 0.7), face, Color("6b4a2e"), body)
-	_box(out * 19.5 + Vector3.UP * 1.09, Vector3(3.6, 0.08, 0.85), face, Color("8a6440"), null)
+	_box(_o(19.5), Vector3(3.4, 1.05, 0.7), face, Color("6b4a2e"), body)
+	_box(_o(19.5) + Vector3.UP * 1.09, Vector3(3.6, 0.08, 0.85), face, Color("8a6440"), null)
 	# the sign over the desk, on two posts
 	for s2 in [-1.0, 1.0]:
-		_box(out * 20.9 + side * s2 * 2.45 + Vector3.UP * 1.6, Vector3(0.18, 3.2, 0.18), face, Color("5a3d24"), body)
-	_box(out * 20.9 + Vector3.UP * 3.2, Vector3(5.2, 0.8, 0.12), face, Color("2b3a66"), null)
-	_label3d("ADVENTURER'S GUILD", out * 20.82 + Vector3.UP * 3.22, face, 72, Color(1.0, 0.84, 0.48), false)
+		_box(_o(20.9) + side * s2 * 2.45 + Vector3.UP * 1.6, Vector3(0.18, 3.2, 0.18), face, Color("5a3d24"), body)
+	_box(_o(20.9) + Vector3.UP * 3.2, Vector3(5.2, 0.8, 0.12), face, Color("2b3a66"), null)
+	_label3d("ADVENTURER'S GUILD", _o(20.82) + Vector3.UP * 3.22, face, 72, Color(1.0, 0.84, 0.48), false)
 	# the quest board (quests come in Phase 4)
-	var qb := out * 19.9 - side * 3.4
+	var qb := _o(19.9) - side * 3.4
 	_box(qb + Vector3.UP * 0.8, Vector3(0.12, 1.6, 0.12), face, Color("5a3d24"), body)
 	_box(qb + Vector3.UP * 1.7, Vector3(1.6, 1.0, 0.1), face, Color("7a5a3a"), null)
 	_label3d("QUESTS\n(soon)", qb + Vector3.UP * 1.7 + out * -0.07, face, 40, Color(0.15, 0.1, 0.05), false)
 	# the appraisal crystal on its pedestal, in front of the desk to one side
-	var cp := out * 18.5 + side * 2.6
+	var cp := _o(18.5) + side * 2.6
 	_cyl(cp + Vector3.UP * 0.5, 0.32, 0.4, 1.0, Color("b9b2a6"), body)
 	_cyl(cp + Vector3.UP * 1.04, 0.42, 0.36, 0.08, Color("d8cfbf"), null)
 	crystal = Node3D.new()
@@ -170,36 +143,20 @@ func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font) -> void:
 	sparks.mesh = sm
 	crystal.add_child(sparks)
 	# people: the receptionist behind the counter, two adventurers hanging around
-	desk_spot = out * 18.4
-	receptionist = _person("npc_shop_clerk", out * 20.2, out * 15.0, body)
-	for d in [["npc_police_officer", out * 17.4 + side * 4.6], ["npc_skater", out * 18.6 - side * 1.9 + out * -1.6]]:   # only two: each VRoid character costs ~60 draw calls
+	desk_spot = _o(18.4)
+	receptionist = _person("npc_shop_clerk", _o(20.2), _o(15.0), body)
+	for d in [["npc_police_officer", _o(17.4) + side * 4.6], ["npc_skater", _o(18.6) - side * 1.9 + out * -1.6]]:   # only two: each VRoid character costs ~60 draw calls
 		onlookers.append(_person(d[0], d[1], cp, body))
 	_build_ui()
+
+# a point `d` along the old outdoor layout (metres from the fountain, the wall behind the counter at 21.5), now measured from the anchor
+func _o(d: float) -> Vector3:
+	return anchor + out * (d - 21.5)
 
 func _person(model: String, at: Vector3, look: Vector3, body: StaticBody3D) -> Standee:
 	var s := Standee.new()
 	add_child(s)
-	s.position = at
-	var to := look - at
-	s.yaw = atan2(-to.x, -to.z)
-	var c: Node3D = Character.new()
-	s.add_child(c)
-	c.setup(load("res://models/" + model + ".glb"), 1.06)
-	c.driver = s
-	for mi in c.find_children("*", "GeometryInstance3D", true, false):   # they stand still: no shadows (2 splits), hidden past 40 m
-		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		(mi as GeometryInstance3D).visibility_range_end = 40.0
-	s.say = Label3D.new()
-	s.say.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	s.say.font_size = 40
-	s.say.fixed_size = true                                   # same size on screen near or far
-	s.say.pixel_size = 0.0011
-	s.say.outline_size = 12
-	s.say.modulate = Color(1, 1, 1)
-	s.say.no_depth_test = true
-	s.say.position = Vector3.UP * 2.15
-	s.say.visible = false
-	s.add_child(s.say)
+	s.setup(model, at, look)
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.3
 	cap.height = 1.75
@@ -221,7 +178,7 @@ func _box(at: Vector3, size: Vector3, b: Basis, c: Color, body: StaticBody3D) ->
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.material_override = _mat(c)
-	mi.transform = Transform3D(b, at + Vector3.UP * (size.y * 0.5 if at.y == 0.0 else 0.0))
+	mi.transform = Transform3D(b, at + Vector3.UP * (size.y * 0.5 if absf(at.y - anchor.y) < 0.001 else 0.0))   # on the floor: sits on it
 	add_child(mi)
 	if body:
 		var bs := BoxShape3D.new()
@@ -273,7 +230,7 @@ func _process(dt: float) -> void:
 	t += dt
 	# the crystal turns and breathes; while reading it brightens and cycles colours, then settles on the best grade's colour
 	crystal.rotation.y += dt * (0.6 + 4.0 * clampf(reading, 0.0, 3.0) / 3.0 * (1.0 if reading >= 0.0 else 0.0))
-	crystal.position.y = 1.55 + sin(t * 1.6) * 0.03 + out.y
+	crystal.position.y = anchor.y + 1.55 + sin(t * 1.6) * 0.03
 	var target := 0.25 + 0.06 * sin(t * 2.0)
 	if reading >= 0.0:
 		reading += dt
@@ -298,7 +255,8 @@ func _process(dt: float) -> void:
 	# the prompt, and E to talk
 	var near := _near()
 	if hud:
-		hud.prompt = ("%s  %s" % [_key("interact"), "Guild card" if registered() else "Talk to the receptionist"]) if near and not open and reading < 0.0 else ""
+		if near and not open and reading < 0.0:
+			hud.offer("%s  %s" % [_key("interact"), "Guild card" if registered() else "Talk to the receptionist"])
 	if near and not open and reading < 0.0 and Input.is_action_just_pressed("interact") and player.dead_t < 0.0:
 		talk()
 	# a greeting from the onlookers when a newcomer walks up

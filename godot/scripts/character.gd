@@ -243,6 +243,10 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 	if holding or action_left > 0.0:
 		action_left -= dt
 		return true
+	var lc = driver.get("loop_clip")                    # people with a job: Sitting_Idle, Idle_Talking, Fixing_Kneeling... (interior.gd)
+	if lc != null and str(lc) != "" and hs < 0.3:
+		_play(str(lc), 0.3, 1.0)
+		return true
 	if stn == P.SLIDE or stn == P.CLIMB or stn == P.MANTLE:
 		return false
 	var crouch: float = driver.crouch_amt

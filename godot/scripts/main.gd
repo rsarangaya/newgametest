@@ -22,7 +22,7 @@ const POST := preload("res://shaders/post.gdshader")
 const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Menu := preload("res://scripts/menu.gd")
-const Guild := preload("res://scripts/guild.gd")
+const Interior := preload("res://scripts/interior.gd")
 
 var player: CharacterBody3D
 var rig_node: Node3D
@@ -34,7 +34,8 @@ var sun: DirectionalLight3D
 var level_node: Node3D
 var sfx_node: Node
 var menu: CanvasLayer
-var guild_node: Node3D
+var guild_node: Node3D                 # the guild desk (inside the guild hall, made by interior.gd)
+var interior_node: Node3D
 var started := false               # gameplay has begun in this scene (a new game or load after that reloads the scene)
 var res_cap := 1.0
 
@@ -97,10 +98,10 @@ func _ready() -> void:
 	menu = Menu.new()
 	menu.main = self
 	add_child(menu)
-	guild_node = Guild.new()                              # the Adventurer's Guild desk and registration (needs the menu's theme)
-	add_child(guild_node)
-	guild_node.setup(player, hud, sfx, menu.theme_, menu.font_head)
-	hud.modal = guild_node
+	interior_node = Interior.new()                         # enterable buildings: guild hall, shop, inn, smithy (needs the menu's theme)
+	add_child(interior_node)
+	interior_node.setup(self)
+	guild_node = interior_node.guild
 	Settings.apply_graphics(self)
 	_debug_at.call_deferred()
 	# title screen, unless a test or a debug address runs the game, or the scene was reloaded for a new game / load
@@ -177,6 +178,9 @@ func start_game(load: bool) -> void:
 	get_tree().reload_current_scene()
 
 func pause() -> void:
+	Engine.time_scale = 1.0                              # never pause in the middle of a hit-stop
+	player.stop_left = 0.0
+	player.slow_left = 0.0
 	if started and menu.current == "":
 		_set_menu("pause")
 

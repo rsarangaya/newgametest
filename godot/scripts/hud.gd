@@ -31,8 +31,11 @@ var status_lines: Label
 var stat_rows := {}
 var lock_ui: Control
 var shot := false                          # ?shot=1: no click-to-play box or help, for screenshots
-var prompt := ""                         # "E  Talk to the receptionist": set by whatever the player stands next to (guild.gd)
+var prompt := ""                         # "E  Talk to the receptionist": what the player can do here (shown)
+var prompt_next := ""                    # offered this frame by guild.gd / interior.gd (the first offer wins)
 var prompt_lbl: Label
+var chain_lbl: Label                      # "7 HITS": blows landed in a row
+var chain_last := 0
 var modal = null                          # a window that has the mouse (guild.gd), besides the status window
 var feed: VBoxContainer                   # system messages: blue isekai text boxes, top centre
 var feed_items: Array = []                # [panel, seconds left]
@@ -82,6 +85,7 @@ func _ready() -> void:
 	wasted_lbl = _label(font_money, 96, Color("c8282d"), 14)
 	wasted_lbl.text = "Ya dead idiot"
 	prompt_lbl = _label(font, 22, Color(1.0, 0.92, 0.7), 7)
+	chain_lbl = _label(font_money, 40, Color(1.0, 0.82, 0.35), 9)
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	feed.add_theme_constant_override("separation", 6)
@@ -140,6 +144,8 @@ func _label(f: Font, size: int, c: Color, ow: int, parent: Node = null) -> Label
 func _process(dt: float) -> void:
 	if status_box == null:
 		_build_status()
+	prompt = prompt_next
+	prompt_next = ""
 	lock_ui.queue_redraw()
 	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()):
 		status_box.visible = not status_box.visible
@@ -199,6 +205,18 @@ func _process(dt: float) -> void:
 		var ps := prompt_lbl.get_minimum_size()
 		prompt_lbl.position = Vector2(vs.x * 0.5 - ps.x * 0.5, vs.y - 140)
 	_feed(dt, vs)
+	# the hit counter, right of centre; it pops on every hit
+	var cn: int = player.chain_n
+	chain_lbl.visible = cn >= 2 and not ui_open()
+	if chain_lbl.visible:
+		chain_lbl.text = "%d HITS" % cn
+		if cn != chain_last:
+			chain_lbl.scale = Vector2.ONE * 1.35
+		chain_lbl.scale = chain_lbl.scale.lerp(Vector2.ONE, 1.0 - exp(-dt * 14.0))
+		chain_lbl.modulate.a = clampf(float(player.chain_t) / 0.4, 0.0, 1.0)
+		chain_lbl.pivot_offset = chain_lbl.size * 0.5
+		chain_lbl.position = Vector2(vs.x * 0.72, vs.y * 0.36)
+	chain_last = cn
 	# click to play
 	card.visible = not playing and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not shot and not ui_open()
 	if shot:
@@ -206,6 +224,10 @@ func _process(dt: float) -> void:
 	if card.visible:
 		var cs := card.get_combined_minimum_size()
 		card.position = Vector2(vs.x * 0.5 - cs.x * 0.5, vs.y * 0.42 - cs.y * 0.5)
+
+func offer(text: String) -> void:
+	if prompt_next == "":
+		prompt_next = text
 
 func ui_open() -> bool:
 	return (status_box != null and status_box.visible) or (modal != null and modal.is_open())

@@ -87,14 +87,21 @@ func _run() -> void:
 	p.play.kills = 45
 	p.play.blocks = 60
 	check(p.stats.cls == "wanderer" and not g.registered(), "starts as an unregistered Wanderer")
-	# walk up to the desk from the fountain side
-	var start: Vector3 = g.out * 13.0
-	p.global_position = start + Vector3.UP * 0.3
+	# in through the guild hall's front door, then walk up to the desk
+	var I = main.interior_node
+	var hall: Dictionary = I.buildings[0]
+	p.global_position = hall.door_out + hall.face_out * 1.0 + Vector3.UP * 0.2
+	p.yaw = atan2(hall.face_out.x, hall.face_out.z)
+	await wait(0.5)
+	await tap(KEY_E)
+	await wait(1.0)
+	check(I.inside == "guild", "entered the guild hall")
+	var start: Vector3 = p.global_position
 	var to: Vector3 = g.desk_spot - start
 	p.yaw = atan2(-to.x, -to.z)
 	p.pitch = -0.25
 	await wait(0.5)
-	await shot("01_guild_from_plaza")
+	await shot("01_guild_hall")
 	key(KEY_W, true)
 	var t0 := Time.get_ticks_msec()
 	while not g._near() and Time.get_ticks_msec() - t0 < 6000:

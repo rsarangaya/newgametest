@@ -72,6 +72,8 @@ var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "clim
 var player_name := ""                  # set at the guild registration
 var guild := {}                        # the guild card once registered: name, rank, points, grade, registered, branch; "apt" = crystal grades
 var ui_lock := false                   # a window (the guild desk) has the controls: no moving, jumping or fighting
+var outside_spot = null                # inside a building (interior.gd): where to stand when leaving; saves use it
+var outside_yaw := 0.0
 var sys_queue: Array = []              # system messages ("Class acquired: Warrior") for the HUD's feed
 var hp: float:                         # proxy for the HUD and fall damage
 	get: return stats.hp
@@ -94,6 +96,26 @@ var blocking := false
 var lock_target: Node3D = null
 var dead_t := -1.0
 var face_dir := Vector3.ZERO
+var atk_kind := ""                     # light, finisher, dash, air, spin
+var atk_push := 2.5                    # knockback and launch of the current swing
+var atk_lift := 0.0
+var atk_tilt := 0.0                    # the slash arc's angle
+var atk_queued := false                # pressed during the swing: the next combo hit follows at once
+var atk_held := 0.0                    # how long attack has been held
+var atk_target: Node3D = null          # who this swing goes for (lock-on or the one in front)
+var charge_t := -1.0                   # >= 0: charging a spin
+var charge_k := -1
+var plunging := false
+var sweep_t := 0.0                     # slide kick: hits along the slide for this long
+var sweep_hit: Array = []
+var counter_t := 0.0                   # after a parry or perfect dodge: the next hit crits for 1.5x
+var block_t := 9.0                     # seconds since block was pressed (parry window)
+var chain_n := 0                       # hits landed in a row (the HUD's hit counter)
+var chain_t := 0.0
+var shake := 0.0                       # camera trauma, read and decayed by cam.gd
+var stop_left := 0.0                   # hit-stop and slow motion, real seconds
+var slow_left := 0.0
+var last_us := 0
 var click_grace := 0.0
 var free_press := 0                     # mouse not captured: click vs drag
 var free_drag := 0.0
@@ -136,6 +158,12 @@ func respawn() -> void:
 	dead_t = -1.0
 	atk_t = -1.0
 	roll_t = 0.0
+	charge_t = -1.0
+	plunging = false
+	sweep_t = 0.0
+	stop_left = 0.0
+	slow_left = 0.0
+	Engine.time_scale = 1.0
 	_act("")                                   # stand back up (clears the held death pose)
 	combat_t = 0.0                             # sword sheathed
 	lock_target = null
@@ -374,7 +402,9 @@ func _after_move(vy0: float, ch: bool) -> void:
 			step_d = 0.0
 			if -vy0 > 2.5:
 				_snd("land", clampf(-14.0 + -vy0 * 1.2, -14.0, 2.0), randf_range(0.9, 1.05))
-			if -vy0 > 14.0:                       # a long fall hurts
+			if plunging:
+				_plunge_land()
+			elif -vy0 > 14.0:                     # a long fall hurts
 				hp -= (-vy0 - 14.0) * 9.0
 				hurt_t = 0.0
 				_snd("hurt")
@@ -441,25 +471,45 @@ func gain_xp(n: int, coins: int, at: Vector3) -> void:
 func system(text: String) -> void:
 	sys_queue.append(text)
 
-func take_hit(dmg: float, crit: bool, from: Vector3) -> void:
+func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) -> void:
 	if dead_t >= 0.0:
 		return
 	if iframe > 0.0:
-		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "dodge", Color(0.8, 0.8, 0.8), 0.8)
+		if roll_t > 0.28:                                  # the blow came as the roll began: perfect dodge
+			slow_left = 0.75
+			counter_t = 1.8
+			stats.sp = minf(stats.max_sp(), stats.sp + 15.0)
+			FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "PERFECT DODGE", Color(0.5, 0.95, 1.0), 1.3)
+			_snd("slowmo", -2.0)
+		else:
+			FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "dodge", Color(0.8, 0.8, 0.8), 0.8)
 		return
 	var to := from - global_position
 	to.y = 0
 	var fwd := Basis(Vector3.UP, yaw) * Vector3.FORWARD
 	if blocking and to.normalized().dot(fwd) > 0.2 and stats.sp > 5.0:
-		stats.sp -= dmg * 1.5 * stats.block_cost()
 		play.blocks += 1
+		if block_t < 0.25:                                 # blocked the instant it landed: parry
+			counter_t = 1.8
+			FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "PARRY", Color(1.0, 0.85, 0.3), 1.4)
+			FX.burst(get_parent(), global_position + Vector3.UP * 1.2 + to.normalized() * 0.6, Color(1.0, 0.9, 0.5), 24, 5.0)
+			_snd("parry", -2.0)
+			hitstop(0.14)
+			shake = maxf(shake, 0.45)
+			if attacker and attacker.has_method("parried"):
+				attacker.parried(global_position)
+			return
+		stats.sp -= dmg * 1.5 * stats.block_cost()
 		dmg = round(dmg * 0.2)
 		_snd("block")
+		shake = maxf(shake, 0.2)
 	else:
 		_snd("hurt", -4.0)
-		if atk_t < 0.0 and roll_t <= 0.0:
+		if atk_t < 0.0 and roll_t <= 0.0 and charge_t < 0.0:
 			_act("hit")
 		velocity += -to.normalized() * 3.0
+		shake = maxf(shake, 0.4)
+		hitstop(0.04)
 	stats.hp -= dmg
 	hurt_t = 0.0
 	combat_t = 8.0
@@ -475,14 +525,29 @@ func _monsters_near(r: float) -> Array:
 	return out
 
 # attacks, dodge, block, lock-on (called every physics step before movement)
+# Light attacks chain into a 4-hit combo (the 4th launches); pressing during a swing queues the next one, so mashing flows.
+# Swings home in on the enemy you face (or your lock-on target) and lunge to reach it. Holding attack after a swing charges
+# a spin that hits all round; attack in the air from a height plunges down with a shockwave; attack while sliding kicks
+# enemies up into the air (juggle them with air attacks). Blocking just as a blow lands parries it; dodging just as it lands
+# is a perfect dodge (slow motion). Both open a counter: the next hit crits for 1.5x. Hits stop time for a few frames and
+# shake the camera; the harder the blow, the more.
 func _combat(dt: float) -> void:
 	combat_t -= dt
 	combo_t -= dt
 	click_grace -= dt
+	counter_t -= dt
+	block_t += dt
+	chain_t -= dt
+	if chain_t <= 0.0:
+		chain_n = 0
 	var mouse_ok := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and click_grace <= 0.0     # without pointer lock, left-drag looks around
+	var atk_down := (Input.is_action_pressed("attack") or (mouse_ok and Input.is_action_pressed("attack_m"))) and not ui_lock
 	var attack_pressed := (Input.is_action_just_pressed("attack") or (mouse_ok and Input.is_action_just_pressed("attack_m")) or free_click) and not ui_lock
 	free_click = false
 	var block_held := (Input.is_action_pressed("block") or (mouse_ok and Input.is_action_pressed("block_m"))) and not ui_lock
+	if (Input.is_action_just_pressed("block") or (mouse_ok and Input.is_action_just_pressed("block_m"))) and not ui_lock:
+		block_t = 0.0
+	atk_held = atk_held + dt if atk_down else 0.0
 	iframe -= dt
 	face_dir = Vector3.ZERO
 	if lock_target and (not is_instance_valid(lock_target) or not lock_target.alive() or lock_target.global_position.distance_to(global_position) > 28.0):
@@ -505,14 +570,17 @@ func _combat(dt: float) -> void:
 		var d := lock_target.global_position - global_position
 		yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-dt * 6.0))
 		combat_t = maxf(combat_t, 3.0)
-	blocking = block_held and st == GROUND and atk_t < 0.0 and roll_t <= 0.0 and stats.sp > 0.0
+	blocking = block_held and st == GROUND and atk_t < 0.0 and charge_t < 0.0 and roll_t <= 0.0 and stats.sp > 0.0
 	if blocking:
 		combat_t = maxf(combat_t, 3.0)
 		face_dir = Basis(Vector3.UP, yaw) * Vector3.FORWARD
-	# dodge roll: brief invulnerability
+	# dodge roll: brief invulnerability; it also cancels the end of a swing or a charge
 	if roll_t > 0.0:
 		roll_t -= dt
-	elif Input.is_action_just_pressed("dodge") and not ui_lock and (st == GROUND or st == SLIDE) and stats.sp >= 20.0 and atk_t < 0.0:
+	elif Input.is_action_just_pressed("dodge") and not ui_lock and (st == GROUND or st == SLIDE) and stats.sp >= 20.0 and (atk_t < 0.0 or atk_hit) and not plunging:
+		atk_t = -1.0
+		charge_t = -1.0
+		atk_queued = false
 		stats.sp -= 20.0
 		play.dodges += 1
 		roll_dir = wish.normalized() if wish.length() > 0.2 else -(Basis(Vector3.UP, yaw) * Vector3.FORWARD)
@@ -521,54 +589,270 @@ func _combat(dt: float) -> void:
 		st = GROUND
 		_act("roll")
 		_snd("jump", -6.0, 0.7)
-	# attacks: a three-hit combo; from a sprint, a dash slash
+	if sweep_t > 0.0:                                      # slide kick: anything along the slide goes up
+		sweep_t -= dt
+		_sweep()
+	if charge_t >= 0.0:                                    # holding: charging the spin
+		charge_t += dt
+		combat_t = 8.0
+		face_dir = _attack_dir()
+		var k := int(charge_t * 8.0)
+		if k != charge_k:
+			charge_k = k
+			var full := charge_t >= CHARGE_FULL
+			FX.burst(get_parent(), global_position + Vector3.UP * 1.0, Color(1.0, 0.8, 0.3) if full else Color(0.5, 0.8, 1.0), 6 if not full else 10, 1.5)
+			if full and k == int(CHARGE_FULL * 8.0):
+				_snd("parry", -8.0, 1.3)
+		if not atk_down or charge_t > 2.0:
+			_spin(clampf(charge_t / CHARGE_FULL, 0.35, 1.0))
+			charge_t = -1.0
+		return
+	if plunging and st != AIR and st != GROUND:
+		plunging = false                                   # caught a ledge instead
+	if plunging:
+		return                                             # lands in _after_move
 	if atk_t >= 0.0:
 		atk_t += dt
+		if attack_pressed and atk_t > atk_hit_at * 0.5:
+			atk_queued = true
 		face_dir = _attack_dir()
 		if not atk_hit and atk_t >= atk_hit_at:
 			atk_hit = true
 			_strike()
+		if atk_queued and atk_hit and atk_t >= atk_dur * 0.6 and (atk_kind == "light" or atk_kind == "air"):
+			_start_attack(st == AIR, true)                 # mashing: straight into the next hit
+			return
 		if atk_t >= atk_dur:
 			atk_t = -1.0
-			combo_t = 0.45
-	elif attack_pressed and st == GROUND and roll_t <= 0.0 and stats.sp >= 8.0:
-		var dash := sprint and hspeed() > RUN
-		combo = (combo + 1) % 3 if combo_t > 0.0 else 0
-		atk_t = 0.0
-		atk_hit = false
-		atk_mult = 1.8 if dash else [1.0, 1.15, 1.5][combo]
-		atk_dur = 0.7 if dash else [0.5, 0.5, 0.75][combo]
-		atk_hit_at = 0.25 if dash else [0.2, 0.2, 0.33][combo]
-		stats.sp -= 14.0 if dash else 9.0
-		combat_t = 8.0
-		sprint = false
-		_act("heavy" if (dash or combo == 2) else ("attack" if combo == 0 else "attack2"))
-		_snd("jump", -8.0, 1.6)
-		var dir := _attack_dir()
-		velocity.x += dir.x * (6.0 if dash else 2.5)
-		velocity.z += dir.z * (6.0 if dash else 2.5)
+			combo_t = 0.5
+			if atk_down and atk_held > 0.3 and st == GROUND and stats.sp >= 12.0:
+				charge_t = 0.0                             # still holding: charge
+				charge_k = -1
+		return
+	if attack_pressed and roll_t <= 0.0:
+		if st == AIR and _height() > 1.8 and stats.sp >= 10.0:
+			_start_plunge()
+		elif st == SLIDE and stats.sp >= 8.0:
+			_start_sweep()
+		elif (st == GROUND or st == AIR) and stats.sp >= 8.0:
+			_start_attack(st == AIR, false)
+
+const CHARGE_FULL := 0.9
+const COMBO_MULT := [1.0, 1.1, 1.25, 2.0]
+const COMBO_DUR := [0.42, 0.42, 0.46, 0.72]
+const COMBO_HIT := [0.15, 0.15, 0.17, 0.3]
+const COMBO_PUSH := [1.3, 1.3, 2.0, 8.0]          # light hits nudge (so the next one still reaches), the finisher sends them
+const COMBO_LIFT := [0.0, 0.0, 0.0, 5.5]
+const COMBO_TILT := [0.35, -0.4, 0.15, 1.25]
+
+func _start_attack(air: bool, chained: bool) -> void:
+	var dash := sprint and hspeed() > RUN and st == GROUND and not chained
+	combo = (combo + 1) % 4 if (combo_t > 0.0 or chained) else 0
+	atk_queued = false
+	atk_t = 0.0
+	atk_hit = false
+	atk_target = _pick_target()
+	if dash:
+		atk_kind = "dash"
+		atk_mult = 1.8
+		atk_dur = 0.62
+		atk_hit_at = 0.22
+		atk_push = 7.0
+		atk_lift = 2.5
+		atk_tilt = 0.0
+	elif air:
+		atk_kind = "air"
+		atk_mult = 1.1
+		atk_dur = 0.4
+		atk_hit_at = 0.14
+		atk_push = 2.0
+		atk_lift = 4.5                                     # keeps a juggled enemy up
+		atk_tilt = COMBO_TILT[combo]
+		velocity.y = maxf(velocity.y, 2.5)                 # hang in the air a moment
+	else:
+		atk_kind = "finisher" if combo == 3 else "light"
+		atk_mult = COMBO_MULT[combo]
+		atk_dur = COMBO_DUR[combo]
+		atk_hit_at = COMBO_HIT[combo]
+		atk_push = COMBO_PUSH[combo]
+		atk_lift = COMBO_LIFT[combo]
+		atk_tilt = COMBO_TILT[combo]
+	stats.sp -= 14.0 if dash else (12.0 if atk_kind == "finisher" else 7.0)
+	combat_t = 8.0
+	sprint = false
+	_act("heavy" if (dash or atk_kind == "finisher") else ("attack" if combo % 2 == 0 else "attack2"))
+	_snd("swing", -5.0, randf_range(0.95, 1.15) * (0.8 if atk_kind == "finisher" else 1.0))
+	if air:
+		return
+	var dir := _attack_dir()
+	var lunge := 2.5
+	if atk_target:                                         # close the gap to the target
+		var gap: float = global_position.distance_to(atk_target.global_position) - 1.1 - float(atk_target.radius)
+		lunge = clampf(gap * 5.0, 2.0, 10.0)
+	if dash:
+		lunge = 6.5
+	velocity.x += dir.x * lunge
+	velocity.z += dir.z * lunge
+
+# the enemy a swing goes for: the lock-on target, or the best one in the direction you push (or face) within 5 m
+func _pick_target() -> Node3D:
+	if lock_target:
+		return lock_target
+	var ref := wish.normalized() if wish.length() > 0.2 else Basis(Vector3.UP, yaw) * Vector3.FORWARD
+	var best: Node3D = null
+	var bs := 1e9
+	for m in _monsters_near(5.0):
+		var d: Vector3 = m.global_position - global_position
+		d.y = 0
+		var dot := ref.dot(d.normalized()) if d.length() > 0.01 else 1.0
+		if dot < 0.3:
+			continue
+		var sc := d.length() * (2.2 - dot)
+		if sc < bs:
+			bs = sc
+			best = m
+	return best
 
 func _attack_dir() -> Vector3:
-	if lock_target:
-		var d := lock_target.global_position - global_position
+	var t: Node3D = atk_target if atk_target and is_instance_valid(atk_target) and atk_target.alive() else lock_target
+	if t:
+		var d := t.global_position - global_position
 		d.y = 0
-		return d.normalized()
+		if d.length() > 0.05:
+			return d.normalized()
+	if wish.length() > 0.2:
+		return wish.normalized()
 	return Basis(Vector3.UP, yaw) * Vector3.FORWARD
 
 func _strike() -> void:
 	var dir := _attack_dir()
-	var hit_any := false
-	for m in _monsters_near(6.0):
+	var wide := atk_kind == "finisher" or atk_kind == "dash"
+	var hits := 0
+	for m in _monsters_near(7.0):
 		var d: Vector3 = m.global_position - global_position
+		if absf(d.y) > 2.6:
+			continue
 		d.y = 0
-		var reach := 1.7 + float(m.radius)                 # sword reach past the monster's body
-		if d.length() < reach and (d.length() < 0.8 or dir.dot(d.normalized()) > 0.25):
-			var r: Array = Stats.roll(stats, m.stats, atk_mult, "slash")
-			m.take_hit(r[0], r[1], global_position, "slash")
-			play.hits += 1
-			hit_any = true
-	if hit_any:
-		_snd("kick", -4.0, 1.3)
+		var reach := (2.0 if wide else 1.75) + float(m.radius)          # sword reach past the monster's body
+		if d.length() < reach and (d.length() < 0.9 or dir.dot(d.normalized()) > (-0.1 if wide else 0.25)):
+			_hit(m, atk_mult, atk_push, atk_lift)
+			hits += 1
+	FX.slash(get_parent(), global_position + Vector3.UP * (1.0 if atk_kind != "air" else 0.9), dir, Color(0.75, 0.9, 1.0, 0.95),
+		2.0 if wide else 1.75, 200.0 if wide else 150.0, atk_tilt)
+	if hits == 0 and atk_kind == "finisher":
+		shake = maxf(shake, 0.15)
+
+# one blow landing on a monster: damage (a counter crits), knockback and launch, sparks, sound, hit-stop and shake
+func _hit(m: Node3D, mult: float, push: float, lift: float) -> void:
+	var counter := counter_t > 0.0
+	var r: Array = Stats.roll(stats, m.stats, mult * (1.5 if counter else 1.0), "slash")
+	var crit: bool = r[1] or counter
+	var dmg: float = r[0] * (1.6 if counter and not r[1] else 1.0)
+	if counter:
+		counter_t = 0.0
+	m.take_hit(round(dmg), crit, global_position, "slash", push, lift)
+	play.hits += 1
+	chain_n += 1
+	chain_t = 2.5
+	var heavy := crit or push > 6.0
+	var at: Vector3 = m.global_position + Vector3.UP * float(m.spec.h) * 0.55
+	FX.burst(get_parent(), at, Color(1.0, 0.8, 0.35) if crit else Color(0.85, 0.95, 1.0), 22 if heavy else 12, 5.5 if heavy else 4.0)
+	_snd("hit", -2.0 if heavy else -5.0, randf_range(0.85, 1.1) * (0.8 if heavy else 1.0))
+	hitstop(0.1 if heavy else 0.05)
+	shake = maxf(shake, 0.5 if heavy else 0.28)
+
+func _spin(power: float) -> void:
+	stats.sp -= 15.0
+	atk_t = 0.0
+	atk_hit = true
+	atk_dur = 0.55
+	atk_kind = "spin"
+	combo = 0
+	_act("heavy")
+	_snd("swing", -2.0, 0.7)
+	var hits := 0
+	for m in _monsters_near(4.5):
+		var d: Vector3 = m.global_position - global_position
+		if absf(d.y) < 2.6 and Vector2(d.x, d.z).length() < 2.6 + float(m.radius) * 0.5:
+			_hit(m, 1.5 + 1.3 * power, 5.0 + 5.0 * power, 3.0 + 3.5 * power)
+			hits += 1
+	for k in 2:
+		FX.slash(get_parent(), global_position + Vector3.UP * (0.8 + k * 0.35), Basis(Vector3.UP, k * PI) * Vector3.FORWARD,
+			Color(1.0, 0.85, 0.45, 0.95) if power >= 1.0 else Color(0.7, 0.9, 1.0, 0.95), 2.6, 200.0, 0.1 - k * 0.2, 0.22)
+	FX.ring(get_parent(), global_position, Color(1.0, 0.85, 0.5) if power >= 1.0 else Color(0.6, 0.85, 1.0), 3.0)
+	shake = maxf(shake, 0.4 + 0.3 * power)
+	if hits == 0:
+		hitstop(0.04)
+
+func _start_plunge() -> void:
+	plunging = true
+	atk_t = -1.0
+	stats.sp -= 10.0
+	velocity = Vector3(velocity.x * 0.3, -26.0, velocity.z * 0.3)
+	combat_t = 8.0
+	_act("heavy")
+	_snd("swing", -3.0, 0.6)
+
+func _plunge_land() -> void:
+	plunging = false
+	var hits := 0
+	for m in _monsters_near(5.5):
+		var d: Vector3 = m.global_position - global_position
+		if absf(d.y) < 2.5 and Vector2(d.x, d.z).length() < 3.6 + float(m.radius) * 0.5:
+			_hit(m, 1.9, 7.0, 6.0)
+			hits += 1
+	FX.ring(get_parent(), global_position, Color(0.7, 0.85, 1.0), 4.0, 0.4)
+	FX.burst(get_parent(), global_position + Vector3.UP * 0.2, Color(0.85, 0.78, 0.62), 28, 5.0)
+	_snd("slam", -2.0)
+	shake = maxf(shake, 0.85)
+	if hits == 0:
+		hitstop(0.06)
+
+func _start_sweep() -> void:
+	sweep_t = 0.38
+	sweep_hit.clear()
+	stats.sp -= 8.0
+	combat_t = 8.0
+	_snd("swing", -4.0, 1.25)
+	var v := Vector3(velocity.x, 0, velocity.z)
+	FX.slash(get_parent(), global_position + Vector3.UP * 0.35, v if v.length() > 0.5 else Basis(Vector3.UP, yaw) * Vector3.FORWARD,
+		Color(0.8, 0.9, 1.0, 0.9), 1.5, 140.0, 0.0, 0.2)
+
+func _sweep() -> void:
+	var v := Vector3(velocity.x, 0, velocity.z)
+	var ahead := global_position + (v.normalized() * 0.6 if v.length() > 0.5 else Vector3.ZERO)
+	for m in _monsters_near(4.0):
+		if sweep_hit.has(m):
+			continue
+		var d: Vector3 = m.global_position - ahead
+		if absf(d.y) < 1.5 and Vector2(d.x, d.z).length() < 1.3 + float(m.radius):
+			sweep_hit.append(m)
+			_hit(m, 1.3, 2.0, 7.5)                          # up they go
+
+# distance to the ground below (for the plunge)
+func _height() -> float:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.1, global_position + Vector3.DOWN * 40.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return 99.0 if hit.is_empty() else global_position.y - (hit.position as Vector3).y
+
+# freeze the action for a moment (real seconds)
+func hitstop(sec: float) -> void:
+	stop_left = maxf(stop_left, sec)
+
+func _process(_dt: float) -> void:
+	var now := Time.get_ticks_usec()
+	var real := 0.0 if last_us == 0 else minf((now - last_us) / 1000000.0, 0.1)
+	last_us = now
+	stop_left -= real
+	slow_left -= real
+	var ts := 1.0
+	if slow_left > 0.0:
+		ts = 0.3
+	if stop_left > 0.0:
+		ts = 0.05
+	if ui_lock or dead_t >= 0.0:
+		ts = 1.0
+	Engine.time_scale = ts
 
 func _snd(n: String, db := 0.0, pitch := 1.0) -> void:
 	if sfx and n != "":
