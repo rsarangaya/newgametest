@@ -6,6 +6,13 @@ Where the game stands. Newest first; update with every change. The long log from
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 5); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-09: deformed, weird-moving characters fixed (owner: "all the human characters are deformed and move weird")
+
+- Cause: the VRoid models faced -Z, but Godot's humanoid retargeting (overwrite axis) assumes +Z (the character's left arm toward +X). Every retargeted clip flipped the arms (`tests/armprobe.gd`: the left upper arm pointed up on the player where the source clip points it down; `tests/hierprobe.gd` showed the left arm chain running toward -X). The earlier "fix silhouette" rest fixer on the models only hid it: arms sank into a ballooning hoodie.
+- Fix: `tools/blender/vroid_export.py` turns the armature 180° before export (the importer bakes it into the rest), `character.gd` turns the model node back (`model.rotation.y = PI`), and the procedural poses (slide, climb, mantle, arms-down reference) use the mirrored skeleton axes. The rest fixer stays only on `ual_standard.glb`. Player and all 10 NPCs re-exported.
+- The player's body skin under the hoodie and trousers is deleted at build time (`make_player.py`; neck and hands kept): the collarbones poked through the cloth.
+- `tests/charshots.gd -- <dir>` (windowed): close-ups of idle (front and side), walk, sprint, run, slide, attack and NPCs. Movement, combat and NPC tests pass. Deployed `docs/index-09cd5ed.pck`.
+
 ## 2026-12-09: environment rework, deployed (owner: "doesn't fit the aesthetic and vibe")
 
 - Fixed the striped house textures: `make_village.py` emptied and refilled the joined mesh's material list, which reset every face to the first material (one surface, wood trim on everything). It now points each piece at the shared base materials before the join. `tests/inspect_kit.gd` lists a model's surfaces and materials.

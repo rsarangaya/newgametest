@@ -79,6 +79,7 @@ func setup(scene: PackedScene, height_scale := 1.0) -> void:
 	var model := scene.instantiate()
 	add_child(model)
 	model.scale = Vector3.ONE * height_scale
+	model.rotation.y = PI          # the .glb faces +Z (what humanoid retargeting needs); the game's forward is -Z
 	skel = _find(model, "Skeleton3D") as Skeleton3D
 	for k in BONES:
 		var i := skel.find_bone(BONES[k])
@@ -94,7 +95,7 @@ func setup(scene: PackedScene, height_scale := 1.0) -> void:
 		for side in ["L", "R"]:
 			if idx.get("upperarm." + side, -2) == i:
 				var s := -1.0 if side == "L" else 1.0
-				var ax := (g_rest.inverse() * Vector3(0, 0, 1)).normalized()
+				var ax := (g_rest.inverse() * Vector3(0, 0, -1)).normalized()     # the character's back (skeleton faces +Z)
 				q = q * Quaternion(ax, -ARM_DOWN * s)
 		ref_local[i] = q
 		ref_glob[i] = pg * Basis(q)
@@ -423,8 +424,9 @@ func _apply() -> void:
 		var inv: Basis = ref_inv[i]
 		var q: Quaternion = ref_local[i]
 		var qy := Quaternion((inv * Vector3.UP).normalized(), a.z)
-		var qx := Quaternion((inv * Vector3.RIGHT).normalized(), a.x)
-		var qz := Quaternion((inv * Vector3.BACK).normalized(), z)
+		# the skeleton faces +Z (see setup): the character's right is skeleton -X and its back is skeleton -Z
+		var qx := Quaternion((inv * Vector3.LEFT).normalized(), a.x)
+		var qz := Quaternion((inv * Vector3.FORWARD).normalized(), z)
 		skel.set_bone_pose_rotation(i, q * qy * qx * qz)
 	if idx.has("hips"):
 		skel.set_bone_pose_position(idx["hips"], hips_rest + Vector3(0, hips_y, 0))

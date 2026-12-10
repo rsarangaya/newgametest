@@ -34,8 +34,7 @@ import_script/path=""
 _subresources={
 "nodes": {
 "PATH:npc_Skater/Skeleton3D": {
-"retarget/bone_map": Resource("res://retarget/vroid_bonemap.tres"),
-"retarget/rest_fixer/fix_silhouette/enable": true
+"retarget/bone_map": Resource("res://retarget/vroid_bonemap.tres")
 }
 }
 }

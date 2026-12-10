@@ -44,6 +44,20 @@ for g in list(gi.values()):
     body_m.vertex_groups.remove(g)
 print('hood vertices moved to the upper chest:', moved)
 body_m.name = 'Body'
+# skin the hoodie and trousers always cover: delete it, or the collarbones and shoulders poke through the cloth when the
+# retargeted clips move the shoulders. Keep the neck (above the neck bone) and the hands (beyond the wrists, T-pose along x).
+import bmesh
+neck_z = (arm.matrix_world @ arm.data.bones['J_Bip_C_Neck'].head_local).z - 0.02
+hand_x = abs((arm.matrix_world @ arm.data.bones['J_Bip_L_Hand'].head_local).x) - 0.03
+skin = {i for i, mt in enumerate(body_m.data.materials) if mt and 'SKIN' in mt.name.upper()}
+bm = bmesh.new()
+bm.from_mesh(body_m.data)
+mw = body_m.matrix_world
+gone = [f for f in bm.faces if f.material_index in skin and (mw @ f.calc_center_median()).z < neck_z and abs((mw @ f.calc_center_median()).x) < hand_x]
+bmesh.ops.delete(bm, geom=gone, context='FACES')
+bm.to_mesh(body_m.data)
+bm.free()
+print('hidden skin faces removed:', len(gone), 'skin materials', [body_m.data.materials[i].name for i in skin])
 # drop the rest of HairSample_Male and the importer's helper sphere
 for o in m:
     if o is not body_m and o.name in bpy.data.objects:

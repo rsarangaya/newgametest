@@ -1,5 +1,5 @@
 # Shared by make_player.py and make_outfits.py: slim a VRoid character for the web game and export it as .glb.
-import bpy, json, struct
+import bpy, json, struct, math
 from mathutils import Matrix
 
 def _activate(ob):
@@ -76,6 +76,11 @@ def export(arm, path):
         pb.location = (0, 0, 0)
     arm.location = (0, 0, 0)
     arm.scale = (1, 1, 1)
+    # VRoid models face -Z in Godot, but Godot's humanoid retargeting expects +Z (the character's left arm toward +X);
+    # facing the other way flipped every retargeted arm. Turn the armature round: the importer bakes this node rotation
+    # into the skeleton rest ("apply node transforms"), and character.gd turns the model back to face -Z.
+    arm.rotation_mode = 'XYZ'
+    arm.rotation_euler = (0, 0, math.pi)
     bpy.context.view_layer.update()
     _activate(arm)
     for ch in arm.children_recursive:
