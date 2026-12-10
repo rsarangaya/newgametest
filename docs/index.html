@@ -76,7 +76,7 @@ body {
 	z-index: 1;
 }
 		</style>
-		<style>body{background:#151320}</style>
+		<style>body{background:#151320}</style><script>/* ask the browser for the high-performance GPU: Godot 4.3 creates its WebGL context without powerPreference, so add it */(function(){var g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,a){if(t==='webgl2'||t==='webgl'){a=Object.assign({},a||{},{powerPreference:'high-performance'});}return g.call(this,t,a);};})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -95,7 +95,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index-78385af.pck","experimentalVK":false,"fileSizes":{"index-78385af.pck":24456608,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index-035577a.pck","experimentalVK":false,"fileSizes":{"index-035577a.pck":24532656,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

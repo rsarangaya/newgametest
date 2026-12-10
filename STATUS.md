@@ -14,6 +14,12 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-09: isekai-style menus, high-performance GPU (deployed)
+
+- **Menu look** (owner: "fit the isekai aesthetic"): status-window panels (deep-blue glass, glowing blue edge, gold corner brackets, diamonds top and bottom, inner hairline), gold Cinzel title with a warm glow, "~ a tale of another world ~", gold dividers, an RPG-style gold diamond cursor on the hovered/focused choice, gold-edged hover, mana-blue sliders; behind every menu a slowly turning **magic circle** (rings, a band of runes, a hexagram with circles at its points, turning squares) and drifting blue and gold **mana motes**, with a vignette; windows fade in. Font: Cinzel (SIL Open Font License, `godot/assets/fonts/`, licence alongside).
+- **High-performance GPU:** the web export's head include wraps `getContext` so Godot's WebGL2 context asks for `powerPreference: 'high-performance'` (checked in the browser: the context reports it). Godot's Windows build already exports the NVIDIA Optimus / AMD PowerXpress flags. A browser can still be pinned to the power-saving GPU by Windows (Settings > System > Display > Graphics); the game can't override that.
+- The controls box hides when the pause menu opens. Menu test 14/14. Deployed `docs/index-035577a.pck`.
+
 ## 2026-12-09: start menu, options, save/load, shortcut guard (deployed)
 
 - **Title screen** (`scripts/menu.gd`): Start Game, Load Game (greyed out without a save; shows level, coins and date), Options, Exit; a camera circles Aldwick behind it. The game is paused under every menu.

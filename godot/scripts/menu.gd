@@ -1,22 +1,28 @@
 extends CanvasLayer
 # Title screen, pause menu and options (controls with key rebinding, sound, graphics). Runs while the game is paused.
 # main.gd opens it: "title" at start, "pause" on Esc (or when the browser releases the mouse).
+# Look: an isekai "status window": deep-blue glass panels with a glowing edge and gold corner trim, a slowly turning magic
+# circle with drifting mana motes behind, Cinzel (OFL) for headings and buttons.
 
 const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
-const BLUE := Color(0.06, 0.1, 0.2, 0.92)
-const EDGE := Color(0.45, 0.7, 1.0, 0.9)
+const CINZEL := preload("res://assets/fonts/Cinzel.ttf")
+const GLASS := Color(0.035, 0.06, 0.15, 0.86)
+const EDGE := Color(0.5, 0.78, 1.0, 0.9)
+const GOLD := Color(1.0, 0.84, 0.48)
+const MANA := Color(0.5, 0.8, 1.0)
 
 var main: Node
 var root: Control
-var dim: ColorRect
+var fx: Control                   # background: vignette, magic circle, mana motes
 var screens := {}
 var current := ""
 var back_to := "title"
 var waiting := ""                 # the action waiting for a new key
 var key_btns := {}
-var font: FontVariation
-var font_big: FontVariation
+var font: FontVariation           # body text
+var font_head: FontVariation      # Cinzel bold: titles
+var font_btn: FontVariation       # Cinzel semibold: buttons and tabs
 var load_btns: Array = []
 var load_infos: Array = []
 var tabs := {}
@@ -25,92 +31,161 @@ var toast: Label
 var toast_t := 0.0
 var theme_: Theme
 var rebind_note: Label
+var t := 0.0
+var motes: Array = []
+var glyphs: Array = []            # rune shapes for the circle's outer band
 
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	font = FontVariation.new()
 	font.base_font = ThemeDB.fallback_font
-	font.variation_embolden = 0.5
-	font_big = FontVariation.new()
-	font_big.base_font = ThemeDB.fallback_font
-	font_big.variation_embolden = 1.2
+	font.variation_embolden = 0.4
+	font_head = FontVariation.new()
+	font_head.base_font = CINZEL
+	font_head.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 800}
+	font_btn = FontVariation.new()
+	font_btn.base_font = CINZEL
+	font_btn.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 650}
 	theme_ = _make_theme()
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.theme = theme_
 	add_child(root)
-	dim = ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.02, 0.03, 0.09, 0.55)
-	root.add_child(dim)
+	fx = Control.new()
+	fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.draw.connect(_draw_fx)
+	root.add_child(fx)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 70:
+		motes.append([Vector2(rng.randf(), rng.randf()), rng.randf_range(0.012, 0.04), rng.randf_range(1.2, 3.2), rng.randf() * TAU])
+	for i in 40:                                         # each rune: 2-4 short strokes in a small box
+		var strokes := []
+		for s in rng.randi_range(2, 4):
+			strokes.append([Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1))])
+		glyphs.append(strokes)
 	_build_title()
 	_build_pause()
 	_build_options()
 	toast = Label.new()
-	toast.add_theme_font_override("font", font)
-	toast.add_theme_font_size_override("font_size", 22)
-	toast.add_theme_color_override("font_outline_color", Color.BLACK)
-	toast.add_theme_constant_override("outline_size", 6)
-	toast.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	toast.position.y -= 80
+	toast.add_theme_font_override("font", font_btn)
+	toast.add_theme_font_size_override("font_size", 24)
+	toast.add_theme_color_override("font_color", GOLD)
+	toast.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.02))
+	toast.add_theme_constant_override("outline_size", 7)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(toast)
 	open("")
 
+# ---------- look ----------
+
+func _style(bg: Color, border: Color, bw: int, glow := 0.0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(3)
+	sb.set_content_margin_all(10)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	if glow > 0.0:
+		sb.shadow_color = Color(MANA.r, MANA.g, MANA.b, glow)
+		sb.shadow_size = 10
+	return sb
+
 func _make_theme() -> Theme:
-	var t := Theme.new()
-	t.default_font = font
-	t.default_font_size = 20
-	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var sb := StyleBoxFlat.new()
-		sb.set_corner_radius_all(6)
-		sb.set_content_margin_all(10)
-		sb.content_margin_left = 18
-		sb.content_margin_right = 18
-		match st:
-			"normal": sb.bg_color = Color(0.1, 0.16, 0.3, 0.95)
-			"hover": sb.bg_color = Color(0.2, 0.32, 0.55, 1.0)
-			"pressed": sb.bg_color = Color(0.32, 0.5, 0.8, 1.0)
-			"disabled": sb.bg_color = Color(0.08, 0.1, 0.16, 0.7)
-			"focus":
-				sb.bg_color = Color(0, 0, 0, 0)
-				sb.border_color = EDGE
-				sb.set_border_width_all(2)
-		t.set_stylebox(st, "Button", sb)
-	t.set_color("font_color", "Button", Color(0.92, 0.95, 1.0))
-	t.set_color("font_disabled_color", "Button", Color(0.5, 0.55, 0.65))
-	t.set_color("font_color", "Label", Color(0.92, 0.95, 1.0))
-	t.set_color("font_color", "CheckBox", Color(0.92, 0.95, 1.0))
-	return t
+	var th := Theme.new()
+	th.default_font = font
+	th.default_font_size = 19
+	th.set_stylebox("normal", "Button", _style(Color(0.05, 0.09, 0.2, 0.78), Color(0.42, 0.62, 0.95, 0.45), 1))
+	var hov := _style(Color(0.1, 0.2, 0.42, 0.92), GOLD, 1, 0.35)
+	hov.border_width_left = 4
+	th.set_stylebox("hover", "Button", hov)
+	var pr := _style(Color(0.2, 0.34, 0.62, 1.0), GOLD, 1, 0.5)
+	pr.border_width_left = 4
+	th.set_stylebox("pressed", "Button", pr)
+	th.set_stylebox("disabled", "Button", _style(Color(0.04, 0.06, 0.12, 0.55), Color(0.3, 0.35, 0.45, 0.3), 1))
+	var foc := _style(Color(0, 0, 0, 0), Color(GOLD.r, GOLD.g, GOLD.b, 0.8), 1)
+	th.set_stylebox("focus", "Button", foc)
+	th.set_font("font", "Button", font_btn)
+	th.set_font_size("font_size", "Button", 22)
+	th.set_color("font_color", "Button", Color(0.88, 0.93, 1.0))
+	th.set_color("font_hover_color", "Button", Color(1.0, 0.95, 0.8))
+	th.set_color("font_pressed_color", "Button", Color(1.0, 1.0, 1.0))
+	th.set_color("font_focus_color", "Button", Color(1.0, 0.95, 0.8))
+	th.set_color("font_disabled_color", "Button", Color(0.45, 0.5, 0.6))
+	th.set_color("font_color", "Label", Color(0.88, 0.93, 1.0))
+	th.set_color("font_color", "CheckBox", Color(0.88, 0.93, 1.0))
+	th.set_stylebox("normal", "OptionButton", _style(Color(0.05, 0.09, 0.2, 0.85), Color(0.42, 0.62, 0.95, 0.6), 1))
+	th.set_stylebox("hover", "OptionButton", _style(Color(0.1, 0.2, 0.42, 0.92), GOLD, 1))
+	th.set_font("font", "OptionButton", font_btn)
+	# sliders: a thin mana line with a gold grabber
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.2, 0.3, 0.5, 0.8)
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
+	th.set_stylebox("slider", "HSlider", track)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = MANA
+	fill.content_margin_top = 3
+	fill.content_margin_bottom = 3
+	th.set_stylebox("grabber_area", "HSlider", fill)
+	th.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	return th
 
 func _panel(w: float) -> VBoxContainer:
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = BLUE
+	sb.bg_color = GLASS
 	sb.border_color = EDGE
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(26)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(30)
+	sb.shadow_color = Color(0.25, 0.55, 1.0, 0.32)
+	sb.shadow_size = 26
 	p.add_theme_stylebox_override("panel", sb)
 	p.custom_minimum_size.x = w
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	p.draw.connect(func() -> void: _draw_trim(p))
 	root.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
 	return v
 
+# gold corner brackets, an inner hairline and diamonds top and bottom: the status-window frame
+func _draw_trim(p: Control) -> void:
+	var s := p.size
+	var g := Color(GOLD.r, GOLD.g, GOLD.b, 0.95)
+	var L := 26.0
+	for c in [[Vector2(0, 0), Vector2(1, 1)], [Vector2(s.x, 0), Vector2(-1, 1)], [Vector2(0, s.y), Vector2(1, -1)], [Vector2(s.x, s.y), Vector2(-1, -1)]]:
+		var o: Vector2 = c[0] + c[1] * -3.0
+		var d: Vector2 = c[1]
+		p.draw_line(o, o + Vector2(d.x * L, 0), g, 3.0)
+		p.draw_line(o, o + Vector2(0, d.y * L), g, 3.0)
+		p.draw_rect(Rect2(o + d * 6.0 - Vector2(2, 2), Vector2(4, 4)), g)
+	p.draw_rect(Rect2(Vector2(7, 7), s - Vector2(14, 14)), Color(0.6, 0.85, 1.0, 0.16), false, 1.0)
+	for y in [0.0, s.y]:
+		var m := Vector2(s.x * 0.5, y)
+		p.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -8), m + Vector2(8, 0), m + Vector2(0, 8), m + Vector2(-8, 0)]), g)
+		p.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -4), m + Vector2(4, 0), m + Vector2(0, 4), m + Vector2(-4, 0)]), Color(0.05, 0.08, 0.18))
+
 func _title_label(text: String, size: int, parent: Node) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_override("font", font_big)
+	l.add_theme_font_override("font", font_head)
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", Color(0.85, 0.93, 1.0))
-	l.add_theme_color_override("font_outline_color", Color(0.05, 0.1, 0.3))
-	l.add_theme_constant_override("outline_size", 10)
+	l.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
+	l.add_theme_color_override("font_outline_color", Color(0.22, 0.12, 0.03))
+	l.add_theme_constant_override("outline_size", 8)
+	l.add_theme_color_override("font_shadow_color", Color(1.0, 0.72, 0.3, 0.45))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 0)
+	l.add_theme_constant_override("shadow_outline_size", 22)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	parent.add_child(l)
 	return l
@@ -119,16 +194,31 @@ func _note(text: String, parent: Node, size := 16) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", Color(0.7, 0.78, 0.9))
+	l.add_theme_color_override("font_color", Color(0.68, 0.78, 0.92))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	parent.add_child(l)
 	return l
 
+# a divider: a fading line with a gold diamond in the middle
+func _divider(parent: Node) -> void:
+	var c := Control.new()
+	c.custom_minimum_size.y = 16
+	c.draw.connect(func() -> void:
+		var w := c.size.x
+		var y := c.size.y * 0.5
+		for i in 2:
+			var a := Vector2(w * 0.5 + (14.0 if i == 0 else -14.0), y)
+			var b := Vector2(w if i == 0 else 0.0, y)
+			c.draw_polyline_colors(PackedVector2Array([a, b]), PackedColorArray([Color(GOLD.r, GOLD.g, GOLD.b, 0.8), Color(GOLD.r, GOLD.g, GOLD.b, 0.0)]), 1.5)
+		var m := Vector2(w * 0.5, y)
+		c.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -6), m + Vector2(6, 0), m + Vector2(0, 6), m + Vector2(-6, 0)]), GOLD))
+	parent.add_child(c)
+
 func _button(text: String, parent: Node, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size.y = 48
+	b.custom_minimum_size.y = 50
 	var back := text in ["Back", "Resume", "Quit to Title"]
 	b.pressed.connect(func() -> void:
 		_ui_sound("ui_back" if back else "ui_confirm")
@@ -136,6 +226,12 @@ func _button(text: String, parent: Node, cb: Callable) -> Button:
 	b.mouse_entered.connect(func() -> void:
 		if not b.disabled:
 			_ui_sound("ui_hover"))
+	# a gold diamond marks the hovered or focused choice, like a cursor in an RPG menu
+	b.draw.connect(func() -> void:
+		if b.disabled or not (b.is_hovered() or b.has_focus() or b.button_pressed):
+			return
+		var m := Vector2(16, b.size.y * 0.5)
+		b.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -7), m + Vector2(7, 0), m + Vector2(0, 7), m + Vector2(-7, 0)]), GOLD))
 	parent.add_child(b)
 	return b
 
@@ -144,23 +240,90 @@ func _ui_sound(n: String) -> void:
 	if main and main.get("sfx_node"):
 		main.sfx_node.play(n, -4.0)
 
+# ---------- background: vignette, magic circle, mana motes ----------
+
+func _draw_fx() -> void:
+	var vs := fx.size
+	var title := current == "title"
+	fx.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.09, 0.28 if title else 0.5))
+	# vignette: dark bands that fade toward the middle
+	var e := Color(0.01, 0.02, 0.07, 0.75)
+	var n := Color(0.01, 0.02, 0.07, 0.0)
+	var bw := vs.x * 0.22
+	fx.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(bw, 0), Vector2(bw, vs.y), Vector2(0, vs.y)]), PackedColorArray([e, n, n, e]))
+	fx.draw_polygon(PackedVector2Array([Vector2(vs.x - bw, 0), Vector2(vs.x, 0), Vector2(vs.x, vs.y), Vector2(vs.x - bw, vs.y)]), PackedColorArray([n, e, e, n]))
+	var bh := vs.y * 0.25
+	fx.draw_polygon(PackedVector2Array([Vector2(0, vs.y - bh), Vector2(vs.x, vs.y - bh), Vector2(vs.x, vs.y), Vector2(0, vs.y)]), PackedColorArray([n, n, e, e]))
+	# the magic circle
+	var c := vs * 0.5
+	var R := minf(vs.x, vs.y) * (0.47 if title else 0.42)
+	var pulse := (0.75 + 0.25 * sin(t * 1.3)) * (1.7 if title else 1.0)     # brighter over the sunlit title view
+	var col := Color(MANA.r, MANA.g, MANA.b, 0.42 * pulse)
+	var dimc := Color(MANA.r, MANA.g, MANA.b, 0.18 * pulse)
+	var gold := Color(GOLD.r, GOLD.g, GOLD.b, 0.4 * pulse)
+	fx.draw_arc(c, R * 1.04, 0, TAU, 160, Color(MANA.r, MANA.g, MANA.b, 0.08), 18.0)     # soft glow
+	fx.draw_arc(c, R, 0, TAU, 160, col, 2.0)
+	fx.draw_arc(c, R * 0.9, 0, TAU, 160, col, 1.0)
+	# runes between the two outer rings, turning
+	var rot := t * 0.06
+	for i in glyphs.size():
+		var a := rot + TAU * i / glyphs.size()
+		var gc := c + Vector2(cos(a), sin(a)) * R * 0.95
+		var basis := Transform2D(a + PI * 0.5, gc)
+		for s in glyphs[i]:
+			fx.draw_line(basis * (s[0] * R * 0.022), basis * (s[1] * R * 0.022), col, 1.4)
+	# hexagram, turning the other way, with small circles at its points
+	var r2 := R * 0.78
+	for k in 2:
+		var pts := PackedVector2Array()
+		for j in 4:
+			var a := -t * 0.04 + k * PI / 3.0 + TAU * j / 3.0 - PI * 0.5
+			pts.append(c + Vector2(cos(a), sin(a)) * r2)
+		fx.draw_polyline(pts, gold, 1.6)
+	for j in 6:
+		var a := -t * 0.04 + TAU * j / 6.0 - PI * 0.5
+		fx.draw_arc(c + Vector2(cos(a), sin(a)) * r2, R * 0.05, 0, TAU, 32, col, 1.2)
+	fx.draw_arc(c, r2, 0, TAU, 140, dimc, 1.0)
+	fx.draw_arc(c, R * 0.42, 0, TAU, 120, dimc, 1.0)
+	# inner square pair, slowly turning
+	for k in 2:
+		var pts := PackedVector2Array()
+		for j in 5:
+			var a := t * 0.09 + k * PI * 0.25 + TAU * j / 4.0
+			pts.append(c + Vector2(cos(a), sin(a)) * R * 0.4)
+		fx.draw_polyline(pts, dimc, 1.0)
+	# mana motes drifting up
+	for m in motes:
+		var p: Vector2 = m[0]
+		var pos := Vector2(p.x * vs.x + sin(t * 0.7 + m[3]) * 14.0, p.y * vs.y)
+		var tw := 0.5 + 0.5 * sin(t * 2.3 + m[3] * 3.0)
+		var mc := MANA if int(m[3] * 10.0) % 4 != 0 else GOLD
+		fx.draw_circle(pos, m[2] * 2.6, Color(mc.r, mc.g, mc.b, 0.08 * tw))
+		fx.draw_circle(pos, m[2], Color(mc.r, mc.g, mc.b, 0.7 * tw))
+
+# ---------- screens ----------
+
 func _build_title() -> void:
-	var v := _panel(440)
-	_title_label("ISEKAI", 64, v)
-	_note("an open-world adventure (working title)", v, 17)
-	v.add_child(HSeparator.new())
+	var v := _panel(460)
+	_title_label("ISEKAI", 76, v)
+	var sub := _note("~ a tale of another world ~", v, 17)
+	sub.add_theme_font_override("font", font_btn)
+	sub.add_theme_color_override("font_color", Color(0.78, 0.86, 1.0))
+	_divider(v)
 	_button("Start Game", v, func() -> void: main.start_game(false))
 	var lb := _button("Load Game", v, func() -> void: main.start_game(true))
 	load_btns.append(lb)
 	load_infos.append(_note("", v, 15))
 	_button("Options", v, func() -> void: _open_options("title"))
 	_button("Exit", v, func() -> void: main.exit_game())
+	_divider(v)
+	_note("working title", v, 13)
 	screens["title"] = v.get_parent()
 
 func _build_pause() -> void:
-	var v := _panel(400)
-	_title_label("PAUSED", 46, v)
-	v.add_child(HSeparator.new())
+	var v := _panel(420)
+	_title_label("PAUSED", 50, v)
+	_divider(v)
 	_button("Resume", v, func() -> void: main.resume())
 	_button("Save Game", v, func() -> void:
 		show_toast("Game saved" if SaveGame.save(main.player) else "Could not save")
@@ -174,19 +337,20 @@ func _build_pause() -> void:
 	screens["pause"] = v.get_parent()
 
 func _build_options() -> void:
-	var v := _panel(760)
-	_title_label("OPTIONS", 40, v)
+	var v := _panel(780)
+	_title_label("OPTIONS", 38, v)
 	var tb := HBoxContainer.new()
 	tb.add_theme_constant_override("separation", 8)
 	tb.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(tb)
 	for name in ["Controls", "Sound", "Graphics"]:
 		var b := _button(name, tb, func() -> void: _show_tab(name))
-		b.custom_minimum_size.x = 170
+		b.custom_minimum_size.x = 180
 		b.toggle_mode = true
 		tab_btns[name] = b
+	_divider(v)
 	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(700, 440)
+	holder.custom_minimum_size = Vector2(720, 370)
 	v.add_child(holder)
 	tabs["Controls"] = _controls_tab(holder)
 	tabs["Sound"] = _sound_tab(holder)
@@ -219,7 +383,9 @@ func _controls_tab(holder: Control) -> Control:
 		var h := _row(v, a[1])
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(220, 38)
-		b.pressed.connect(func() -> void: _wait_key(a[0]))
+		b.pressed.connect(func() -> void:
+			_ui_sound("ui_confirm")
+			_wait_key(a[0]))
 		h.add_child(b)
 		key_btns[a[0]] = b
 	var hs := _row(v, "Mouse sensitivity")
@@ -229,6 +395,7 @@ func _controls_tab(holder: Control) -> Control:
 	s.step = 0.05
 	s.value = Settings.sens
 	s.custom_minimum_size.x = 260
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.value_changed.connect(func(x: float) -> void:
 		Settings.sens = x
 		_changed())
@@ -240,7 +407,7 @@ func _controls_tab(holder: Control) -> Control:
 		Settings.quality = keep[3]; Settings.fullscreen = keep[4]; Settings.auto_res = keep[5]
 		s.value = Settings.sens
 		_changed())
-	rb.custom_minimum_size.y = 40
+	rb.custom_minimum_size.y = 42
 	_refresh_keys()
 	return sc
 
@@ -252,6 +419,7 @@ func _slider(parent: Node, label: String, value: float, cb: Callable) -> HSlider
 	s.step = 0.01
 	s.value = value
 	s.custom_minimum_size.x = 300
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.value_changed.connect(cb)
 	h.add_child(s)
 	return s
@@ -276,7 +444,7 @@ func _sound_tab(holder: Control) -> Control:
 		Settings.mute = on
 		_changed())
 	h.add_child(c)
-	_note("Music comes later; these control the game's sound effects.", v, 15)
+	_note("Music comes later; these control the game's sound effects (all made with ZzFX).", v, 15)
 	return v
 
 func _graphics_tab(holder: Control) -> Control:
@@ -311,13 +479,13 @@ func _graphics_tab(holder: Control) -> Control:
 		Settings.auto_res = on
 		_changed())
 	ha.add_child(ca)
-	_note("Lowers the 3D resolution a little when frames come in slow; the menus and HUD stay sharp.", v, 15)
+	_note("Lowers the 3D resolution a little when frames come in slow; the menus and HUD stay sharp. The game always asks the browser for the high-performance graphics card.", v, 15)
 	return v
 
 func _show_tab(name: String) -> void:
-	for t in tabs:
-		tabs[t].visible = t == name
-		tab_btns[t].button_pressed = t == name
+	for tn in tabs:
+		tabs[tn].visible = tn == name
+		tab_btns[tn].button_pressed = tn == name
 
 func _changed() -> void:
 	Settings.save_file()
@@ -355,8 +523,10 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if current == "options":
+			_ui_sound("ui_back")
 			_close_options()
 		elif current == "pause":
+			_ui_sound("ui_back")
 			main.resume()
 
 func _label_of(action: String) -> String:
@@ -378,11 +548,14 @@ func open(name: String) -> void:
 	for s in screens:
 		screens[s].visible = s == name
 	root.visible = name != ""
-	dim.color = Color(0.02, 0.03, 0.09, 0.35 if name == "title" else 0.55)
 	_refresh_load()
 	_refresh_keys()
 	if name != "":
-		var first := _first_button(screens[name])
+		var scr: Control = screens[name]
+		scr.modulate.a = 0.0                     # fade the window in
+		var tw := scr.create_tween()
+		tw.tween_property(scr, "modulate:a", 1.0, 0.22)
+		var first := _first_button(scr)
 		if first:
 			first.grab_focus.call_deferred()
 
@@ -399,13 +572,20 @@ func _refresh_load() -> void:
 	for l in load_infos:
 		l.text = SaveGame.info() if has else "No saved game yet"
 
-func show_toast(t: String) -> void:
-	toast.text = t
+func show_toast(text: String) -> void:
+	toast.text = text
 	toast_t = 2.5
 
 func _process(dt: float) -> void:
 	if current == "title" and main:
 		main.title_orbit(dt)
+	if root.visible:
+		t += dt
+		for m in motes:                          # drift up, wrap round
+			m[0].y -= m[1] * dt
+			if m[0].y < -0.02:
+				m[0].y = 1.02
+		fx.queue_redraw()
 	toast_t -= dt
 	toast.visible = toast_t > 0.0
 	toast.modulate.a = clampf(toast_t, 0.0, 1.0)

@@ -136,6 +136,8 @@ func _set_menu(name: String) -> void:
 		for c in cam_node.find_children("*", "Camera3D", true, false):
 			(c as Camera3D).make_current()
 	menu.open(name)
+	if name == "pause":
+		hud_node.help_t = 0.0                     # the controls box would sit under the pause window
 	get_tree().paused = name != ""
 	hud_node.visible = name != "title"
 	if name != "":

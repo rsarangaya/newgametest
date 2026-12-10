@@ -234,6 +234,8 @@ Rules: only CC0 or equally free licences; keep each pack's licence text in `godo
 - **Data:** items, monsters, skills, quests and shops are data files (JSON or Godot resources), so content can be added without code.
 - **Save:** browser localStorage through Godot's user:// (IndexedDB on the web): player, inventory, quests, unlocked regions, party, mounts. One slot exists (`savegame.gd`); more slots and autosave at inns and signposts later.
 - **Menus (done):** title screen, pause menu, options (rebindable keys, sound, graphics), exit; browser shortcuts blocked during play. Every new system adds its settings and save fields there.
+- **UI style (all screens):** the isekai "status window" look set by the menus: deep-blue glass panels, glowing edge, gold corner trim and diamonds, Cinzel headings, gold diamond cursor, magic-circle and mana-mote accents. The HUD, status window, shops, guild, quest log and dialogue boxes follow it (the HUD keeps its GTA-style minimap layout).
+- **GPU:** the web build asks for the high-performance GPU (WebGL `powerPreference`); keep it in the export's head include.
 - **Audio:** everything generated with ZzFX (sound effects, menus); music later with ZzFXM or a CC0 pack.
 - **Performance budget (web):** at most about 25 animated characters on screen, models of 15k triangles or fewer, 256–512 px textures, merged static scenery, adaptive resolution (already in).
 
