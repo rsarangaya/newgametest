@@ -30,6 +30,7 @@ var status_title: Label
 var status_lines: Label
 var stat_rows := {}
 var lock_ui: Control
+var aim_shown := false                    # the aiming reticle is on screen this frame
 var shot := false                          # ?shot=1: no click-to-play box or help, for screenshots
 var prompt := ""                         # "E  Talk to the receptionist": what the player can do here (shown)
 var prompt_next := ""                    # offered this frame by guild.gd / interior.gd (the first offer wins)
@@ -418,8 +419,41 @@ func _draw_bars() -> void:
 	bars.draw_rect(Rect2(0, -MAP_H - 10.0, w * clampf(float(st.xp) / float(st.xp_next()), 0.0, 1.0), 4.0), Color("8fd8ff"))
 	bars.draw_string(font, Vector2(2, -MAP_H - 16.0), "Lv %d" % st.level + ("   +%d points (Tab)" % st.points if st.points > 0 else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 
+# A soft aiming reticle for classes with bolts, arrows or ground spells: at the screen centre (at the cursor when the mouse is free),
+# shown in combat or while an art key is held. Warm gold when the aim assist has a monster.
+func _draw_aim() -> void:
+	aim_shown = false
+	if not playing or ui_open() or player.dead_t >= 0.0:
+		return
+	var has := false
+	for e in player.arts_bar():
+		if e[0] in P.AIMED_ARTS:
+			has = true
+			break
+	if not has:
+		return
+	var held := false
+	for i in range(1, 10):
+		if Input.is_action_pressed("art%d" % i):
+			held = true
+	if player.combat_t <= 0.0 and not held:
+		return
+	player._aim_point()
+	var c: Vector2 = player.aim_screen()
+	var on: bool = player.aim_mon != null
+	var col := Color(1.0, 0.82, 0.38, 0.9) if on else Color(0.85, 0.95, 1.0, 0.6)
+	var r := 11.0 if on else 13.0
+	var k := Time.get_ticks_msec() * 0.001
+	aim_shown = true
+	lock_ui.draw_arc(c, r + 2.0, 0, TAU, 28, Color(0.0, 0.0, 0.0, 0.22), 3.5)          # a faint shadow so it reads on bright sky
+	for q in 4:                                                                      # four short arcs round a gap, turning slowly
+		var a0 := q * PI * 0.5 + k * (0.6 if on else 0.25) + 0.3
+		lock_ui.draw_arc(c, r, a0, a0 + PI * 0.38, 8, col, 2.0)
+	lock_ui.draw_circle(c, 2.0, col)
+
 # the lock-on mark over the target
 func _draw_lock() -> void:
+	_draw_aim()
 	var t = player.lock_target
 	if t == null or not is_instance_valid(t):
 		return

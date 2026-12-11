@@ -20,6 +20,18 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-10: Aim spells and shots with the mouse (owner: "for combat spells can you make it so player aims with mouse? fireball and ice lance miss against small enemies because it fires straight")
+
+Built by the Sonnet builder, reviewed here.
+- `player.gd` `_aim_point()`: a ray from the camera through the screen centre (mouse captured) or the cursor (mouse free), from the player's head outward, 40 m.
+  - Aim assist: it snaps to a living monster whose middle is within 0.8 m (+0.012 m per metre, + half its radius) of the ray, not behind a wall.
+- `_aim_art()` runs when an aimed art is pressed (`AIMED_ARTS`: fire_bolt, ice_lance, thunder, holy_smite, charged_shot, multishot, ki_blast). It fixes the aim for 0.8 s and turns the body (not the camera) to face it.
+- Bolts, Ki Blast and arrows fly from the hand toward the aim point and home on the snapped monster. Thunder and Holy Smite land on the snapped monster or the ground under the aim (up to 14 m).
+- A monster under the crosshair beats the lock-on; otherwise the lock-on target is shot. Charged Shot keeps more of the downward aim when it has a target (so it hits slimes), and flies flat when it has none.
+- `hud.gd` `_draw_aim()`: a soft reticle (turning arcs and a dot) that turns gold when it is on a monster. It shows for classes with aimed arts, in combat or while an art key is held, with no window open. Melee is unchanged.
+- `tests/aimtest.gd`: 10 checks, among them Fire Bolt and Ice Lance hitting a slime off to the side, the right one of two goblins, and Thunder on the aimed goblin rather than the nearer one.
+- Not tested: the free-cursor path (tests use the centre), and web pointer lock. The reticle is faint; it is made bigger in the next step.
+
 ## 2026-12-10: Weapons held right, closed buildings, a real door inside (deployed `docs/index-45ea9be.pck`) (owner: "the mage is holding the staff upside down. check all equipment and classes"; "single handed sword is also upside down"; "the buildings look empty from the outside... closed buildings where you cant see inside"; "inside the door to the outside looks like a window")
 
 First step built by the Sonnet `builder` agent and reviewed here (screenshots, tests re-run).

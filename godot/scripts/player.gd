@@ -106,6 +106,11 @@ var atk_lift := 0.0
 var atk_tilt := 0.0                    # the slash arc's angle
 var atk_queued := false                # pressed during the swing: the next combo hit follows at once
 var atk_held := 0.0                    # how long attack has been held
+var aim_hold := 0.0                     # seconds an aimed art keeps its aim (set when the art is pressed)
+var aim_pt := Vector3.ZERO              # where the crosshair pointed then, and the ray that found it
+var aim_ray := Vector3.FORWARD
+var aim_mon: Node3D = null              # the monster the aim assist snapped to (set by _aim_point)
+const AIMED_ARTS := ["fire_bolt", "ice_lance", "thunder", "holy_smite", "charged_shot", "multishot", "ki_blast"]
 var atk_target: Node3D = null          # who this swing goes for (lock-on or the one in front)
 var charge_t := -1.0                   # >= 0: charging a spin
 var charge_k := -1
@@ -601,6 +606,7 @@ func _monsters_near(r: float) -> Array:
 # shake the camera; the harder the blow, the more.
 func _combat(dt: float) -> void:
 	combat_t -= dt
+	aim_hold -= dt
 	combo_t -= dt
 	click_grace -= dt
 	counter_t -= dt
@@ -783,6 +789,9 @@ func _use_art(slot: int) -> void:
 	sprint = false
 	atk_queued = false
 	atk_target = _pick_target()
+	aim_hold = 0.0
+	if id in AIMED_ARTS:                         # bolts, arrows and ground spells go where the crosshair is, not where the body faces
+		_aim_art()
 	FX.popup(get_parent(), global_position + Vector3.UP * 2.3, a.name, Color(1.0, 0.85, 0.45), 1.0)
 	match id:
 		"power_slash":
@@ -866,7 +875,11 @@ func _use_art(slot: int) -> void:
 			_after(0.5, func():
 				_act("shoot")
 				var aim := _aim_at(atk_target, 1.35)
-				_arrow(Vector3(aim.x, aim.y * 0.3, aim.z).normalized(), 3.0, atk_target, 0.25, true, 55.0, 6.0)   # flat, to fly on through the line
+				if atk_target == null:
+					aim.y *= 0.3                                        # nobody picked out: fly flat, on through the line
+				else:
+					aim.y *= 0.7                                        # mostly flat, but still down onto a low target (a slime)
+				_arrow(aim.normalized(), 3.0, atk_target, 0.25, true, 55.0, 6.0)
 				FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.8, Color(1.0, 0.9, 0.6), 1.2, 0.15)
 				shake = maxf(shake, 0.2))
 		"multishot":
@@ -924,16 +937,24 @@ func _bolt(kind: String, mult: float, effect: Callable) -> void:
 	pr.target = atk_target
 	pr.on_hit = effect
 	var from := global_position + Vector3.UP * 1.35 + _attack_dir() * 0.6
-	var aim := _attack_dir()
-	if atk_target:
-		aim = (atk_target.global_position + Vector3.UP * float(atk_target.spec.h) * 0.5 - from).normalized()
+	var aim := _aim_at(atk_target, 1.35, from)
 	pr.launch(from, aim)
 	_snd("swing", -4.0, 1.6 if kind == "ice" else 1.3)
 
-# where a ground spell lands: on the target, else `ahead` metres in front
+# where a ground spell lands: on the target, else the ground under the crosshair (at most 14 m out), else `ahead` metres in front
 func _spell_point(ahead: float) -> Vector3:
 	if atk_target and is_instance_valid(atk_target) and atk_target.alive():
 		return atk_target.global_position
+	if aim_hold > 0.0:
+		var d := aim_pt - global_position
+		d.y = 0.0
+		if d.length() > 14.0:
+			d = d.normalized() * 14.0
+		var xz := global_position + d
+		var q := PhysicsRayQueryParameters3D.create(xz + Vector3.UP * 40.0, xz + Vector3.DOWN * 40.0, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		xz.y = hit.position.y if not hit.is_empty() else global_position.y
+		return xz
 	return global_position + _attack_dir() * ahead
 
 # Thunder: strike the target (or the ground ahead), then leap to up to two more within 5 m
@@ -1019,12 +1040,71 @@ func _wtype() -> String:
 		return "blunt"
 	return "pierce" if stats.weapon_kind in ["spear", "dagger"] else "slash"
 
-# from the chest toward `t`'s middle (or straight ahead)
-func _aim_at(t: Node3D, h: float) -> Vector3:
-	var from := global_position + Vector3.UP * h
+# from the chest (or `from`) toward `t`'s middle, else toward the crosshair's point, else straight ahead
+func _aim_at(t: Node3D, h: float, from := Vector3.INF) -> Vector3:
+	if from == Vector3.INF:
+		from = global_position + Vector3.UP * h
 	if t and is_instance_valid(t) and t.alive():
 		return (t.global_position + Vector3.UP * float(t.spec.h) * 0.5 - from).normalized()
+	if aim_hold > 0.0:
+		var d := aim_pt - from
+		if d.length() > 3.0:                      # a point right at your feet would point the bolt oddly: use the look direction then
+			return d.normalized()
+		return aim_ray
 	return _attack_dir()
+
+# the screen point the crosshair is at: the centre while the mouse is captured, else the cursor (tests always use the centre)
+func aim_screen() -> Vector2:
+	var vp := get_viewport()
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or Engine.has_meta("no_capture"):
+		return vp.get_visible_rect().size * 0.5
+	return vp.get_mouse_position()
+
+# What the crosshair points at: a ray from the camera through the aim point, past the player's own body, against the world.
+# Sets aim_mon when it passes close to a living monster (aim assist), whose middle is then the point. Range 40 m.
+func _aim_point() -> Vector3:
+	aim_mon = null
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		aim_ray = _attack_dir()
+		return global_position + Vector3.UP * 1.35 + aim_ray * 40.0
+	var sp := aim_screen()
+	var dir := cam.project_ray_normal(sp)
+	var o := cam.project_ray_origin(sp)
+	var head := global_position + Vector3.UP * 1.3
+	o += dir * maxf((head - o).dot(dir), 0.0)         # start level with the player: nothing behind or at the body is aimed at
+	aim_ray = dir
+	var q := PhysicsRayQueryParameters3D.create(o, o + dir * 40.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var reach := 40.0
+	var pt := o + dir * 40.0
+	if not hit.is_empty():
+		pt = hit.position
+		reach = o.distance_to(pt)
+	var best := 1e9
+	for m in _monsters_near(46.0):
+		var c: Vector3 = m.global_position + Vector3.UP * float(m.spec.h) * 0.5
+		var t := (c - o).dot(dir)
+		if t < 0.0 or t > reach + float(m.radius):      # behind the player, or hidden by a wall
+			continue
+		var lat := (c - (o + dir * t)).length()
+		var rad := 0.8 + t * 0.012 + float(m.radius) * 0.5    # a little more forgiving the farther away
+		var score := lat / rad
+		if score < 1.0 and score < best:
+			best = score
+			aim_mon = m
+	if aim_mon:
+		return aim_mon.global_position + Vector3.UP * float(aim_mon.spec.h) * 0.5
+	return pt
+
+# an aimed art is pressed: fix what the crosshair points at, and turn to face it
+func _aim_art() -> void:
+	aim_pt = _aim_point()
+	var tgt: Node3D = aim_mon
+	if tgt == null and lock_target and is_instance_valid(lock_target) and lock_target.alive():
+		tgt = lock_target                               # locked on and not aiming at anyone else: the lock-on wins
+	atk_target = tgt
+	aim_hold = 0.8                                      # the body turns through _attack_dir; the camera stays where the player put it
 
 # an arrow from the bow toward `dir` (homing a little on `t`): pierce damage, a slight drop; `pierce` flies through them all
 func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := false, speed := 42.0, push := 2.5) -> void:
@@ -1265,6 +1345,7 @@ func _start_attack(air: bool, chained: bool) -> void:
 	var dash := sprint and hspeed() > RUN and st == GROUND and not chained
 	combo = (combo + 1) % 4 if (combo_t > 0.0 or chained) else 0
 	atk_queued = false
+	aim_hold = 0.0
 	atk_t = 0.0
 	atk_hit = false
 	atk_target = _pick_target()
@@ -1357,6 +1438,11 @@ func _attack_dir() -> Vector3:
 	var t: Node3D = atk_target if atk_target and is_instance_valid(atk_target) and atk_target.alive() else lock_target
 	if t:
 		var d := t.global_position - global_position
+		d.y = 0
+		if d.length() > 0.05:
+			return d.normalized()
+	if aim_hold > 0.0:
+		var d := aim_pt - global_position
 		d.y = 0
 		if d.length() > 0.05:
 			return d.normalized()
