@@ -476,6 +476,12 @@ func kit_house(name: String, c: Vector3, yaw: float) -> void:
 	mi.mesh = Props.mesh("res://assets/village/" + name + ".glb")
 	mi.transform = Transform3D(b, c)
 	add_child(mi)
+	var fl := MeshInstance3D.new()                                # a dark fill inside the shell: windows and doorways read as closed
+	fl.mesh = _house_fill(w, l, h, ROOF_H[int(w)])
+	fl.material_override = _fill_mat()
+	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fl.transform = Transform3D(b, c)
+	add_child(fl)
 	# solid walls and a roof you can climb onto
 	var bs := BoxShape3D.new()
 	bs.size = Vector3(w + 0.2, h, l + 0.2)
@@ -491,6 +497,67 @@ func kit_house(name: String, c: Vector3, yaw: float) -> void:
 	_foot(c, Vector3(w, h, l), b, "building")
 	var m := maxf(w, l) * 0.75
 	keep_clear.append(Rect2(c.x - m, c.z - m, m * 2.0, m * 2.0))
+
+static var _fills := {}
+static var _fill_material: StandardMaterial3D
+
+# the Quaternius houses are hollow shells with open windows and doorways (you saw sky through the gables). One cheap dark block
+# per house, a little inside the walls and up under the roof: a box for the storeys and a prism for the gable. Cached per size.
+func _house_fill(w: float, l: float, h: float, rh: float) -> ArrayMesh:
+	var key := Vector4(w, l, h, rh)
+	if _fills.has(key):
+		return _fills[key]
+	var hx := w * 0.5 - 0.2
+	var hz := l * 0.5 - 0.2
+	var ay := h + rh * 0.78
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var quads := [      # box sides (outward), then the two gable ends and the two roof slopes
+		[Vector3(-hx, 0, -hz), Vector3(hx, 0, -hz), Vector3(hx, h, -hz), Vector3(-hx, h, -hz)],
+		[Vector3(hx, 0, hz), Vector3(-hx, 0, hz), Vector3(-hx, h, hz), Vector3(hx, h, hz)],
+		[Vector3(hx, 0, -hz), Vector3(hx, 0, hz), Vector3(hx, h, hz), Vector3(hx, h, -hz)],
+		[Vector3(-hx, 0, hz), Vector3(-hx, 0, -hz), Vector3(-hx, h, -hz), Vector3(-hx, h, hz)],
+		[Vector3(hx, h, -hz), Vector3(hx, h, hz), Vector3(0, ay, hz), Vector3(0, ay, -hz)],
+		[Vector3(-hx, h, hz), Vector3(-hx, h, -hz), Vector3(0, ay, -hz), Vector3(0, ay, hz)]]
+	st.set_color(Color(0.17, 0.13, 0.12))
+	for q in quads:
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.add_vertex(q[i])
+	for z in [-hz, hz]:                                          # gable triangles
+		var tri := [Vector3(-hx, h, z), Vector3(hx, h, z), Vector3(0, ay, z)]
+		for i in [0, 1, 2]:
+			st.add_vertex(tri[i])
+	# a plank door in the front doorway (+Z, the side facing the plaza; the kit's arch there is open): planks, iron bands, handle
+	for e in [1.0]:
+		var zf: float = e * (l * 0.5 - 0.13)
+		_door_box(st, Vector3(0, 0.95, zf), Vector3(1.3, 1.9, 0.08), Color(0.33, 0.22, 0.13))
+		for x in [-0.39, -0.13, 0.13, 0.39]:
+			_door_box(st, Vector3(x, 0.95, zf + e * 0.045), Vector3(0.02, 1.84, 0.02), Color(0.2, 0.13, 0.08))
+		for y in [0.4, 1.5]:
+			_door_box(st, Vector3(0, y, zf + e * 0.05), Vector3(1.3, 0.1, 0.03), Color(0.14, 0.14, 0.16))
+		_door_box(st, Vector3(0.45, 0.95, zf + e * 0.06), Vector3(0.07, 0.07, 0.04), Color(0.85, 0.68, 0.3))
+		_door_box(st, Vector3(0, 0.02, zf + e * 0.06), Vector3(1.3, 0.04, 0.02), Color(0.95, 0.7, 0.35))   # a line of lamplight under it
+	var m := st.commit()
+	_fills[key] = m
+	return m
+
+static func _door_box(st: SurfaceTool, c: Vector3, sz: Vector3, col: Color) -> void:
+	var h := sz * 0.5
+	st.set_color(col)
+	var corners := []
+	for i in 8:
+		corners.append(c + Vector3(h.x if i & 1 else -h.x, h.y if i & 2 else -h.y, h.z if i & 4 else -h.z))
+	for f in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]:
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.add_vertex(corners[f[i]])
+
+static func _fill_mat() -> StandardMaterial3D:
+	if _fill_material == null:
+		_fill_material = StandardMaterial3D.new()
+		_fill_material.vertex_color_use_as_albedo = true
+		_fill_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_fill_material.cull_mode = BaseMaterial3D.CULL_DISABLED      # winding is not worth getting wrong for a dark block
+	return _fill_material
 
 func island(p: Vector3, r: float) -> void:
 	cyl(p + Vector3(0, 0.25, 0), r, r, 0.5, GRASS, true, {"pattern": 1.0, "pattern_color": GRASS2, "pattern_scale": 0.3})

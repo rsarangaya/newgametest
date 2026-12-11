@@ -20,6 +20,26 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-10: Weapons held right, closed buildings, a real door inside (deployed `docs/index-45ea9be.pck`) (owner: "the mage is holding the staff upside down. check all equipment and classes"; "single handed sword is also upside down"; "the buildings look empty from the outside... closed buildings where you cant see inside"; "inside the door to the outside looks like a window")
+
+First step built by the Sonnet `builder` agent and reviewed here (screenshots, tests re-run).
+- **Weapons** (`character.gd`: `SLOT_TURN`, `HOLD_R`, `HOLD_L`, `_fill`): the models were right, but every one was laid along the hand's +Z axis, which in the idle pose points down the arm. The staff hung head-down; swords hung tip-down along the leg, which read as upside down. Each model now has its own hold:
+  - blades, axes and the mace point forward-out from the fist, with the hand on the haft;
+  - the claymore's grip is above the pommel;
+  - the staff is head-up, held a third of the way down;
+  - the wand points forward and up; the tome lies flat;
+  - the spear is upright;
+  - the Assassin's off-hand dagger mirrors the main one;
+  - bows are kept upright in the off hand with the string toward the archer.
+  - `tests/weaponshots.gd` now shoots 24 classes (idle side and front, swing, block, hand close-ups) and makes montages.
+- **Buildings from outside** (`level.gd` `kit_house`, `_house_fill`, `_door_box`, `_fill_mat`): the village houses were hollow shells with open windows and arches, so you saw the sky and the far wall through them.
+  - Each house gets one dark fill mesh inside its walls and roof, and a plank front door (iron bands, handle, a thin warm line under it) merged into the same mesh.
+  - Cost: one shared unshaded material, no shadows, no lights. About +10 draw calls in town, 121 fps unchanged.
+  - Front doors sit at the middle of each house's +Z end: a house with an off-centre arch would show it misaligned.
+- **The way out inside** (`interior.gd` `_build_room`): the pale glowing panel is gone. The door is now a closed plank door with a frame, iron bands, rivets and a handle, and a strip of warm light on the floor under it.
+- New dev tests: `bldshots.gd`, `doorshots.gd`, `weaponlab.gd` / `handaxes.gd` / `wsheet.gd` (tools for tuning holds).
+- Not checked: how far weapons clip into the body during swing wind-ups (the staff head dips there); the wand, spear and axes are not carried by any class yet.
+
 ## 2026-12-10: The class tree: upgrades and master classes, after Ragnarok Online (deployed `docs/index-6bc6260.pck`) (owner: "class system should have upgrades... swordsman -> knight, cleric to priest to monk... look up how ragnarok did it"; then "you can reuse names. change the ragnarok specific ones like phantom thief")
 
 - Looked up Ragnarok's jobs (Novice -> first job at job Lv 10 -> one of two second jobs at job Lv 40-50 -> rebirth / third jobs; skills carry over). PLANS.md "Classes" has the new tree; names unique to Ragnarok are not used.

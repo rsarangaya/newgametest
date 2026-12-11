@@ -276,10 +276,22 @@ func _build_room(b: Dictionary, origin: Vector3) -> void:
 			_box(node, Vector3(s * (hw - 0.01), H * 0.55, z), Vector3(0.04, 1.2, 0.9), I, _mat("window"), null)
 			_box(node, Vector3(s * (hw - 0.03), H * 0.55, z), Vector3(0.06, 1.3, 0.08), I, _mat("wood_dark"), null)
 			_box(node, Vector3(s * (hw - 0.03), H * 0.55, z), Vector3(0.06, 0.08, 1.0), I, _mat("wood_dark"), null)
-	# the way out: a door in the middle of the -Z wall, light coming round it
-	_box(node, Vector3(0, 1.15, -hd + 0.02), Vector3(1.4, 2.3, 0.06), I, _mat("wood_dark"), null)
-	_box(node, Vector3(0, 2.36, -hd + 0.05), Vector3(1.8, 0.16, 0.12), I, _mat("wood"), null)
-	_box(node, Vector3(0, 1.15, -hd + 0.01), Vector3(1.5, 2.36, 0.02), I, _mat("window"), null)
+	# the way out: a closed plank door in the middle of the -Z wall (frame, planks, iron bands, a handle), with only a thread of
+	# daylight under it
+	var zd := -hd + 0.06
+	_box(node, Vector3(0, 1.15, zd), Vector3(1.44, 2.3, 0.1), I, _mat("wood_dark"), null)
+	for k in 5:
+		_box(node, Vector3(-0.56 + k * 0.28, 1.13, zd + 0.06), Vector3(0.25, 2.2, 0.04), I, _mat("wood" if k % 2 == 0 else "floor"), null)
+	for y in [0.45, 1.85]:
+		_box(node, Vector3(0, y, zd + 0.09), Vector3(1.4, 0.13, 0.03), I, _mat("iron"), null)
+		for sx in [-0.62, 0.62]:
+			_box(node, Vector3(sx, y, zd + 0.11), Vector3(0.07, 0.07, 0.02), I, _mat("gold"), null)     # rivets
+	for sx in [-0.8, 0.8]:                                              # posts and lintel
+		_box(node, Vector3(sx, 1.2, zd + 0.02), Vector3(0.16, 2.4, 0.18), I, _mat("wood"), null)
+	_box(node, Vector3(0, 2.4, zd + 0.02), Vector3(1.8, 0.2, 0.2), I, _mat("wood"), null)
+	_box(node, Vector3(0.5, 1.05, zd + 0.1), Vector3(0.05, 0.28, 0.05), I, _mat("gold"), null)         # handle
+	_box(node, Vector3(0.5, 1.05, zd + 0.12), Vector3(0.1, 0.1, 0.03), I, _mat("iron"), null)           # its plate
+	_box(node, Vector3(0, 0.006, zd + 0.1), Vector3(1.3, 0.012, 0.12), I, _mat("lamp"), null)            # light under the door
 	r["entry"] = Vector3(0, 0.05, -hd + 1.4)
 	r["exit"] = Vector3(0, 0, -hd + 0.7)
 	match b.id:

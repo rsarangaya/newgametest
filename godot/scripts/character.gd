@@ -232,7 +232,7 @@ var offhand_now := "-"
 const SHIELD_TURN := PI         # turns the raised shield so its face (not its straps) faces forward (checked on screen)
 const WEAPON_DIR := "res://assets/weapons/"
 
-# weapon slots in both hands; the models (assets/weapons/*.glb, grip at the origin, blade along +Y) come from the driver's
+# weapon slots in both hands; the models (assets/weapons/*.glb, +Y along the shaft) come from the driver's
 # weapon_model / offhand_model and are swapped when they change (see _gear)
 func _sword() -> void:
 	if skel.find_bone("RightHand") < 0:
@@ -243,7 +243,7 @@ func _sword() -> void:
 	sword = Node3D.new()
 	att.add_child(sword)
 	sword.position = Vector3(0.0, 0.06, 0.02)
-	sword.rotation = Vector3(PI * 0.5, 0, 0)       # blade out of the fist (tuned by eye)
+	sword.basis = SLOT_TURN                           # blade out of the fist (tuned by eye); HOLD refines it per model
 	sword.visible = false
 	var latt := BoneAttachment3D.new()
 	latt.bone_name = "LeftHand"
@@ -251,6 +251,28 @@ func _sword() -> void:
 	offhand = Node3D.new()
 	latt.add_child(offhand)
 	offhand.visible = false
+
+
+# How each model sits in the fist. The slot turns the model's +Y onto the hand's +Z (down the arm in the idle pose), which left
+# staffs hanging head-down and blades crossing the legs. HOLD maps a model to [what its +Y becomes in hand space (a direction, or
+# a whole Basis for flat things like the tome), the grip point along the model's +Y]. The directions were solved from the idle
+# pose's hand axes (tests/handaxes.gd) for: blades forward and a little up (ready, never tip-down), a staff upright with its head above the hand and the
+# fist a third of the way down, a wand forward and up, a spear upright. Models not listed keep the plain slot turn.
+const SLOT_TURN := Basis(Vector3(1, 0, 0), PI * 0.5)   # the slot's own turn: model +Y onto hand +Z
+const HOLD_R := {
+	"sword": [Vector3(0.839, -0.494, 0.229), 0.0], "sword_2": [Vector3(0.839, -0.494, 0.229), 0.0],
+	"dagger": [Vector3(0.839, -0.494, 0.229), 0.0], "dagger_2": [Vector3(0.839, -0.494, 0.229), 0.0],
+	"claymore": [Vector3(0.77, -0.634, 0.069), 0.12],           # the grip is a hand above the pommel
+	"axe_small": [Vector3(0.839, -0.494, 0.229), -0.05], "axe_double": [Vector3(0.839, -0.494, 0.229), -0.15],
+	"hammer_small": [Vector3(0.839, -0.494, 0.229), 0.05],
+	"spear": [Vector3(0.387, -0.721, -0.574), 0.2],
+	"staff": [Vector3(0.483, -0.66, -0.575), 0.27],
+	"wand": [Vector3(0.768, -0.638, 0.058), 0.0],
+	"spellbook": [Basis(Vector3(0.658, 0.589, -0.47), Vector3(0.745, -0.602, 0.288), Vector3(-0.114, -0.539, -0.834)), 0.0],
+}
+const HOLD_L := {                       # the off hand: only blades need it (the left hand's axes are not a mirror of the right's)
+	"dagger": [Vector3(-0.23, 0.502, -0.834), 0.0], "dagger_2": [Vector3(-0.23, 0.502, -0.834), 0.0],
+}
 
 # load the hand models the driver asks for (only when they change)
 func _gear() -> void:
@@ -269,7 +291,7 @@ func _gear() -> void:
 		var shield := os_.begins_with("shield")      # a shield on the forearm faces out; a bow or book is held upright
 		offhand.position = Vector3(0.0, 0.0, 0.0) if shield else Vector3(0.0, 0.05, 0.02)
 		# shield: its height along the upright fist (hand +Z), across the hand, its face (not the straps) outwards
-		offhand.basis = Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)) if shield else Basis.from_euler(Vector3(PI * 0.5, 0, 0))
+		offhand.basis = Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)) if shield else SLOT_TURN
 
 func _fill(slot: Node3D, model: String) -> void:
 	for c in slot.get_children():
@@ -278,6 +300,15 @@ func _fill(slot: Node3D, model: String) -> void:
 		return
 	var m: Node3D = (load(WEAPON_DIR + model + ".glb") as PackedScene).instantiate()
 	slot.add_child(m)
+	var hold: Array = (HOLD_R if slot == sword else HOLD_L).get(model, [])
+	if hold.size() == 2:
+		var hb: Basis
+		if hold[0] is Basis:
+			hb = SLOT_TURN.inverse() * (hold[0] as Basis)        # whole orientation, given in hand space
+		else:
+			hb = Basis(Quaternion(Vector3.UP, SLOT_TURN.inverse() * (hold[0] as Vector3).normalized()))
+		m.basis = hb
+		m.position = -(hb * Vector3(0.0, float(hold[1]), 0.0))
 	for mi in m.find_children("*", "MeshInstance3D", true, false):    # cel-shade like everything else
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		for s in mesh.get_surface_count():
@@ -485,6 +516,11 @@ func _process(dt: float) -> void:
 			offhand.global_basis = (Basis(Vector3.UP, face + SHIELD_TURN) * Basis(Vector3.RIGHT, -0.12)).scaled(sc)
 		elif offhand_now.begins_with("shield"):
 			offhand.basis = Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0))
+		if offhand_now.begins_with("bow") and offhand.get_child_count() > 0:
+			# a bow is held by its middle with the limbs upright (the clip would lay it along the arm); its string side (+X) faces
+			# the archer, its belly forward, the top leaning a little forward
+			var bsc := offhand.global_basis.get_scale()
+			offhand.global_basis = (Basis(Vector3.UP, face + PI) * Basis(Vector3.RIGHT, 0.15) * Basis(Vector3.UP, PI * 0.5)).scaled(bsc)
 		if guard > 0.01 and not offhand_now.begins_with("shield"):    # sword-only guard (Sword_Block is a quick low deflection, not a held guard)
 			var jolt := float(driver.get("block_flash")) if driver.get("block_flash") != null else 0.0
 			_overlay(GUARD, guard, Vector3(-0.35 * jolt, 0, 0))
