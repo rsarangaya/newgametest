@@ -29,6 +29,35 @@ You wake up in a fantasy world as an adventurer. The world is open in the *Breat
 - Monsters are levelled by region. Straying into a later area is possible in places but dangerous.
 - Day and night: some monsters only come out at night, and shops close.
 
+### Environment redo (owner 2026-12-11: "improve the town ... I dont like the random ramps and things that lead to nowhere. Minimap too is weird, the circle markers are not accurate and does not fit the aesthetic of the game. the whole environment needs a redo")
+Today's map is the old movement test course: a flat round island, a plaza with 8 houses in a ring, straight roads that stop in the grass, and a sky deck, a stepped spire, a climbing wall, floating islands and jump pads that lead nowhere. It becomes the start of the Meadowlands, built so that everything is somewhere and every road goes somewhere.
+- **Rule:** no structure without a reason. Parkour stays (climbing, mantling, sliding), but on things that belong in the world: walls, rooftops, rocks, ruins, cliffs and trees, not test props.
+- **Terrain:** gentle rolling hills from a heightmap (HeightMapShape3D collider, cheap on the web). There are a river with a stone bridge, a small lake, cliffs and rocks at the edges, and the sea on one side with a beach.
+- **Aldwick (the starting village):** a low stone wall or palisade with a gate, a gatehouse and the town signpost.
+  - Streets wind from the gate to a market square: a fountain or well, market stalls, notice board.
+  - The guild hall, Aldwick Goods, The Sleeping Slime inn and Ironhand Smithy face the square or the main street.
+  - A small church on a rise.
+  - Homes in clusters with gardens, fences, washing lines and barrels; lamp posts along the streets.
+- **Outside the walls:** farms with fields and a windmill, pasture with fences, an orchard. Roads lead out to:
+  - the forest edge (the Whisperwood border, closed by the barrier for now);
+  - old ruins on a hill (the Spire Ruins, climbable, with a view);
+  - a cave or dungeon mouth;
+  - the coast.
+- **Monster areas** sit along those roads at distances that match their levels: slimes near the fields, wolves at the forest edge, goblins at the ruins.
+- **Assets:** the Quaternius **Medieval Village MegaKit** (CC0, free Standard tier, glTF; same artist and style as the village pieces and townsfolk already in use): walls, gates, modular houses, market stalls, props. Only the pieces used are imported. Plus the Kenney and Quaternius nature pieces already in the game.
+- **Minimap (rebuilt):** drawn from the real level data, so it is accurate.
+  - The terrain, water, roads, walls and building footprints are rendered once into a texture, in an old-map style: parchment ground, ink outlines, painted water and soft forest tint.
+  - It rotates with the camera inside the round frame, with a fantasy compass.
+  - Markers are small icons, not plain circles: the guild crest, an anvil, a bag of goods, a bed for the inn, the gate, the quest target, a red claw for monsters nearby. Each is placed exactly at its world position.
+  - A full-screen map on M uses the same drawing, with fog that clears where you have been (see "World and progression").
+- **Performance (web):** merged meshes per area, MultiMesh for repeats (fences, crops, trees), no extra lights, distance culling, and the same fps checks as now (envshots).
+- **Build order:**
+  1. Terrain, layout and roads (test course removed).
+  2. Aldwick's wall, gate, square and streets with the MegaKit.
+  3. Farms, river, ruins and other destinations.
+  4. Minimap and full map.
+  5. Monster areas placed along the roads.
+
 ## Settlements and services
 
 Every town has some of these, and cities have all of them:
