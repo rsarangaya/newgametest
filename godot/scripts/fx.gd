@@ -106,6 +106,7 @@ static func circle(parent: Node, xf: Transform3D, radius: float, col: Color, hol
 	var tw := mi.create_tween()
 	tw.tween_method(func(v: float): m.set_shader_parameter("grow", v), 0.0, 1.0, 0.22).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(mi, "scale", Vector3.ONE, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tw.parallel().tween_method(func(v: float): m.set_shader_parameter("col", Color(col.r * v, col.g * v, col.b * v, col.a)), 1.8, 1.0, 0.3)   # flares up as it draws on
 	tw.tween_interval(hold)
 	tw.tween_method(func(v: float): m.set_shader_parameter("fade", v), 1.0, 0.0, 0.3)
 	tw.tween_callback(mi.queue_free)
@@ -223,6 +224,7 @@ static func burst(parent: Node, at: Vector3, col: Color, n := 16, speed := 4.0) 
 	parent.add_child(p)
 	p.global_position = at
 	p.emitting = true
+	p.restart()
 	parent.get_tree().create_timer(0.8).timeout.connect(p.queue_free)
 	flash(parent, at, col, 0.7 + n * 0.02, 0.12)
 

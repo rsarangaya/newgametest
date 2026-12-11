@@ -3,7 +3,7 @@ extends SceneTree
 # (Input.parse_input_event), checks each result and takes screenshots. Run: godot --path godot -s res://tests/menutest.gd -- <dir>
 var out := "user://menu"
 var fails := 0
-const KEEP := ["user://save.json", "user://settings.cfg"]
+var KEEP := [preload("res://scripts/savegame.gd").PATH, preload("res://scripts/settings.gd").PATH]   # test copies (user://test/)
 var kept := {}
 
 func _initialize() -> void:

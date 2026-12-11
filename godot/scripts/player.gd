@@ -68,6 +68,7 @@ const Stats := preload("res://scripts/stats.gd")
 const Arts := preload("res://scripts/arts.gd")
 const Projectile := preload("res://scripts/projectile.gd")
 const FX := preload("res://scripts/fx.gd")
+const SFX := preload("res://scripts/spellfx.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
@@ -835,7 +836,7 @@ func _use_art(slot: int) -> void:
 				m.stagger = maxf(m.stagger, 0.3)))
 		"thunder":
 			_art_swing("cast", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			_spell_circles("lightning", false)
+			_spell_circles("lightning", false, 0.25)
 			FX.circle(get_parent(), FX.flat(_spell_point(7.0) + Vector3.UP * 7.0), 2.6, FX.ELEMENT.lightning, 0.45, 1.5)   # the circle in the sky the bolt falls from
 			_after(0.25, _thunder)
 		"heal":
@@ -845,6 +846,7 @@ func _use_art(slot: int) -> void:
 			stats.hp = minf(stats.max_hp(), stats.hp + amount)
 			FX.popup(get_parent(), global_position + Vector3.UP * 1.6, "+%d" % int(amount), Color(0.45, 1.0, 0.55), 1.2)
 			FX.pillar(get_parent(), global_position, Color(0.5, 1.0, 0.6), 0.8, 3.0)
+			SFX.rise(get_parent(), global_position, Color(0.5, 1.0, 0.6), 14, 0.9)
 			FX.burst(get_parent(), global_position + Vector3.UP * 1.0, Color(0.6, 1.0, 0.6), 18, 2.5)
 			hurt_flash = 0.0
 			_snd("levelup", -6.0, 1.3)
@@ -854,14 +856,13 @@ func _use_art(slot: int) -> void:
 			barrier_hp = stats.max_hp() * 0.4
 			barrier_t = 10.0
 			FX.ring(get_parent(), global_position, Color(0.5, 0.8, 1.0), 2.5, 0.35)
+			SFX.rise(get_parent(), global_position, Color(0.5, 0.8, 1.0), 10, 0.8)
 			_snd("parry", -5.0, 1.4)
 		"holy_smite":
 			_art_swing("cast", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
 			var at := _spell_point(7.0)
-			_spell_circles("light", false)
-			FX.circle(get_parent(), FX.flat(at + Vector3.UP * 0.06), 2.2, FX.ELEMENT.light, 0.4, 1.2)   # the seal under the target
-			FX.pillar(get_parent(), at, Color(1.0, 0.88, 0.45), 1.3, 7.0)
-			FX.ring(get_parent(), at, Color(1.0, 0.85, 0.4), 2.4, 0.3)
+			_spell_circles("light", false, 0.3)
+			SFX.smite(get_parent(), at, self)                           # the seal, shafts of light raining down, then the column
 			_snd("parry", -3.0, 0.8)
 			for m in _monsters_near(14.0):
 				var d: Vector3 = m.global_position - at
@@ -871,6 +872,7 @@ func _use_art(slot: int) -> void:
 			_art_swing("aim", 0.0, 0.85, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
 			FX.ring(get_parent(), global_position, Color(1.0, 0.9, 0.6), 1.6, 0.5)
 			FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.6, 0.45)
+			SFX.gather(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.5, 12)
 			_snd("parry", -9.0, 1.5)
 			_after(0.5, func():
 				_act("shoot")
@@ -906,6 +908,7 @@ func _use_art(slot: int) -> void:
 		"ki_blast":
 			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
 			FX.flash(get_parent(), global_position + Vector3.UP * 1.3 + _attack_dir() * 0.6, Projectile.COLORS.ki, 1.0, 0.3)
+			SFX.gather(get_parent(), global_position + Vector3.UP * 1.3 + _attack_dir() * 0.6, Projectile.COLORS.ki, 0.15)
 			_after(0.15, func(): _bolt("ki", 2.0, func(m):
 				m.stagger = maxf(m.stagger, 0.6)))
 		"counter_stance":
@@ -914,8 +917,9 @@ func _use_art(slot: int) -> void:
 			FX.ring(get_parent(), global_position, Projectile.COLORS.ki, 1.8, 0.4)
 
 # the circles of a cast: one at your feet (it follows you), and an upright one in front of the hand for bolts
-func _spell_circles(element: String, bolt: bool) -> void:
+func _spell_circles(element: String, bolt: bool, gather := 0.22) -> void:
 	var col: Color = FX.ELEMENT.get(element, FX.ELEMENT.arcane)
+	SFX.gather(get_parent(), global_position + Vector3.UP * 1.3 + _attack_dir() * 0.6, col, gather)    # motes spiral into the hand
 	FX.circle(get_parent(), FX.flat(Vector3.UP * 0.06), 1.15, col, 0.45, 1.0, self)
 	if bolt:
 		var dir := _attack_dir()
@@ -960,8 +964,7 @@ func _spell_point(ahead: float) -> Vector3:
 # Thunder: strike the target (or the ground ahead), then leap to up to two more within 5 m
 func _thunder() -> void:
 	var at := _spell_point(7.0)
-	FX.lightning(get_parent(), at)
-	FX.ring(get_parent(), at, Color(1.0, 0.95, 0.5), 2.0, 0.25)
+	SFX.strike(get_parent(), at, self)
 	_snd("slam", -3.0, 1.6)
 	shake = maxf(shake, 0.45)
 	var struck: Array = []
@@ -980,7 +983,8 @@ func _thunder() -> void:
 			break
 		if struck.has(m) or m.global_position.distance_to(from.global_position) > 5.0:
 			continue
-		FX.lightning(get_parent(), m.global_position)
+		SFX.arc(get_parent(), from.global_position + Vector3.UP * float(from.spec.h) * 0.5, m.global_position + Vector3.UP * float(m.spec.h) * 0.5)
+		SFX.strike(get_parent(), m.global_position, self)
 		_hit(m, 1.3, 1.5, 0.5, "lightning")
 		m.stagger = maxf(m.stagger, 0.5)
 		struck.append(m)

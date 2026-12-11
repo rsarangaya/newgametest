@@ -20,6 +20,27 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-10: Livelier spell visuals; tests sandboxed (deployed `docs/index-37d810d.pck`) (owner: "make magic more dynamic as well" ... "visuals i mean")
+
+Built by the Sonnet builder, reviewed here. Damage, costs, cooldowns and aiming are unchanged.
+- **New `scripts/spellfx.gd` (`SFX`)**: shared materials and meshes, a ground-decal manager (at most 8), and `feel()` (a capped camera shake) plus `tint()` (a soft screen tint in the spell's colour, alpha 0.12 at most, rate-limited).
+- **Casting**: element motes spiral into the hand (`gather`), and the circle flares as it draws on (`FX.circle`).
+- **Fire Bolt**: a pulsing orb with swirling flames, an ember trail and smoke. On hit: a flash, a ground shockwave, embers and a scorch mark that fades over 4 s.
+- **Ice Lance**: a spinning faceted crystal with frost mist and glitter. On hit: ice spikes burst out, plus a frost patch.
+- **Ki Blast**: a violet orb with ripple rings.
+- **Arrows**: a light streak; Charged Shot's is gold and longer.
+- **Thunder**: forked, flickering lightning with branches, a ground flash and a burnt spot. Chain leaps draw jagged arcs.
+- **Holy Smite**: a seal, then shafts of light and a gold mark. Heal and Barrier get rising sparkles.
+- **Crosshair**: 1.5x bigger, with a dark outline so it reads on grass and sky.
+- **Fixed**: `FX.burst` sparks never showed (a one-shot CPUParticles3D emitted on the frame it was added); it now calls `restart()`.
+- **Performance**: 121 fps idle and with 3 Fire Bolts plus a Thunder alive; draw calls unchanged; no lights, no shadows.
+- **Save loss**: during this build the builder ran tests in parallel and force-killed Godot. That deleted the owner's local `save.json` and `settings.cfg`; no copy was found. The web build's save (in the browser) was not affected.
+  - Fix: any run with `-s res://tests/...` now reads and writes `user://test/save.json` and `user://test/settings.cfg` (`_path()` in `savegame.gd` and `settings.gd`), so tests can't touch the real files even if killed.
+  - Checked with placeholder files in the real folder, which stayed untouched through menutest, interiortest, guildtest and classtest.
+  - The builder agent's rules now say: one Godot at a time, never force-kill.
+- New `tests/spellshots.gd` (cast, flight, impact and after, per spell).
+- bugfixes is still timing-flaky: a different check fails some runs. It passed on the third run.
+
 ## 2026-12-10: Aim spells and shots with the mouse (owner: "for combat spells can you make it so player aims with mouse? fireball and ice lance miss against small enemies because it fires straight")
 
 Built by the Sonnet builder, reviewed here.

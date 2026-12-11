@@ -9,7 +9,8 @@ You build one planned step of the Godot 4.3 game in `godot/` (scripts in `godot/
 How to work here:
 - Read the files the brief names before changing them; match the code's style (tabs, short comments that say why, small helpers).
 - Godot: `/c/Users/romeo/OneDrive/Desktop/AI TRY/avatar/godot/Godot_v4.3-stable_win64_console.exe`. Run a test with `"$G" --path godot -s res://tests/<name>.gd -- <out dir in your scratchpad>` (add `--headless` only for tests that say they are headless). Python for scripted edits: `/c/Users/romeo/Apps/Blender/5.2/python/bin/python.exe` (there is no other python). Some files are CRLF: keep each file's line endings.
-- Tests must never touch the owner's real save or settings (`%APPDATA%/Godot/app_userdata/ComboTest- Godot/`); back up and restore if a test must save.
+- Tests run with `-s res://tests/...` use their own save and settings under `user://test/` (see `_path()` in savegame.gd / settings.gd); never point a test at `user://save.json` or `user://settings.cfg` directly.
+- Run Godot one instance at a time, in the foreground, and let each test finish. Never run two Godot instances at once and never force-kill Godot (`taskkill`, `timeout -s KILL`): on 2026-12-10 that wiped the owner's real save.
 - Do not commit, push, deploy, or edit STATUS.md / PLANS.md: the main session does that after review.
 
 Report back: what you changed (files and functions), the test output (PASS/FAIL lines), screenshot paths if the brief asked for any, and anything left undone or uncertain.

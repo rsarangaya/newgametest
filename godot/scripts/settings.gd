@@ -2,7 +2,7 @@ extends RefCounted
 # Player settings, kept in user://settings.cfg (on the web Godot stores user:// in the browser's IndexedDB):
 # key bindings, mouse sensitivity, volumes, graphics quality, fullscreen. Applied at start and whenever the options change.
 
-const PATH := "user://settings.cfg"
+static var PATH: String = _path("settings.cfg")
 # rebindable actions: [action, label, default key]; mouse buttons (attack_m, block_m) and arrow-key alternates stay fixed
 const ACTIONS := [
 	["fwd", "Move forward", KEY_W], ["back", "Move back", KEY_S], ["left", "Move left", KEY_A], ["right", "Move right", KEY_D],
@@ -199,3 +199,17 @@ static func auto_quality() -> int:
 static func gpu_is_integrated(name: String) -> bool:
 	var s := name.to_lower()
 	return s.contains("intel") or s.contains("uhd") or s.contains("iris") or (s.contains("radeon") and s.contains("graphics") and not s.contains(" rx"))
+
+# A test run (godot -s res://tests/...) uses its own files under user://test/, so a test that is killed half-way
+# can never touch the player's real save or settings.
+static func _testing() -> bool:
+	for a in OS.get_cmdline_args():
+		if str(a).begins_with("res://tests/") or str(a).contains("/tests/"):
+			return true
+	return false
+
+static func _path(file: String) -> String:
+	if _testing():
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://test"))
+		return "user://test/" + file
+	return "user://" + file

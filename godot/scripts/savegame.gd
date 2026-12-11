@@ -2,7 +2,7 @@ extends RefCounted
 # One save slot in user://save.json (IndexedDB on the web): where the player is, level, XP, stat points, stats, HP/MP/stamina,
 # money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date.
 
-const PATH := "user://save.json"
+static var PATH: String = _path("save.json")
 const VERSION := 4                    # 2: class, class levels, play counters; 3: name and guild card; 4: the class tree
 const Classes := preload("res://scripts/classes.gd")
 
@@ -90,3 +90,17 @@ static func load_into(player) -> bool:
 		player.velocity = Vector3.ZERO
 	player.yaw = float(d.get("yaw", 0.0))
 	return true
+
+# A test run (godot -s res://tests/...) uses its own files under user://test/, so a test that is killed half-way
+# can never touch the player's real save or settings.
+static func _testing() -> bool:
+	for a in OS.get_cmdline_args():
+		if str(a).begins_with("res://tests/") or str(a).contains("/tests/"):
+			return true
+	return false
+
+static func _path(file: String) -> String:
+	if _testing():
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://test"))
+		return "user://test/" + file
+	return "user://" + file

@@ -52,9 +52,9 @@ func _run() -> void:
 	main.hud_node.help_t = 0.0
 	var I = main.interior_node
 	var p = main.player
-	var save_path := ProjectSettings.globalize_path("user://save.json")
-	var had := FileAccess.file_exists("user://save.json")
-	var backup := FileAccess.get_file_as_bytes("user://save.json") if had else PackedByteArray()
+	var save_path := ProjectSettings.globalize_path(preload("res://scripts/savegame.gd").PATH)
+	var had := FileAccess.file_exists(preload("res://scripts/savegame.gd").PATH)
+	var backup := FileAccess.get_file_as_bytes(preload("res://scripts/savegame.gd").PATH) if had else PackedByteArray()
 	p.money = 20
 	for b in I.buildings:
 		var f: Vector3 = b.face_out
@@ -107,7 +107,7 @@ func _run() -> void:
 	# the guild desk is inside the hall now
 	check(main.guild_node != null and main.hud_node.modal == main.guild_node, "the guild desk exists (inside the hall)")
 	if had:
-		var fh := FileAccess.open("user://save.json", FileAccess.WRITE)
+		var fh := FileAccess.open(preload("res://scripts/savegame.gd").PATH, FileAccess.WRITE)
 		fh.store_buffer(backup)
 		fh.close()
 	else:

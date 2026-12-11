@@ -441,15 +441,18 @@ func _draw_aim() -> void:
 	player._aim_point()
 	var c: Vector2 = player.aim_screen()
 	var on: bool = player.aim_mon != null
-	var col := Color(1.0, 0.82, 0.38, 0.9) if on else Color(0.85, 0.95, 1.0, 0.6)
-	var r := 11.0 if on else 13.0
+	var col := Color(1.0, 0.82, 0.38, 1.0) if on else Color(0.92, 0.97, 1.0, 0.92)
+	var r := 16.0 if on else 19.5                                                    # 1.5x the first size
 	var k := Time.get_ticks_msec() * 0.001
+	var dark := Color(0.05, 0.04, 0.1, 0.6)
 	aim_shown = true
-	lock_ui.draw_arc(c, r + 2.0, 0, TAU, 28, Color(0.0, 0.0, 0.0, 0.22), 3.5)          # a faint shadow so it reads on bright sky
-	for q in 4:                                                                      # four short arcs round a gap, turning slowly
-		var a0 := q * PI * 0.5 + k * (0.6 if on else 0.25) + 0.3
-		lock_ui.draw_arc(c, r, a0, a0 + PI * 0.38, 8, col, 2.0)
-	lock_ui.draw_circle(c, 2.0, col)
+	lock_ui.draw_arc(c, r + 3.0, 0, TAU, 32, Color(0.0, 0.0, 0.0, 0.2), 4.5)           # a faint shadow so it reads on bright sky
+	for pass_i in 2:                                                                 # a thin dark outline first, then the bright arcs on it
+		for q in 4:                                                                  # four short arcs round a gap, turning slowly
+			var a0 := q * PI * 0.5 + k * (0.6 if on else 0.25) + 0.3
+			lock_ui.draw_arc(c, r, a0, a0 + PI * 0.38, 10, dark if pass_i == 0 else col, 5.0 if pass_i == 0 else 2.6)
+	lock_ui.draw_circle(c, 4.2, dark)
+	lock_ui.draw_circle(c, 2.6, col)
 
 # the lock-on mark over the target
 func _draw_lock() -> void:
