@@ -30,7 +30,7 @@ func _run() -> void:
 	await create_timer(4.0).timeout
 	var p = main.player
 	main.hud_node.playing = true
-	main.hud_node.help_t = 0.0
+	main.hud_node.hint_t = 0.0
 	main.cam_node.close = 1.1
 	p.global_position = Vector3(-6, 0.5, 40)
 	p.yaw = 0.0

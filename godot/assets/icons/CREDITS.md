@@ -1,0 +1,103 @@
+# Icon credits
+
+Icons made by Lorc, Delapouite, Andy Meneely, DarkZaitzev, Felbrigg, Willdabeast and Zeromancer from https://game-icons.net, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/); Zeromancer's icons are CC0 1.0.
+The icons are white silhouettes on transparent rendered from the original SVGs at 128x128. The licence text from game-icons.net is in LICENSE-game-icons.txt.
+
+| File | Original (game-icons.net) | Artist | Licence |
+|---|---|---|---|
+| power_slash.png | sword-slice | Lorc | CC BY 3.0 |
+| whirlwind.png | whirlwind | Lorc | CC BY 3.0 |
+| war_cry.png | shouting | Lorc | CC BY 3.0 |
+| shield_bash.png | shield-bash | Delapouite | CC BY 3.0 |
+| parry_counter.png | riposte | Andy Meneely | CC BY 3.0 |
+| rally.png | healing-shield | Delapouite | CC BY 3.0 |
+| fire_bolt.png | fireball | Lorc | CC BY 3.0 |
+| ice_lance.png | ice-spear | Lorc | CC BY 3.0 |
+| thunder.png | thunder-struck | Lorc | CC BY 3.0 |
+| heal.png | heart-plus | Zeromancer | CC0 1.0 |
+| barrier.png | energy-shield | Lorc | CC BY 3.0 |
+| holy_smite.png | sunbeams | Lorc | CC BY 3.0 |
+| charged_shot.png | bow-arrow | Delapouite | CC BY 3.0 |
+| multishot.png | arrow-cluster | Lorc | CC BY 3.0 |
+| trap.png | wolf-trap | Lorc | CC BY 3.0 |
+| backstab.png | backstab | Lorc | CC BY 3.0 |
+| smoke_bomb.png | smoke-bomb | DarkZaitzev | CC BY 3.0 |
+| steal.png | robber-hand | DarkZaitzev | CC BY 3.0 |
+| tame.png | lasso | Delapouite | CC BY 3.0 |
+| command.png | whistle | Delapouite | CC BY 3.0 |
+| beast_heal.png | healing | Delapouite | CC BY 3.0 |
+| lance_charge.png | spear-feather | Delapouite | CC BY 3.0 |
+| earthsplitter.png | earth-crack | Lorc | CC BY 3.0 |
+| valiant_roar.png | mighty-horn | Delapouite | CC BY 3.0 |
+| meteor.png | burning-meteor | Lorc | CC BY 3.0 |
+| blizzard.png | snowflake-2 | Lorc | CC BY 3.0 |
+| chain_lightning.png | chain-lightning | Willdabeast | CC BY 3.0 |
+| earth_spike.png | earth-spit | Lorc | CC BY 3.0 |
+| dispel.png | magic-swirl | Lorc | CC BY 3.0 |
+| mana_shield.png | bubble-field | Lorc | CC BY 3.0 |
+| falcon_strike.png | eagle-head | Delapouite | CC BY 3.0 |
+| blast_trap.png | falling-bomb | Delapouite | CC BY 3.0 |
+| rain_of_arrows.png | pentarrows-tornado | Lorc | CC BY 3.0 |
+| war_song.png | musical-notes | Delapouite | CC BY 3.0 |
+| lullaby.png | night-sleep | Delapouite | CC BY 3.0 |
+| discord.png | sonic-shout | Lorc | CC BY 3.0 |
+| sanctuary.png | temple-gate | Delapouite | CC BY 3.0 |
+| purify.png | lotus | Lorc | CC BY 3.0 |
+| revive.png | ankh | Lorc | CC BY 3.0 |
+| rush_combo.png | high-punch | Delapouite | CC BY 3.0 |
+| ki_blast.png | beams-aura | Lorc | CC BY 3.0 |
+| counter_stance.png | fist | Lorc | CC BY 3.0 |
+| venom_blade.png | poison-bottle | Lorc | CC BY 3.0 |
+| shadow_cloak.png | hooded-figure | DarkZaitzev | CC BY 3.0 |
+| twin_fang.png | bestial-fangs | Lorc | CC BY 3.0 |
+| ambush.png | hooded-assassin | DarkZaitzev | CC BY 3.0 |
+| dirty_trick.png | card-joker | Delapouite | CC BY 3.0 |
+| pilfer.png | lockpicks | Delapouite | CC BY 3.0 |
+| beast_rage.png | bear-head | Delapouite | CC BY 3.0 |
+| ride.png | saddle | Delapouite | CC BY 3.0 |
+| roar.png | lion | Lorc | CC BY 3.0 |
+| spirit_call.png | ghost-ally | Lorc | CC BY 3.0 |
+| elemental_pact.png | double-ringed-orb | Lorc | CC BY 3.0 |
+| soul_link.png | chained-heart | Lorc | CC BY 3.0 |
+| dragon_fang.png | spiked-dragon-head | Delapouite | CC BY 3.0 |
+| sword_storm.png | spinning-sword | Lorc | CC BY 3.0 |
+| unbreakable.png | shield-reflect | Lorc | CC BY 3.0 |
+| holy_shield.png | winged-shield | Lorc | CC BY 3.0 |
+| judgement.png | banging-gavel | Delapouite | CC BY 3.0 |
+| aegis.png | shield-opposition | Delapouite | CC BY 3.0 |
+| starfall.png | falling-star | Delapouite | CC BY 3.0 |
+| absolute_zero.png | frozen-body | Delapouite | CC BY 3.0 |
+| mana_burst.png | comet-spark | Lorc | CC BY 3.0 |
+| gravity_well.png | moon-orbit | Delapouite | CC BY 3.0 |
+| spell_echo.png | echo-ripples | Lorc | CC BY 3.0 |
+| arcane_ward.png | concentration-orb | Lorc | CC BY 3.0 |
+| piercing_gale.png | energy-arrow | Lorc | CC BY 3.0 |
+| hawk_dive.png | falcon-moon | Delapouite | CC BY 3.0 |
+| camouflage.png | falling-leaf | Lorc | CC BY 3.0 |
+| battle_hymn.png | harp | Delapouite | CC BY 3.0 |
+| requiem.png | musical-score | Delapouite | CC BY 3.0 |
+| encore.png | drum | Delapouite | CC BY 3.0 |
+| divine_light.png | angel-wings | Lorc | CC BY 3.0 |
+| miracle.png | hand-wing | Delapouite | CC BY 3.0 |
+| benediction.png | dove | Lorc | CC BY 3.0 |
+| hundred_fists.png | fire-punch | Lorc | CC BY 3.0 |
+| ki_explosion.png | aura | Lorc | CC BY 3.0 |
+| iron_body.png | muscle-up | Lorc | CC BY 3.0 |
+| death_mark.png | alien-skull | Lorc | CC BY 3.0 |
+| shadow_clone.png | ghost | Lorc | CC BY 3.0 |
+| silent_kill.png | plain-dagger | Lorc | CC BY 3.0 |
+| mirage.png | mirror-mirror | Lorc | CC BY 3.0 |
+| sleight_of_hand.png | two-coins | Delapouite | CC BY 3.0 |
+| grand_heist.png | coins-pile | Delapouite | CC BY 3.0 |
+| alpha_call.png | wolf-howl | Lorc | CC BY 3.0 |
+| primal_fury.png | claw-slashes | Lorc | CC BY 3.0 |
+| bond_shield.png | arrows-shield | Lorc | CC BY 3.0 |
+| great_spirit.png | floating-ghost | Delapouite | CC BY 3.0 |
+| spirit_storm.png | lightning-storm | Lorc | CC BY 3.0 |
+| possession.png | brainstorm | Lorc | CC BY 3.0 |
+| attack.png | crossed-swords | Lorc | CC BY 3.0 |
+| block.png | shield-impact | Delapouite | CC BY 3.0 |
+| dodge.png | dodge | Felbrigg | CC BY 3.0 |
+| status.png | scroll-unfurled | Lorc | CC BY 3.0 |
+| bag.png | backpack | Delapouite | CC BY 3.0 |
+| wanderer.png | character | Delapouite | CC BY 3.0 |

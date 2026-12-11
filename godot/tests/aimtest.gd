@@ -88,7 +88,7 @@ func _run() -> void:
 	S.apply_keys()
 	var hud = main.hud_node
 	hud.playing = true
-	hud.help_t = 0.0
+	hud.hint_t = 0.0
 	p = main.player
 	var base := Vector3(0, 0.3, 95)
 	# ---- (a) small slime, camera pitched down at it, no lock-on ----

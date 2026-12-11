@@ -49,7 +49,7 @@ func _run() -> void:
 	S.defaults()
 	S.apply_keys()
 	main.hud_node.playing = true
-	main.hud_node.help_t = 0.0
+	main.hud_node.hint_t = 0.0
 	var I = main.interior_node
 	var p = main.player
 	var save_path := ProjectSettings.globalize_path(preload("res://scripts/savegame.gd").PATH)

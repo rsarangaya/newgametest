@@ -20,6 +20,25 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-10: New HUD: round skill icons, player and target frames, round minimap (deployed `docs/index-690658b.pck`) (owner: "remove the instructions top left, thats where the quests are going to go"; "icons for spells/skills need to be circle and have cool icons"; "UI in general needs to be better more organized and more helpful")
+
+Built by the Sonnet builder; a parse error that hung its test (`var free :=` in hud.gd) was fixed and the build finished in review here.
+- **`hud.gd` rewritten, following common action-RPG/MMO layout:**
+  - **Top left:** the controls box is gone; an empty `quest_box` is kept there for quests.
+  - **Top right:** a round minimap (circle mask, ring, an N that turns with the camera), with gold under it.
+  - **Bottom left:** a player frame with the class emblem, name, "Lv N Class", HP/MP/SP bars with numbers, an XP bar and a stat-points badge.
+  - **Bottom centre:** round skill circles. Each has an icon on an element-coloured disc, a key badge, the cost, a clockwise cooldown sweep with seconds, dimming when it can't be paid, a pulse when ready, and faint locked circles for arts not built yet. Next to them, Attack, Block and Dodge circles.
+  - **Hover tooltips** (with the mouse free) show the name, class, cost, cooldown and a one-line description (`desc` added to every built art in `arts.gd`).
+  - **Bottom right:** Status (Tab) and Bag (disabled until the inventory exists) buttons.
+  - **Top centre:** a target frame (name, level, HP) when locked on or aiming at a monster.
+  - **"E Talk" prompts** are now key caps.
+  - **A first-run hint** (only with no save) fades after about 12 s.
+- **Esc menu:** a Controls page (a two-column table built from the current bindings) and a Credits page (also on the title menu). The `help` action is removed.
+- **Icons:** 96 from game-icons.net (CC BY 3.0; Zeromancer's are CC0), rasterised to 128 px in `godot/assets/icons/`, with `CREDITS.md` (artist per icon) and `LICENSE-game-icons.txt`. Artists: Lorc, Delapouite, Andy Meneely, DarkZaitzev, Felbrigg, Willdabeast, Zeromancer. New `icons.gd` (loader, element and class colours) and `credits.gd`.
+- **Tests:** new `tests/hudtest.gd` (24 checks, all pass). aimtest, artstest, combatfx, bugfixes, interiortest, guildtest, menutest and classtest pass.
+- **Not done:** a rendered-head portrait (the class emblem stands in); the credits text needs a check against what is really in use.
+- **Next:** the fireball as one ball with a trail (owner's reference image), smoother movement (owner: "feels stiff"), then the bag and the Item Box.
+
 ## 2026-12-10: Kenney's particle textures in the spells (deployed `docs/index-bb5041d.pck`) (owner: "can you find assets online that look good" -> chose Kenney)
 
 Built by the Sonnet builder, reviewed here.

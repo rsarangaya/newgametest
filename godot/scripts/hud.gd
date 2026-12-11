@@ -1,9 +1,20 @@
 extends CanvasLayer
-# GTA-style HUD: a minimap bottom left that turns with the camera (player arrow, north marker, blips that stick to the edge), the
-# health, armour and special bars under it (the yellow bar is your slide boost recharging), cash top right with the last bonus under
-# it, a black help box top left, subtitles for moves along the bottom, a big red WASTED, and a click-to-play box while the mouse is free.
+# Action-RPG HUD. The centre stays clear for combat; the important things sit near the character.
+#   top left: the quest tracker (empty for now); top centre: the target frame, with the system messages under it;
+#   top right: a round minimap (the player in the middle, N on the ring) with the gold under it;
+#   bottom left: the player frame (portrait, name, class, level, HP / MP / stamina, XP); bottom centre: round skill buttons with the
+#   basic actions beside them; bottom right: menu buttons (Status, Bag). Hints: "E Talk to..." as a key cap, a first-run hint,
+#   subtitles for moves, a big red WASTED, and a click-to-play box while the mouse is free. The controls list is in the Esc menu.
+# Everything is drawn in screen pixels times `u` (the UI scale, from the window height) so it reads at 1280x720 and 1920x1080.
 
 const P := preload("res://scripts/player.gd")
+const Icons := preload("res://scripts/icons.gd")
+const SaveGame := preload("res://scripts/savegame.gd")
+const CINZEL := preload("res://assets/fonts/Cinzel.ttf")
+
+const GOLD := Color(1.0, 0.84, 0.48)
+const RIM := Color(0.62, 0.8, 1.0)
+const HINT_SECONDS := 12.5
 
 var player
 var playing := false
@@ -11,17 +22,21 @@ var rig
 var level
 var font: FontVariation
 var font_money: FontVariation
+var font_head: FontVariation
 var root: Control
-var map: Control
-var bars: Control
-var money_lbl: Label
-var add_lbl: Label
-var help_box: PanelContainer
-var help: Label
+var ui: Control                           # one full-screen canvas for the frames, bars, skill circles and buttons
+var map: Control                          # the round minimap (ring included); interior.gd hides it indoors
+var map_clip: Control                     # masks the map to a circle
+var map_view: Control
+var map_ring: Control
+var quest_box: VBoxContainer              # top left, for the quest tracker (hidden while empty)
 var sub_lbl: Label
 var wasted_lbl: Label
 var card: PanelContainer
-var help_t := 14.0
+var tip: PanelContainer                   # the skill tooltip
+var tip_name: Label
+var tip_meta: Label
+var tip_desc: Label
 var wasted_t := 0.0
 var last_event_t := 0.0
 var map_t := 0.0
@@ -31,27 +46,46 @@ var status_lines: Label
 var stat_rows := {}
 var lock_ui: Control
 var aim_shown := false                    # the aiming reticle is on screen this frame
-var shot := false                          # ?shot=1: no click-to-play box or help, for screenshots
+var shot := false                          # ?shot=1: no click-to-play box or hint, for screenshots
 var prompt := ""                         # "E  Talk to the receptionist": what the player can do here (shown)
 var prompt_next := ""                    # offered this frame by guild.gd / interior.gd (the first offer wins)
-var prompt_lbl: Label
 var chain_lbl: Label                      # "7 HITS": blows landed in a row
 var hurt_vig: TextureRect               # red at the screen edges when hit (and a slow pulse at low health)
-var artbar: Control                       # the arts hotbar (1, 2, 3), bottom centre
 var chain_last := 0
 var modal = null                          # a window that has the mouse (guild.gd), besides the status window
 var feed: VBoxContainer                   # system messages: blue isekai text boxes, top centre
 var feed_items: Array = []                # [panel, seconds left]
+var u := 1.0                              # UI scale
+var scaled := false
+var map_r := 80.0                         # minimap radius (pixels)
+var hint_t := 0.0                         # first-run hint, seconds left
+var hint_rect := Rect2()
+var hits: Array = []                      # circles the mouse can point at: {kind, id, c, r, ...} (filled while drawing)
+var hover: Dictionary = {}
+var slot_info: Array = []                 # per skill circle, as last drawn: {id, icon, cd, sweep, dim, locked} (tests read it)
+var target_shown := false                 # the target frame is on screen
+var target_name := ""
+var pulses := {}                          # art id -> seconds left of the "ready" flash
+var was_cd := {}
+var mouse_pos := Vector2.ZERO
+var disc_tex: GradientTexture2D
+var sb_panel: StyleBoxFlat
+var sb_bar: StyleBoxFlat
+var sb_fill: StyleBoxFlat
+var sb_cap: StyleBoxFlat
 
-const MAP_W := 300.0
-const MAP_H := 180.0
 const C_SEA := Color("3a6488")
 const C_BEACH := Color("b9a877")
 const C_LAND := Color("5b7650")
 const C_HILL := Color("6d8a5e")
 const C_ROAD := Color("9c9c9c")
 const C_BUILD := Color("d9d9d9")
-const C_EDGE := Color(0.1, 0.1, 0.1, 0.9)
+
+const BASICS := {
+	"attack": {"name": "Attack", "col": Color("d9573a"), "desc": "Strike with your weapon. Keep pressing to chain a combo."},
+	"block": {"name": "Block", "col": Color("4f86d8"), "desc": "Hold to guard the front. Blows cost stamina; a well-timed block parries."},
+	"dodge": {"name": "Dodge", "col": Color("b4bccc"), "desc": "Roll out of the way: you cannot be hit for a moment. Costs 20 stamina."},
+}
 
 func _ready() -> void:
 	layer = 2
@@ -62,32 +96,49 @@ func _ready() -> void:
 	font_money.base_font = ThemeDB.fallback_font
 	font_money.variation_embolden = 1.2
 	font_money.spacing_glyph = 1
+	font_head = FontVariation.new()
+	font_head.base_font = CINZEL
+	font_head.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
+	hint_t = 0.0 if SaveGame.exists() else HINT_SECONDS             # the first run (no save yet) gets a short hint
+	_make_styles()
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	# the minimap: a ring on top of a circle-masked view
 	map = Control.new()
-	map.clip_contents = true
-	map.size = Vector2(MAP_W, MAP_H)
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	map.draw.connect(_draw_map)
 	root.add_child(map)
-	bars = Control.new()
-	bars.size = Vector2(MAP_W, 10)
-	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bars.draw.connect(_draw_bars)
-	root.add_child(bars)
+	map_clip = Control.new()
+	map_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY          # its own drawing (a disc) is the mask for the map inside
+	map_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_clip.draw.connect(func() -> void: map_clip.draw_circle(map_clip.size * 0.5, map_clip.size.x * 0.5, Color.WHITE))
+	map.add_child(map_clip)
+	map_view = Control.new()
+	map_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_view.draw.connect(_draw_map)
+	map_clip.add_child(map_view)
+	map_ring = Control.new()
+	map_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_ring.draw.connect(_draw_ring)
+	map.add_child(map_ring)
+	ui = Control.new()
+	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.draw.connect(_draw_ui)
+	root.add_child(ui)
 	lock_ui = Control.new()
 	lock_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	lock_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lock_ui.draw.connect(_draw_lock)
 	root.add_child(lock_ui)
-	money_lbl = _label(font_money, 40, Color(1.0, 0.84, 0.36), 10)      # gold
-	add_lbl = _label(font_money, 28, Color(1.0, 0.93, 0.6), 8)
+	quest_box = VBoxContainer.new()
+	quest_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	quest_box.visible = false
+	root.add_child(quest_box)
 	sub_lbl = _label(font, 26, Color.WHITE, 7)
 	wasted_lbl = _label(font_money, 96, Color("c8282d"), 14)
 	wasted_lbl.text = "Ya dead idiot"
-	prompt_lbl = _label(font, 22, Color(1.0, 0.92, 0.7), 7)
 	chain_lbl = _label(font_money, 40, Color(1.0, 0.82, 0.35), 9)
 	var g := Gradient.new()
 	g.set_color(0, Color(0.85, 0.0, 0.0, 0.0))
@@ -108,11 +159,6 @@ func _ready() -> void:
 	hurt_vig.modulate.a = 0.0
 	root.add_child(hurt_vig)
 	root.move_child(hurt_vig, 0)
-	artbar = Control.new()
-	artbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	artbar.size = Vector2(3 * 168 - 8, 50)
-	artbar.draw.connect(_draw_artbar)
-	root.add_child(artbar)
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	feed.add_theme_constant_override("separation", 6)
@@ -120,9 +166,7 @@ func _ready() -> void:
 	top.layer = 14
 	add_child(top)
 	top.add_child(feed)
-	help_box = _box(Color(0, 0, 0, 0.72))
-	help = _label(font, 17, Color.WHITE, 0, help_box)
-	refresh_help()
+	_build_tip(top)
 	card = _box(Color(0, 0, 0, 0.78))
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -134,23 +178,46 @@ func _ready() -> void:
 	t2.text = "Click to take the mouse. Esc opens the menu."
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-# the controls box, from the current key bindings (Options > Controls can change them)
-func refresh_help() -> void:
-	if help == null:
-		return
-	var S = load("res://scripts/settings.gd")
-	var k := func(a: String) -> String: return S.key_name(a).to_upper()
-	help.text = "Move  %s%s%s%s    Look  MOUSE (or drag)    Jump  %s    Sprint  %s\n" % [k.call("fwd"), k.call("left"), k.call("back"), k.call("right"), k.call("jump"), k.call("sprint")] \
-		+ "Attack  LEFT CLICK / %s    Block  RIGHT CLICK / %s    Dodge  %s    Lock on  %s\n" % [k.call("attack"), k.call("block"), k.call("dodge"), k.call("lockon")] \
-		+ "Slide / crouch  %s    Climb: hold %s into a wall    Status  %s\n" % [k.call("crouch"), k.call("jump"), k.call("status")] \
-		+ "Talk / use  %s    Arts  %s %s %s    " % [k.call("interact"), k.call("art1"), k.call("art2"), k.call("art3")] \
-		+ "Camera  %s    Respawn  %s    This box  %s    Menu  ESC" % [k.call("view"), k.call("respawn"), k.call("help")]
+# ── look ───────────────────────────────────────────────────────────────────
+
+func _make_styles() -> void:
+	sb_panel = StyleBoxFlat.new()
+	sb_panel.bg_color = Color(0.03, 0.05, 0.12, 0.55)
+	sb_panel.border_color = Color(RIM.r, RIM.g, RIM.b, 0.32)
+	sb_panel.set_border_width_all(1)
+	sb_panel.set_corner_radius_all(9)
+	sb_panel.shadow_color = Color(0, 0, 0, 0.35)
+	sb_panel.shadow_size = 7
+	sb_panel.shadow_offset = Vector2(0, 2)
+	sb_bar = StyleBoxFlat.new()
+	sb_bar.bg_color = Color(0.0, 0.0, 0.0, 0.5)
+	sb_bar.border_color = Color(1, 1, 1, 0.22)
+	sb_bar.set_border_width_all(1)
+	sb_bar.set_corner_radius_all(4)
+	sb_fill = StyleBoxFlat.new()
+	sb_fill.set_corner_radius_all(4)
+	sb_cap = StyleBoxFlat.new()
+	sb_cap.bg_color = Color(0.05, 0.07, 0.14, 0.9)
+	sb_cap.border_color = Color(0.85, 0.9, 1.0, 0.7)
+	sb_cap.set_border_width_all(1)
+	sb_cap.border_width_bottom = 2
+	sb_cap.set_corner_radius_all(4)
+	var g := Gradient.new()                            # a lit disc: bright middle, darker edge, soft 1 px rim; tinted by modulate
+	g.offsets = PackedFloat32Array([0.0, 0.6, 0.965, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(0.62, 0.62, 0.62, 1), Color(0.36, 0.36, 0.36, 1), Color(0.36, 0.36, 0.36, 0)])
+	disc_tex = GradientTexture2D.new()
+	disc_tex.gradient = g
+	disc_tex.fill = GradientTexture2D.FILL_RADIAL
+	disc_tex.fill_from = Vector2(0.45, 0.4)
+	disc_tex.fill_to = Vector2(0.45, 1.0)
+	disc_tex.width = 128
+	disc_tex.height = 128
 
 func _box(c: Color) -> PanelContainer:
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = c
-	sb.set_corner_radius_all(4)
+	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(14)
 	p.add_theme_stylebox_override("panel", sb)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -168,44 +235,93 @@ func _label(f: Font, size: int, c: Color, ow: int, parent: Node = null) -> Label
 	(parent if parent else root).add_child(l)
 	return l
 
+func _build_tip(parent: Node) -> void:
+	tip = PanelContainer.new()
+	var sb := sb_panel.duplicate() as StyleBoxFlat
+	sb.bg_color = Color(0.03, 0.05, 0.12, 0.9)
+	sb.border_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.5)
+	sb.set_content_margin_all(10)
+	tip.add_theme_stylebox_override("panel", sb)
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip.visible = false
+	parent.add_child(tip)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip.add_child(v)
+	tip_name = _label(font_head, 17, GOLD, 3, v)
+	tip_meta = _label(font, 13, Color(0.7, 0.86, 1.0), 2, v)
+	tip_desc = _label(font, 14, Color(0.93, 0.95, 1.0), 2, v)
+	tip_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip_desc.custom_minimum_size.x = 230.0
+
+func _set_scale(v: float) -> void:
+	if scaled and is_equal_approx(v, u):
+		return
+	scaled = true
+	u = v
+	map_r = 80.0 * u
+	tip_name.add_theme_font_size_override("font_size", int(round(17.0 * u)))
+	tip_meta.add_theme_font_size_override("font_size", int(round(13.0 * u)))
+	tip_desc.add_theme_font_size_override("font_size", int(round(14.0 * u)))
+	tip_desc.custom_minimum_size.x = 230.0 * u
+	quest_box.position = Vector2(24.0, 20.0) * u
+
+# ── per frame ──────────────────────────────────────────────────────────────
+
 func _process(dt: float) -> void:
 	if status_box == null:
 		_build_status()
 	prompt = prompt_next
 	prompt_next = ""
+	var vs := root.get_viewport_rect().size
+	_set_scale(clampf(vs.y / 800.0, 0.9, 1.5))
 	lock_ui.queue_redraw()
 	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()):
-		status_box.visible = not status_box.visible
-		if status_box.visible:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		elif playing and not Engine.has_meta("no_capture"):
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		toggle_status()
 	if status_box.visible:
 		_update_status()
-	var vs := root.get_viewport_rect().size
-	map.position = Vector2(28, vs.y - 34 - MAP_H)
-	bars.position = Vector2(28, vs.y - 28)
+	quest_box.visible = quest_box.get_child_count() > 0
+	# the minimap: top right
+	var rw := 6.0 * u
+	var full := (map_r + rw) * 2.0
+	map.size = Vector2(full, full)
+	map.position = Vector2(vs.x - 24.0 * u - full, 18.0 * u)
+	map_clip.position = Vector2(rw, rw)
+	map_clip.size = Vector2(map_r * 2.0, map_r * 2.0)
+	map_view.size = map_clip.size
+	map_ring.size = map.size
 	map_t -= dt
 	if map_t <= 0.0:                            # the minimap redraws 30 times a second, not every frame
 		map_t = 1.0 / 30.0
-		map.queue_redraw()
-		bars.queue_redraw()
-	# cash, top right
-	money_lbl.text = "%d G" % int(player.money)                 # gold
-	money_lbl.position = Vector2(vs.x - 32 - money_lbl.get_minimum_size().x, 22)
-	var ct: float = player.cash_t
-	add_lbl.visible = ct > 0.0
-	if ct > 0.0:
-		add_lbl.text = "+%d G" % int(player.cash_add)
-		add_lbl.modulate.a = clampf(ct / 0.5, 0.0, 1.0)
-		add_lbl.position = Vector2(vs.x - 32 - add_lbl.get_minimum_size().x, 70)
-	# help box, top left: shown at the start and on H
-	if Input.is_action_just_pressed("help"):
-		help_t = 0.0 if help_t > 0.0 else 9999.0
-	help_t -= dt
-	help_box.visible = help_t > 0.0
-	help_box.modulate.a = clampf(help_t, 0.0, 1.0)
-	help_box.position = Vector2(28, 24)
+		map_clip.queue_redraw()
+		map_view.queue_redraw()
+		map_ring.queue_redraw()
+	# hint, ready flashes, the mouse
+	hint_t = maxf(hint_t - dt, 0.0)
+	if shot:
+		hint_t = 0.0
+	var bar: Array = player.arts_bar()
+	for e in bar:
+		var id: String = e[0]
+		if id == "":
+			continue
+		var cd: float = float(player.art_cd.get(id, 0.0))
+		if float(was_cd.get(id, 0.0)) > 0.0 and cd <= 0.0:
+			pulses[id] = 0.5
+		was_cd[id] = cd
+	for id in pulses.keys():
+		pulses[id] -= dt
+		if pulses[id] <= 0.0:
+			pulses.erase(id)
+	hover = {}
+	var free: bool = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (modal and modal.is_open())
+	if free:
+		for h in hits:
+			if mouse_pos.distance_to(h.c) <= float(h.r) + 2.0:
+				hover = h
+				break
+	_update_tip(vs)
 	# subtitles for moves, and WASTED
 	var ev: String = player.event_name
 	var et: float = player.event_t
@@ -224,18 +340,8 @@ func _process(dt: float) -> void:
 		sub_lbl.text = ev.capitalize() + ("   +%d G" % bonus if bonus > 0 else "")
 		sub_lbl.modulate.a = clampf(et / 0.3, 0.0, 1.0)
 		var ss := sub_lbl.get_minimum_size()
-		sub_lbl.position = Vector2(vs.x * 0.5 - ss.x * 0.5, vs.y - 92)
-	# what you can do here ("E  Talk to the receptionist"), above the subtitles
-	prompt_lbl.visible = prompt != "" and not status_box.visible
-	if prompt_lbl.visible:
-		prompt_lbl.text = prompt
-		var ps := prompt_lbl.get_minimum_size()
-		prompt_lbl.position = Vector2(vs.x * 0.5 - ps.x * 0.5, vs.y - 140)
+		sub_lbl.position = Vector2(vs.x * 0.5 - ss.x * 0.5, vs.y - 150.0 * u - ss.y)
 	_feed(dt, vs)
-	artbar.visible = player.stats.cls != "wanderer" and player.stats.cls != "" and not ui_open()
-	if artbar.visible:
-		artbar.position = Vector2(vs.x * 0.5 - artbar.size.x * 0.5, vs.y - 64)
-		artbar.queue_redraw()
 	var low: float = clampf(1.0 - player.stats.hp / maxf(player.stats.max_hp() * 0.25, 1.0), 0.0, 1.0) if player.stats.hp > 0.0 else 0.0
 	hurt_vig.modulate.a = maxf(float(player.hurt_flash) * 0.9, low * (0.25 + 0.15 * sin(Time.get_ticks_msec() * 0.006)))
 	# the hit counter, right of centre; it pops on every hit
@@ -252,45 +358,413 @@ func _process(dt: float) -> void:
 	chain_last = cn
 	# click to play
 	card.visible = not playing and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not shot and not ui_open()
-	if shot:
-		help_t = 0.0
 	if card.visible:
 		var cs := card.get_combined_minimum_size()
 		card.position = Vector2(vs.x * 0.5 - cs.x * 0.5, vs.y * 0.42 - cs.y * 0.5)
+	ui.queue_redraw()
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		mouse_pos = e.position
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		mouse_pos = e.position
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or not visible or (modal and modal.is_open()):
+			return
+		if hint_t > 0.0 and hint_rect.has_point(e.position):         # click the first-run hint to dismiss it
+			hint_t = 0.0
+			get_viewport().set_input_as_handled()
+			return
+		if hover.get("kind", "") == "menu":
+			get_viewport().set_input_as_handled()
+			if hover.id == "status":
+				toggle_status()
+
+func toggle_status() -> void:
+	status_box.visible = not status_box.visible
+	if status_box.visible:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif playing and not Engine.has_meta("no_capture"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func offer(text: String) -> void:
 	if prompt_next == "":
 		prompt_next = text
 
-# the arts hotbar: key, name, cost, a cooldown that drains from the top; arts not built yet are greyed ("soon")
-func _draw_artbar() -> void:
-	var bar: Array = player.arts_bar()
-	var S = load("res://scripts/settings.gd")
-	var w := 160.0 if bar.size() <= 3 else (128.0 if bar.size() <= 6 else 108.0)    # narrower as a promoted class's bar grows
-	artbar.size = Vector2(bar.size() * (w + 8.0) - 8.0 + (bar.size() / 3 - 1) * 10.0, 50)
-	for i in bar.size():
-		var id: String = bar[i][0]
-		var a: Dictionary = bar[i][1]
-		var r := Rect2(i * (w + 8.0) + (i / 3) * 10.0, 0, w, 50)                # a small gap between each class's three
-		var todo: bool = a.get("todo", false) or id == ""
-		var cd: float = float(player.art_cd.get(id, 0.0))
-		var afford: bool = not todo and player.stats.sp >= float(a.get("sp", 0)) and player.stats.mp >= float(a.get("mp", 0))
-		artbar.draw_rect(r, Color(0.04, 0.08, 0.2, 0.82))
-		if cd > 0.0 and not todo:
-			var f: float = clampf(cd / float(a.cd), 0.0, 1.0)
-			artbar.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * f)), Color(0.0, 0.0, 0.0, 0.55))
-		var edge := Color(1.0, 0.84, 0.48) if (not todo and cd <= 0.0 and afford) else Color(0.4, 0.5, 0.7, 0.7)
-		artbar.draw_rect(r, edge, false, 2.0)
-		var txt := Color(1, 1, 1) if not todo else Color(0.55, 0.6, 0.7)
-		artbar.draw_string(font, r.position + Vector2(8, 19), S.key_name("art%d" % (i + 1)).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.84, 0.48))
-		artbar.draw_string(font, r.position + Vector2(26, 19), str(a.get("name", "-")), HORIZONTAL_ALIGNMENT_LEFT, w - 30.0, 15 if w > 120.0 else 13, txt)
-		var sub := "soon" if todo else ("%.0f s" % ceilf(cd) if cd > 0.0 else ("%d SP" % a.sp if int(a.sp) > 0 else "%d MP" % a.mp))
-		artbar.draw_string(font, r.position + Vector2(26, 40), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.85, 1.0) if afford or todo else Color(1.0, 0.5, 0.45))
-
 func ui_open() -> bool:
 	return (status_box != null and status_box.visible) or (modal != null and modal.is_open())
 
-# system messages ("Class acquired: Warrior"): blue isekai text boxes stacked on the right under the cash, each for ~4.5 s
+# ── drawing helpers ────────────────────────────────────────────────────────
+
+func _t(pos: Vector2, s: String, size: float, col: Color, f: Font = null, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
+	var fnt: Font = f if f else font
+	var fs := int(round(size))
+	ui.draw_string_outline(fnt, pos, s, align, w, fs, maxi(2, int(round(size * 0.2))), Color(0, 0, 0, 0.75 * col.a))
+	ui.draw_string(fnt, pos, s, align, w, fs, col)
+
+func _tc(cx: float, y: float, s: String, size: float, col: Color, f: Font = null) -> void:        # centred on cx
+	_t(Vector2(cx - 120.0 * u, y), s, size, col, f, HORIZONTAL_ALIGNMENT_CENTER, 240.0 * u)
+
+func _panel(r: Rect2, rim := Color(0, 0, 0, 0), bg := Color(0, 0, 0, 0)) -> void:
+	var sb := sb_panel
+	if rim.a > 0.0 or bg.a > 0.0:
+		sb = sb_panel.duplicate()
+		if rim.a > 0.0:
+			sb.border_color = rim
+		if bg.a > 0.0:
+			sb.bg_color = bg
+	ui.draw_style_box(sb, r)
+
+func _bar(r: Rect2, frac: float, col: Color, label: String, size: float) -> void:
+	ui.draw_style_box(sb_bar, r)
+	frac = clampf(frac, 0.0, 1.0)
+	if frac > 0.0:
+		var fw := maxf(r.size.x * frac, 8.0)
+		sb_fill.bg_color = col.darkened(0.25)
+		ui.draw_style_box(sb_fill, Rect2(r.position + Vector2(1, 1), Vector2(fw - 2.0, r.size.y - 2.0)))
+		ui.draw_rect(Rect2(r.position + Vector2(3, 2), Vector2(maxf(fw - 6.0, 1.0), r.size.y * 0.36)), Color(1, 1, 1, 0.2))
+	if label != "":
+		_t(Vector2(r.position.x + 5.0 * u, r.position.y + r.size.y * 0.5 + size * 0.36), label, size, Color(1, 1, 1, 0.95), font, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10.0 * u)
+
+# a small key cap: the key name in a rounded box, centred on (cx, cy)
+func _cap(cx: float, cy: float, s: String, size: float, col := Color(1, 0.92, 0.7)) -> float:
+	var fs := int(round(size))
+	var w := maxf(font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 10.0 * u, size + 8.0 * u)
+	var h := size + 8.0 * u
+	ui.draw_style_box(sb_cap, Rect2(cx - w * 0.5, cy - h * 0.5, w, h))
+	ui.draw_string(font, Vector2(cx - w * 0.5, cy + size * 0.36), s, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
+	return w
+
+# a lit disc tinted by `col`, with a dark rim underneath and a thin ring on top
+func _disc(c: Vector2, r: float, col: Color, ring: Color, ring_w: float, alpha := 1.0) -> void:
+	ui.draw_circle(c + Vector2(0, 2.0 * u), r + 1.5 * u, Color(0, 0, 0, 0.38 * alpha))
+	ui.draw_circle(c, r + 0.5, Color(0.03, 0.04, 0.09, alpha))
+	ui.draw_texture_rect(disc_tex, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(col.r, col.g, col.b, alpha))
+	ui.draw_arc(c, r - ring_w * 0.5, 0.0, TAU, 56, ring, ring_w, true)
+
+func _icon(c: Vector2, id: String, size: float, a := 1.0) -> void:
+	var t := Icons.tex(id)
+	if t == null:
+		return
+	var rc := Rect2(c - Vector2(size, size) * 0.5, Vector2(size, size))
+	ui.draw_texture_rect(t, Rect2(rc.position + Vector2(0.8, 1.6) * u, rc.size), false, Color(0, 0, 0, 0.5 * a))
+	ui.draw_texture_rect(t, rc, false, Color(1, 1, 1, a))
+
+# the dark clock-wheel over a circle: `left` (0-1) is the part still to wait; it drains clockwise from 12 o'clock
+func _sweep(c: Vector2, r: float, left: float, col: Color) -> void:
+	if left <= 0.0:
+		return
+	var a0 := -PI * 0.5 + (1.0 - left) * TAU
+	var steps := maxi(int(48.0 * left) + 2, 3)
+	var pts := PackedVector2Array([c])
+	for i in steps + 1:
+		var a := a0 + (TAU - (1.0 - left) * TAU) * float(i) / float(steps)
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	ui.draw_colored_polygon(pts, col)
+	ui.draw_line(c, c + Vector2(cos(a0), sin(a0)) * r, Color(1, 1, 1, 0.35), 1.2)
+
+func _key(action: String) -> String:
+	var S = load("res://scripts/settings.gd")
+	return S.key_name(action).to_upper()
+
+# ── the HUD canvas ─────────────────────────────────────────────────────────
+
+func _draw_ui() -> void:
+	hits = []
+	var vs := ui.size
+	_draw_gold(vs)
+	_draw_frame(vs)
+	_draw_target(vs)
+	var open := ui_open()
+	if not open:
+		_draw_actions(vs)
+	_draw_menu_buttons(vs)
+	if not open:
+		_draw_prompt(vs)
+		_draw_hint(vs)
+
+func _draw_gold(vs: Vector2) -> void:
+	var cx := map.position.x + map.size.x * 0.5
+	var y := map.position.y + map.size.y + 8.0 * u
+	var s := "%d G" % int(player.money)
+	var fs := int(round(20.0 * u))
+	var tw := font_money.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var w := tw + 44.0 * u
+	var r := Rect2(cx - w * 0.5, y, w, 30.0 * u)
+	if map.visible:
+		_panel(r)
+		var coin := Vector2(r.position.x + 15.0 * u, y + 15.0 * u)
+		ui.draw_circle(coin, 7.5 * u, Color(0.55, 0.38, 0.05))
+		ui.draw_circle(coin, 6.2 * u, Color(1.0, 0.82, 0.28))
+		ui.draw_arc(coin, 3.4 * u, 0.0, TAU, 20, Color(0.72, 0.5, 0.08), 1.3 * u, true)
+		_t(Vector2(r.position.x + 28.0 * u, y + 21.5 * u), s, 20.0 * u, Color(1.0, 0.86, 0.4), font_money)
+		var ct: float = player.cash_t
+		if ct > 0.0:
+			_t(Vector2(r.position.x + 28.0 * u, y + 52.0 * u), "+%d G" % int(player.cash_add), 17.0 * u, Color(1.0, 0.93, 0.6, clampf(ct / 0.5, 0.0, 1.0)), font_money)
+	else:
+		var r2 := Rect2(vs.x - 24.0 * u - w, 18.0 * u, w, 30.0 * u)           # indoors (no map): the gold sits top right on its own
+		_panel(r2)
+		var coin := Vector2(r2.position.x + 15.0 * u, r2.position.y + 15.0 * u)
+		ui.draw_circle(coin, 7.5 * u, Color(0.55, 0.38, 0.05))
+		ui.draw_circle(coin, 6.2 * u, Color(1.0, 0.82, 0.28))
+		_t(Vector2(r2.position.x + 28.0 * u, r2.position.y + 21.5 * u), s, 20.0 * u, Color(1.0, 0.86, 0.4), font_money)
+
+# bottom left: portrait, name, class and level, HP / MP / stamina with numbers, a thin XP bar
+func _draw_frame(vs: Vector2) -> void:
+	var st = player.stats
+	var o := Vector2(24.0 * u, vs.y - 24.0 * u - 100.0 * u)
+	var pr := Rect2(o + Vector2(32.0, 10.0) * u, Vector2(298.0, 84.0) * u)
+	_panel(pr)
+	var cls: String = st.cls
+	var col := Icons.class_color(cls)
+	var pc := o + Vector2(40.0, 52.0) * u
+	_disc(pc, 38.0 * u, col, Color(GOLD.r, GOLD.g, GOLD.b, 0.9), 2.5 * u)
+	_icon(pc, Icons.emblem(cls), 46.0 * u)
+	if st.points > 0:                                                     # unspent stat points: a gold badge on the portrait
+		var bc := pc + Vector2(28.0, 28.0) * u
+		ui.draw_circle(bc, 11.0 * u, Color(0.1, 0.07, 0.02))
+		ui.draw_circle(bc, 9.5 * u, GOLD)
+		_tc(bc.x, bc.y + 4.2 * u, "+%d" % mini(st.points, 99), 11.5 * u, Color(0.15, 0.08, 0.0), font)
+	var x := o.x + 90.0 * u
+	var bw := pr.end.x - 10.0 * u - x
+	var nm: String = player.player_name if player.player_name != "" else "Adventurer"
+	_t(Vector2(x, o.y + 30.0 * u), nm, 16.0 * u, Color(1, 0.95, 0.82), font_head, HORIZONTAL_ALIGNMENT_LEFT, bw * 0.6)
+	var cname: String = str(st.info().get("name", ""))
+	_t(Vector2(x, o.y + 30.0 * u), "Lv %d %s" % [st.level, cname], 14.0 * u, Color(0.72, 0.88, 1.0), font, HORIZONTAL_ALIGNMENT_RIGHT, bw)
+	var hpf: float = clampf(st.hp / st.max_hp(), 0.0, 1.0)
+	_bar(Rect2(x, o.y + 39.0 * u, bw, 15.0 * u), hpf, Color("57b04a") if hpf > 0.3 else Color("d83a3a"), "%d / %d" % [int(ceilf(st.hp)), int(st.max_hp())], 11.5 * u)
+	var hw := (bw - 5.0 * u) * 0.5
+	_bar(Rect2(x, o.y + 57.0 * u, hw, 13.0 * u), st.mp / st.max_mp(), Color("3d7fe0"), "%d / %d" % [int(st.mp), int(st.max_mp())], 10.5 * u)
+	_bar(Rect2(x + hw + 5.0 * u, o.y + 57.0 * u, hw, 13.0 * u), st.sp / st.max_sp(), Color("e8b820"), "%d / %d" % [int(st.sp), int(st.max_sp())], 10.5 * u)
+	var xr := Rect2(x, o.y + 76.0 * u, bw, 5.0 * u)
+	ui.draw_rect(xr, Color(0, 0, 0, 0.5))
+	ui.draw_rect(Rect2(xr.position, Vector2(xr.size.x * clampf(float(st.xp) / float(st.xp_next()), 0.0, 1.0), xr.size.y)), Color("8fd8ff"))
+
+# top centre: the monster you are locked on to, or the one the aim assist has
+func _draw_target(vs: Vector2) -> void:
+	var t = null
+	if player.lock_target != null and is_instance_valid(player.lock_target) and player.lock_target.alive():
+		t = player.lock_target
+	elif aim_shown and player.aim_mon != null and is_instance_valid(player.aim_mon) and player.aim_mon.alive():
+		t = player.aim_mon
+	target_shown = t != null
+	if t == null:
+		target_name = ""
+		return
+	var w := 280.0 * u
+	var r := Rect2(vs.x * 0.5 - w * 0.5, 14.0 * u, w, 50.0 * u)
+	var big: bool = t.spec.get("big", false)
+	_panel(r, Color(0.95, 0.42, 0.36, 0.5))
+	target_name = str(t.kind).capitalize()
+	_t(Vector2(r.position.x + 12.0 * u, r.position.y + 22.0 * u), target_name + ("  (boss)" if big else ""), 15.0 * u, Color(1, 0.93, 0.85), font_head, HORIZONTAL_ALIGNMENT_LEFT, w * 0.65)
+	_t(Vector2(r.position.x + 12.0 * u, r.position.y + 22.0 * u), "Lv %d" % t.stats.level, 14.0 * u, Color(1.0, 0.8, 0.5), font, HORIZONTAL_ALIGNMENT_RIGHT, w - 24.0 * u)
+	var hp: float = t.stats.hp
+	var mx: float = t.stats.max_hp()
+	_bar(Rect2(r.position.x + 12.0 * u, r.position.y + 29.0 * u, w - 24.0 * u, 13.0 * u), hp / mx, Color("d83a3a"), "%d / %d" % [int(ceilf(hp)), int(mx)], 10.5 * u)
+
+# bottom centre: round skill buttons (the arts of the class line, three per class), then the basic actions
+func _draw_actions(vs: Vector2) -> void:
+	slot_info = []
+	var bar: Array = []
+	if player.stats.cls != "wanderer" and player.stats.cls != "":
+		bar = player.arts_bar()
+	var n := bar.size()
+	var r := 30.0 * u
+	var gap := 9.0 * u
+	var cy := vs.y - 66.0 * u
+	var rb := 19.0 * u
+	var total := 0.0
+	if n > 0:
+		total = n * r * 2.0 + (n - 1) * gap + maxi(n / 3 - 1, 0) * 10.0 * u
+	var bw := 3.0 * rb * 2.0 + 2.0 * 9.0 * u
+	var x0 := vs.x * 0.5 - (total * 0.5 if n > 0 else bw * 0.5)
+	for i in n:
+		var c := Vector2(x0 + r + i * (r * 2.0 + gap) + (i / 3) * 10.0 * u, cy)
+		_draw_slot(c, r, bar[i][0], bar[i][1], i)
+	var bx := (x0 + total + 22.0 * u) if n > 0 else x0
+	var st = player.stats
+	var k := 0
+	for id in ["attack", "block", "dodge"]:
+		var b: Dictionary = BASICS[id]
+		var c := Vector2(bx + rb + k * (rb * 2.0 + 9.0 * u), cy + (r - rb))
+		k += 1
+		var active := false
+		var dim := false
+		var key := ""
+		match id:
+			"attack":
+				active = player.atk_t >= 0.0
+				key = "LMB"
+			"block":
+				active = player.blocking
+				key = "RMB"
+			"dodge":
+				active = player.roll_t > 0.0
+				dim = st.sp < 20.0
+				key = _key("dodge")
+		var col: Color = b.col
+		if dim:
+			col = col.lerp(Color(0.35, 0.37, 0.42), 0.8)
+		_disc(c, rb, col, Color(1, 0.9, 0.55, 0.95) if active else Color(col.r, col.g, col.b, 0.9).lightened(0.35), (2.6 if active else 1.8) * u)
+		_icon(c, id, rb * 1.15, 0.55 if dim else 1.0)
+		_tc(c.x, c.y + rb + 13.0 * u, key, 11.0 * u, Color(0.85, 0.92, 1.0) if not dim else Color(1.0, 0.5, 0.45))
+		hits.append({"kind": "basic", "id": id, "c": c, "r": rb})
+
+func _draw_slot(c: Vector2, r: float, id: String, a: Dictionary, i: int) -> void:
+	var todo: bool = a.get("todo", false) or id == ""
+	var info := {"id": id, "icon": "", "cd": 0.0, "sweep": 0.0, "dim": false, "locked": todo}
+	if id == "":                                                          # an empty place in the line: a faint ring
+		_disc(c, r, Color(0.2, 0.22, 0.3), Color(0.5, 0.55, 0.65, 0.25), 1.5 * u, 0.25)
+		slot_info.append(info)
+		return
+	var iconid := Icons.slug(id)
+	info.icon = iconid
+	var cd: float = float(player.art_cd.get(id, 0.0))
+	var key := _key("art%d" % (i + 1))
+	if todo:                                                              # not built yet: a faint locked circle
+		var lc := Icons.class_color(str(a.get("class", "")))
+		_disc(c, r, lc.lerp(Color(0.25, 0.27, 0.33), 0.75), Color(0.6, 0.66, 0.78, 0.35), 1.5 * u, 0.4)
+		_icon(c, iconid, r * 1.2, 0.3)
+		_cap(c.x - r * 0.72, c.y - r * 0.72, key, 10.5 * u, Color(0.7, 0.75, 0.85, 0.7))
+		hits.append({"kind": "art", "id": id, "a": a, "c": c, "r": r, "i": i})
+		slot_info.append(info)
+		return
+	var mp_need: float = float(a.mp) * player.stats.mp_cost()
+	var sp_need: float = float(a.sp)
+	var afford: bool = player.stats.sp >= sp_need and player.stats.mp >= mp_need
+	var col := Icons.art_color(id, str(a.get("class", "")))
+	var ring := col.lightened(0.45)
+	var ready := cd <= 0.0 and afford
+	if not afford:                                                        # can't pay: dimmed and desaturated
+		col = col.lerp(Color(0.34, 0.36, 0.41), 0.82)
+		ring = Color(0.5, 0.53, 0.6, 0.8)
+	elif cd > 0.0:
+		ring = col.lerp(Color(0.3, 0.32, 0.4), 0.5)
+	if ready:
+		ui.draw_arc(c, r + 3.0 * u, 0.0, TAU, 56, Color(col.r, col.g, col.b, 0.3), 4.0 * u, true)      # a soft glow: ready to use
+	_disc(c, r, col, ring, 2.4 * u)
+	_icon(c, iconid, r * 1.22, 1.0 if afford else 0.5)
+	if cd > 0.0:
+		var f := clampf(cd / float(a.cd), 0.0, 1.0)
+		_sweep(c, r - 1.0, f, Color(0.0, 0.0, 0.02, 0.66))
+		_tc(c.x, c.y + 7.5 * u, ("%d" % ceili(cd)) if cd >= 1.0 else ("%.1f" % cd), 21.0 * u, Color(1, 1, 1), font_money)
+		info.sweep = f
+	var pt: float = float(pulses.get(id, 0.0))
+	if pt > 0.0:                                                          # it just became ready: a quick bright pulse
+		var k := pt / 0.5
+		ui.draw_circle(c, r, Color(1, 1, 1, 0.45 * k))
+		ui.draw_arc(c, r + (1.0 - k) * 9.0 * u, 0.0, TAU, 56, Color(1, 0.95, 0.75, 0.9 * k), 3.0 * u, true)
+	_cap(c.x - r * 0.72, c.y - r * 0.72, key, 10.5 * u)
+	var cost := ("%d SP" % int(sp_need)) if sp_need > 0.0 else ("%d MP" % int(round(mp_need)))
+	var short: bool = not afford
+	_tc(c.x, c.y + r + 13.0 * u, cost, 11.0 * u, Color(1.0, 0.5, 0.45) if short else (Color(0.95, 0.85, 0.4) if sp_need > 0.0 else Color(0.6, 0.82, 1.0)))
+	info.cd = cd
+	info.dim = not afford
+	hits.append({"kind": "art", "id": id, "a": a, "c": c, "r": r, "i": i})
+	slot_info.append(info)
+
+# bottom right: round menu buttons with their keys
+func _draw_menu_buttons(vs: Vector2) -> void:
+	var r := 20.0 * u
+	var cy := vs.y - 24.0 * u - 28.0 * u
+	var defs := [["status", "Status", "status", true], ["bag", "Bag", "interact_bag", false]]
+	var x := vs.x - 24.0 * u - r
+	for d in defs:
+		var c := Vector2(x, cy)
+		x -= r * 2.0 + 14.0 * u
+		var on: bool = d[3]
+		var hov: bool = hover.get("kind", "") == "menu" and hover.get("id", "") == d[0]
+		var open: bool = d[0] == "status" and status_box != null and status_box.visible
+		var base := Color(0.1, 0.16, 0.32) if on else Color(0.14, 0.15, 0.2)
+		var ring := Color(GOLD.r, GOLD.g, GOLD.b, 0.95) if (hov or open) else (Color(0.6, 0.78, 1.0, 0.7) if on else Color(0.5, 0.52, 0.58, 0.4))
+		_disc(c, r, base.lightened(0.15 if hov else 0.0), ring, 2.0 * u, 1.0 if on else 0.6)
+		_icon(c, d[0], r * 1.15, 1.0 if on else 0.3)
+		var key: String = _key("status") if d[0] == "status" else "I"
+		_tc(c.x, c.y + r + 13.0 * u, key, 11.0 * u, Color(0.85, 0.92, 1.0) if on else Color(0.55, 0.58, 0.66))
+		hits.append({"kind": "menu", "id": d[0], "c": c, "r": r, "on": on, "name": d[1], "key": key})
+
+# above the skill bar: "E  Talk to the receptionist" as a key cap and text
+func _draw_prompt(vs: Vector2) -> void:
+	if prompt == "":
+		return
+	var i := prompt.find("  ")
+	var key := prompt.substr(0, i) if i > 0 and i <= 6 else ""
+	var txt := prompt.substr(i + 2) if key != "" else prompt
+	var fs := int(round(19.0 * u))
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var capw := (font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(15.0 * u))).x + 14.0 * u) if key != "" else 0.0
+	capw = maxf(capw, 26.0 * u) if key != "" else 0.0
+	var w := tw + capw + 36.0 * u
+	var r := Rect2(vs.x * 0.5 - w * 0.5, vs.y - 190.0 * u, w, 36.0 * u)
+	_panel(r)
+	if key != "":
+		_cap(r.position.x + 16.0 * u + capw * 0.5, r.position.y + 18.0 * u, key, 15.0 * u)
+	_t(Vector2(r.position.x + 22.0 * u + capw, r.position.y + 25.0 * u), txt, 19.0 * u, Color(1.0, 0.96, 0.85))
+
+# the first-run hint: dismissed by a click while the mouse is free, or it fades after about 12 s
+func _draw_hint(vs: Vector2) -> void:
+	hint_rect = Rect2()
+	if hint_t <= 0.0:
+		return
+	var a := clampf(hint_t / 1.5, 0.0, 1.0) * clampf((HINT_SECONDS - hint_t) / 0.6, 0.0, 1.0)
+	var wasd := _key("fwd") + _key("left") + _key("back") + _key("right")
+	var parts := ["%s move" % wasd, "Mouse look", "LMB attack", "1-9 skills", "Esc menu & controls"]
+	var txt := "  ·  ".join(parts)
+	var fs := int(round(17.0 * u))
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var w := tw + 64.0 * u
+	var r := Rect2(vs.x * 0.5 - w * 0.5, vs.y - 236.0 * u, w, 36.0 * u)
+	hint_rect = r
+	var sb := sb_panel.duplicate() as StyleBoxFlat
+	sb.bg_color = Color(0.03, 0.05, 0.12, 0.62 * a)
+	sb.border_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.45 * a)
+	sb.shadow_color.a = 0.35 * a
+	ui.draw_style_box(sb, r)
+	_t(Vector2(r.position.x + 18.0 * u, r.position.y + 24.0 * u), txt, 17.0 * u, Color(0.95, 0.97, 1.0, a))
+	var xc := Vector2(r.end.x - 18.0 * u, r.position.y + 18.0 * u)
+	ui.draw_line(xc + Vector2(-4, -4) * u, xc + Vector2(4, 4) * u, Color(1, 1, 1, 0.55 * a), 1.6 * u, true)
+	ui.draw_line(xc + Vector2(-4, 4) * u, xc + Vector2(4, -4) * u, Color(1, 1, 1, 0.55 * a), 1.6 * u, true)
+
+# the tooltip for the circle under the mouse (only while the mouse is free)
+func _update_tip(vs: Vector2) -> void:
+	tip.visible = false
+	if hover.is_empty():
+		return
+	var title := ""
+	var meta := ""
+	var desc := ""
+	match hover.kind:
+		"art":
+			var a: Dictionary = hover.a
+			title = str(a.get("name", hover.id))
+			if a.get("todo", false):
+				var cn: String = str(a.get("class", ""))
+				meta = "%s  ·  locked" % str(Icons.Classes.info(cn).get("name", cn))
+				desc = "Not awakened yet."
+			else:
+				var cost := ("%d SP" % int(a.sp)) if int(a.sp) > 0 else ("%d MP" % int(round(float(a.mp) * player.stats.mp_cost())))
+				meta = "%s  ·  %s  ·  cooldown %s s" % [str(Icons.Classes.info(str(a["class"])).get("name", "")), cost, ("%.1f" % float(a.cd)).trim_suffix(".0")]
+				desc = str(a.get("desc", a.get("text", "")))
+		"basic":
+			title = BASICS[hover.id].name
+			meta = {"attack": "Left mouse button", "block": "Right mouse button", "dodge": "%s  ·  20 SP" % _key("dodge")}[hover.id]
+			desc = BASICS[hover.id].desc
+		"menu":
+			title = str(hover.name)
+			meta = "Key %s" % str(hover.key)
+			desc = "Your stats, class and guild card." if hover.on else "Your bag. Coming soon."
+	tip_name.text = title
+	tip_meta.text = meta
+	tip_desc.text = desc
+	tip.visible = true
+	tip.reset_size()
+	var sz := tip.get_combined_minimum_size()
+	tip.size = sz
+	var p := Vector2(hover.c.x - sz.x * 0.5, hover.c.y - float(hover.r) - sz.y - 22.0 * u)
+	p.x = clampf(p.x, 8.0, vs.x - sz.x - 8.0)
+	p.y = maxf(p.y, 8.0)
+	tip.position = p
+
+# system messages ("Class acquired: Warrior"): blue isekai text boxes stacked at the top centre, each for ~4.5 s (under the target frame)
 func _feed(dt: float, vs: Vector2) -> void:
 	while player.sys_queue.size() > 0:
 		var text: String = player.sys_queue.pop_front()
@@ -307,6 +781,7 @@ func _feed(dt: float, vs: Vector2) -> void:
 		sb.shadow_size = 8
 		p.add_theme_stylebox_override("panel", sb)
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var l := _label(font, 20, Color(0.85, 0.95, 1.0), 4, p)
 		l.text = "[ " + text + " ]"
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -320,104 +795,92 @@ func _feed(dt: float, vs: Vector2) -> void:
 			(it[0] as Control).queue_free()
 			feed_items.remove_at(i)
 	feed.reset_size()
-	feed.position = Vector2(vs.x - feed.size.x - 28, 118)          # right side, under the cash
+	feed.position = Vector2(vs.x * 0.5 - feed.size.x * 0.5, (14.0 + (58.0 if target_shown else 0.0)) * u)
 
 # ── minimap ────────────────────────────────────────────────────────────────
 
 func _draw_map() -> void:
+	var R := map_r
+	var sz := Vector2(R, R) * 2.0
 	var p: Vector3 = player.vis_pos()
 	var yaw: float = player.yaw
 	var hs: float = player.hspeed()
-	var s := lerpf(1.5, 0.75, clampf(hs / 22.0, 0.0, 1.0))           # zooms out with speed, like the radar in a car
-	var centre := Vector2(MAP_W * 0.5, MAP_H * 0.64)
+	var s := lerpf(1.5, 0.8, clampf(hs / 22.0, 0.0, 1.0)) * u           # zooms out with speed, like the radar in a car
+	var centre := Vector2(R, R)
 	var me := Vector2(p.x, p.z)
-	map.draw_rect(Rect2(Vector2.ZERO, map.size), C_SEA)
-	map.draw_set_transform(centre, yaw, Vector2(s, s))
-	map.draw_circle(-me, 238.0, C_BEACH)
-	map.draw_circle(-me, 232.0, C_LAND)
+	map_view.draw_rect(Rect2(Vector2.ZERO, sz), C_SEA)
+	map_view.draw_set_transform(centre, yaw, Vector2(s, s))
+	map_view.draw_circle(-me, 238.0, C_BEACH)
+	map_view.draw_circle(-me, 232.0, C_LAND)
 	if level:
 		for kind in ["hill", "road", "building"]:
 			var col: Color = {"hill": C_HILL, "road": C_ROAD, "building": C_BUILD}[kind]
 			for c in level.map_circles:
 				if c[2] == kind:
-					map.draw_circle(c[0] - me, c[1], col)
+					map_view.draw_circle(c[0] - me, c[1], col)
 			for poly in level.map_polys:
 				if poly[1] == kind:
 					var pts: PackedVector2Array = poly[0]
 					var q := PackedVector2Array()
 					for v in pts:
 						q.append(v - me)
-					map.draw_colored_polygon(q, col)
+					map_view.draw_colored_polygon(q, col)
 					if kind == "building":
 						q.append(q[0])
-						map.draw_polyline(q, Color(0.55, 0.55, 0.55), 1.0 / s)
-	map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+						map_view.draw_polyline(q, Color(0.55, 0.55, 0.55), 1.0 / s)
+	map_view.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# monsters: small red dots, only while on the map (bosses bigger)
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if not m.alive():
 			continue
 		var mp: Vector3 = m.global_position
 		var mr: Vector2 = (Vector2(mp.x, mp.z) - me).rotated(yaw) * s
-		var ma := centre + mr
-		if ma.x > 4 and ma.y > 4 and ma.x < MAP_W - 4 and ma.y < MAP_H - 4:
+		if mr.length() < R - 5.0 * u:
 			var big: bool = m.spec.get("big", false)
-			map.draw_circle(ma, 4.5 if big else 3.0, Color(0, 0, 0, 0.8))
-			map.draw_circle(ma, 3.3 if big else 2.0, Color(0.95, 0.2, 0.2))
+			map_view.draw_circle(centre + mr, (4.5 if big else 3.3) * u, Color(0, 0, 0, 0.8))
+			map_view.draw_circle(centre + mr, (3.3 if big else 2.2) * u, Color(0.95, 0.2, 0.2))
 	# blips: on the map, or pinned to its edge in their direction
 	if level:
 		for b in level.blips:
 			var rel: Vector2 = (b[0] - me).rotated(yaw) * s
-			var at := _edge(centre, rel, 9.0)
-			map.draw_circle(at, 6.0, Color(0, 0, 0, 0.85))
-			map.draw_circle(at, 4.5, b[1])
-	# north
-	var n := _edge(centre, Vector2(0, -1).rotated(yaw) * 2000.0, 12.0)
-	map.draw_circle(n, 10.0, Color(0, 0, 0, 0.8))
-	map.draw_string(font, n + Vector2(-5, 5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
-	# the player: an arrow pointing where the character faces
+			var at := _edge(centre, rel, 8.0 * u)
+			map_view.draw_circle(at, 5.5 * u, Color(0, 0, 0, 0.85))
+			map_view.draw_circle(at, 4.0 * u, b[1])
+	# the player: an arrow in the middle pointing where the character faces
 	var face: float = rig.face if rig else yaw
 	var a := yaw - face
 	var tri := PackedVector2Array([Vector2(0, -10), Vector2(7, 7), Vector2(0, 3), Vector2(-7, 7)])
 	var out := PackedVector2Array()
 	for v in tri:
-		out.append(centre + v.rotated(a))
+		out.append(centre + (v * u * 0.95).rotated(a))
 	var edge := out.duplicate()
 	edge.append(out[0])
-	map.draw_colored_polygon(out, Color.WHITE)
-	map.draw_polyline(edge, Color(0, 0, 0), 1.5)
-	map.draw_rect(Rect2(Vector2.ZERO, map.size), C_EDGE, false, 2.0)
+	map_view.draw_colored_polygon(out, Color.WHITE)
+	map_view.draw_polyline(edge, Color(0, 0, 0), 1.5)
 
 func _edge(centre: Vector2, rel: Vector2, inset: float) -> Vector2:
-	var p := centre + rel
-	var lo := Vector2(inset, inset)
-	var hi := map.size - Vector2(inset, inset)
-	if p.x >= lo.x and p.x <= hi.x and p.y >= lo.y and p.y <= hi.y:
-		return p
-	var k := 1.0
-	if rel.x > 0.0: k = minf(k, (hi.x - centre.x) / rel.x)
-	if rel.x < 0.0: k = minf(k, (lo.x - centre.x) / rel.x)
-	if rel.y > 0.0: k = minf(k, (hi.y - centre.y) / rel.y)
-	if rel.y < 0.0: k = minf(k, (lo.y - centre.y) / rel.y)
-	return centre + rel * k
+	var lim := map_r - inset
+	return centre + (rel if rel.length() <= lim else rel.normalized() * lim)
 
-func _draw_bars() -> void:
-	var st = player.stats
-	var w := MAP_W
-	var h := 8.0
-	var gap := 3.0
-	var hw := w * 0.5 - gap
-	var qw := w * 0.25 - gap
-	var hpf := clampf(st.hp / st.max_hp(), 0.0, 1.0)
-	bars.draw_rect(Rect2(0, 0, hw, h), Color(0.12, 0.25, 0.12, 0.85))
-	bars.draw_rect(Rect2(0, 0, hw * hpf, h), Color("57b04a") if hpf > 0.3 else Color("c8282d"))
-	bars.draw_rect(Rect2(hw + gap, 0, qw, h), Color(0.08, 0.14, 0.3, 0.85))
-	bars.draw_rect(Rect2(hw + gap, 0, qw * clampf(st.mp / st.max_mp(), 0.0, 1.0), h), Color("3d7fe0"))
-	bars.draw_rect(Rect2(hw + qw + gap * 2.0, 0, qw, h), Color(0.3, 0.25, 0.05, 0.85))
-	bars.draw_rect(Rect2(hw + qw + gap * 2.0, 0, qw * clampf(st.sp / st.max_sp(), 0.0, 1.0), h), Color("f0c419"))
-	# level and XP, just above the minimap
-	bars.draw_rect(Rect2(0, -MAP_H - 10.0, w, 4.0), Color(0.05, 0.05, 0.1, 0.8))
-	bars.draw_rect(Rect2(0, -MAP_H - 10.0, w * clampf(float(st.xp) / float(st.xp_next()), 0.0, 1.0), 4.0), Color("8fd8ff"))
-	bars.draw_string(font, Vector2(2, -MAP_H - 16.0), "Lv %d" % st.level + ("   +%d points (Tab)" % st.points if st.points > 0 else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+# the ring: a dark band with thin gold and light lines, a dot at each compass point and an N that turns with the camera
+func _draw_ring() -> void:
+	var rw := 6.0 * u
+	var c := map_ring.size * 0.5
+	var R := map_r
+	map_ring.draw_circle(c + Vector2(0, 2.5 * u), R + rw + 1.0 * u, Color(0, 0, 0, 0.35))
+	map_ring.draw_arc(c, R + rw * 0.5, 0.0, TAU, 96, Color(0.04, 0.06, 0.13, 0.92), rw + 0.5, true)
+	map_ring.draw_arc(c, R + 0.5, 0.0, TAU, 96, Color(GOLD.r, GOLD.g, GOLD.b, 0.9), 1.4 * u, true)
+	map_ring.draw_arc(c, R + rw - 0.5, 0.0, TAU, 96, Color(0.72, 0.86, 1.0, 0.55), 1.0 * u, true)
+	var yaw: float = player.yaw
+	for k in 4:
+		var d := Vector2(0, -1).rotated(yaw + k * PI * 0.5)
+		var pos := c + d * (R + rw * 0.5)
+		if k == 0:
+			map_ring.draw_circle(pos, 10.0 * u, Color(0.04, 0.06, 0.13, 0.95))
+			map_ring.draw_arc(pos, 9.5 * u, 0.0, TAU, 28, Color(GOLD.r, GOLD.g, GOLD.b, 0.95), 1.5 * u, true)
+			map_ring.draw_string(font, pos + Vector2(-20, 4.6 * u), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, int(round(13.0 * u)), Color(1.0, 0.45, 0.4))
+		else:
+			map_ring.draw_circle(pos, 2.4 * u, Color(GOLD.r, GOLD.g, GOLD.b, 0.9))
 
 # A soft aiming reticle for classes with bolts, arrows or ground spells: at the screen centre (at the cursor when the mouse is free),
 # shown in combat or while an art key is held. Warm gold when the aim assist has a monster.

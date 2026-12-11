@@ -71,7 +71,7 @@ func _run() -> void:
 	S.defaults()
 	S.apply_keys()
 	main.hud_node.playing = true
-	main.hud_node.help_t = 0.0
+	main.hud_node.hint_t = 0.0
 	p = main.player
 	var base := Vector3(0, 0.3, 95)
 	# ---- Swordsman ----

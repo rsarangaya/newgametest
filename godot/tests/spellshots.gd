@@ -98,7 +98,7 @@ func spell(nm: String, cls: String, key: Key, times: Array, cam_off := Vector3(7
 func _run() -> void:
 	await wait(4.0)
 	main.hud_node.playing = true
-	main.hud_node.help_t = 0.0
+	main.hud_node.hint_t = 0.0
 	p = main.player
 	game_cam = root.get_viewport().get_camera_3d()
 	side = Camera3D.new()

@@ -7,6 +7,7 @@ extends CanvasLayer
 const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const CINZEL := preload("res://assets/fonts/Cinzel.ttf")
+const Credits := preload("res://scripts/credits.gd")
 const GLASS := Color(0.035, 0.06, 0.15, 0.86)
 const EDGE := Color(0.5, 0.78, 1.0, 0.9)
 const GOLD := Color(1.0, 0.84, 0.48)
@@ -20,6 +21,7 @@ var current := ""
 var back_to := "title"
 var waiting := ""                 # the action waiting for a new key
 var key_btns := {}
+var ctl_grids: Array = []         # the Controls page: two label/key tables, filled each time the page opens
 var font: FontVariation           # body text
 var font_head: FontVariation      # Cinzel bold: titles
 var font_btn: FontVariation       # Cinzel semibold: buttons and tabs
@@ -69,6 +71,8 @@ func _ready() -> void:
 	_build_title()
 	_build_pause()
 	_build_options()
+	_build_controls()
+	_build_credits()
 	toast = Label.new()
 	toast.add_theme_font_override("font", font_btn)
 	toast.add_theme_font_size_override("font_size", 24)
@@ -315,6 +319,7 @@ func _build_title() -> void:
 	load_btns.append(lb)
 	load_infos.append(_note("", v, 15))
 	_button("Options", v, func() -> void: _open_options("title"))
+	_button("Credits", v, func() -> void: _open_page("credits", "title"))
 	_button("Exit", v, func() -> void: main.exit_game())
 	_divider(v)
 	_note("working title", v, 13)
@@ -332,6 +337,8 @@ func _build_pause() -> void:
 	load_btns.append(lb)
 	load_infos.append(_note("", v, 15))
 	_button("Options", v, func() -> void: _open_options("pause"))
+	_button("Controls", v, func() -> void: _open_page("controls", "pause"))
+	_button("Credits", v, func() -> void: _open_page("credits", "pause"))
 	_button("Quit to Title", v, func() -> void: main.quit_to_title())
 	_button("Exit Game", v, func() -> void: main.exit_game())
 	screens["pause"] = v.get_parent()
@@ -358,6 +365,90 @@ func _build_options() -> void:
 	_button("Back", v, func() -> void: _close_options())
 	screens["options"] = v.get_parent()
 	_show_tab("Controls")
+
+# the Controls page (Esc menu): what each key does, read from the current bindings (Options > Controls rebinds them)
+func _build_controls() -> void:
+	var v := _panel(800)
+	_title_label("CONTROLS", 38, v)
+	_divider(v)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 40)
+	v.add_child(cols)
+	for i in 2:
+		var g := GridContainer.new()
+		g.columns = 2
+		g.add_theme_constant_override("h_separation", 22)
+		g.add_theme_constant_override("v_separation", 7)
+		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cols.add_child(g)
+		ctl_grids.append(g)
+	_note("Change keys in Options > Controls.", v, 15)
+	_button("Back", v, func() -> void: open(back_to))
+	screens["controls"] = v.get_parent()
+
+func _controls_rows() -> Array:
+	var k := func(a: String) -> String: return Settings.key_name(a)
+	var move: String = "%s %s %s %s" % [k.call("fwd"), k.call("left"), k.call("back"), k.call("right")]
+	var left := [["Movement", ""], ["Move", move], ["Look", "Mouse"], ["Jump / climb", k.call("jump")], ["Sprint", k.call("sprint")],
+		["Slide / crouch", k.call("crouch")], ["Dodge roll", k.call("dodge")], ["Camera view", k.call("view")]]
+	var right := [["Fighting and use", ""], ["Attack", "Left click / %s" % k.call("attack")], ["Block", "Right click / %s" % k.call("block")],
+		["Lock on", k.call("lockon")], ["Skills", "%s - %s" % [k.call("art1"), k.call("art9")]], ["Talk / use", k.call("interact")],
+		["Status window", k.call("status")], ["Respawn", k.call("respawn")], ["Menu", "Esc"]]
+	return [left, right]
+
+func _fill_controls() -> void:
+	var rows := _controls_rows()
+	for i in 2:
+		var g: GridContainer = ctl_grids[i]
+		for c in g.get_children():
+			c.queue_free()
+			g.remove_child(c)
+		for r in rows[i]:
+			var head: bool = r[1] == ""
+			var l := Label.new()
+			l.text = r[0]
+			l.custom_minimum_size.x = 150
+			l.add_theme_font_override("font", font_btn if head else font)
+			l.add_theme_color_override("font_color", GOLD if head else Color(0.78, 0.86, 1.0))
+			g.add_child(l)
+			var kl := Label.new()
+			kl.text = r[1]
+			kl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.85))
+			g.add_child(kl)
+
+# the Credits page: every asset source, with the licence terms that ask for a mention (game-icons.net, CC BY 3.0)
+func _build_credits() -> void:
+	var v := _panel(820)
+	_title_label("CREDITS", 38, v)
+	_divider(v)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(760, 400)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.custom_minimum_size.x = 730
+	sc.add_child(box)
+	for sec in Credits.SECTIONS:
+		var h := Label.new()
+		h.text = sec[0]
+		h.add_theme_font_override("font", font_btn)
+		h.add_theme_font_size_override("font_size", 22)
+		h.add_theme_color_override("font_color", GOLD)
+		box.add_child(h)
+		for line in sec[1]:
+			var l := Label.new()
+			l.text = line
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size.x = 730
+			l.add_theme_font_size_override("font_size", 16)
+			l.add_theme_color_override("font_color", Color(0.82, 0.9, 1.0))
+			box.add_child(l)
+		var sp := Control.new()
+		sp.custom_minimum_size.y = 8
+		box.add_child(sp)
+	_button("Back", v, func() -> void: open(back_to))
+	screens["credits"] = v.get_parent()
 
 func _row(parent: Node, label: String) -> HBoxContainer:
 	var h := HBoxContainer.new()
@@ -508,8 +599,6 @@ func _changed() -> void:
 	Settings.apply_audio()
 	if main:
 		Settings.apply_graphics(main)
-		if main.get("hud_node"):
-			main.hud_node.refresh_help()
 	_refresh_keys()
 
 func _refresh_keys() -> void:
@@ -540,6 +629,9 @@ func _input(e: InputEvent) -> void:
 		if current == "options":
 			_ui_sound("ui_back")
 			_close_options()
+		elif current == "controls" or current == "credits":
+			_ui_sound("ui_back")
+			open(back_to)
 		elif current == "pause":
 			_ui_sound("ui_back")
 			main.resume()
@@ -549,6 +641,10 @@ func _label_of(action: String) -> String:
 		if a[0] == action:
 			return a[1]
 	return action
+
+func _open_page(name: String, from: String) -> void:
+	back_to = from
+	open(name)
 
 func _open_options(from: String) -> void:
 	back_to = from
@@ -560,6 +656,8 @@ func _close_options() -> void:
 
 func open(name: String) -> void:
 	current = name
+	if name == "controls":
+		_fill_controls()
 	for s in screens:
 		screens[s].visible = s == name
 	root.visible = name != ""
