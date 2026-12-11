@@ -391,8 +391,10 @@ func _cast_pose(dt: float) -> void:
 	var sh_l := skel.global_transform * skel.get_bone_global_pose(idx["upperarm.L"]).origin
 	_arm_ik("R", sh_r + rb * CAST_HAND_R, rb * Vector3(0.5, -1.0, 0.25), cast_w)
 	_arm_ik("L", sh_l + rb * CAST_HAND_L, rb * Vector3(-0.5, -1.0, 0.2), cast_w)
-	var elev := deg_to_rad(float(CAST_ELEV[weapon_now]))
+	var elev := deg_to_rad(float(CAST_ELEV.get(weapon_now, 0.0)))
 	var m := sword_model
+	if m == null or not is_instance_valid(m):                  # the class changed under a long cast: the staff is gone
+		return
 	var h: Array = m.get_meta("hold", [])
 	if elev <= 0.0 or h.size() != 3:
 		return

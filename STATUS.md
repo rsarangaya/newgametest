@@ -20,6 +20,57 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-11: Magic tiers: one circle per tier, chants, rooted big casts (deployed `docs/index-fb32e7b.pck`) (owner: "the higher tier the magic, the more magic circles ... 6 tier max")
+
+Built by the Sonnet builder, reviewed here.
+
+**`scripts/magic.gd` (new) holds all the tier rules.**
+- Cast time and movement during the cast:
+
+  | Tier | Name | Cast | Moving while casting | Chant | Screen dim |
+  |---|---|---|---|---|---|
+  | 1 | Initiate | 0.20 s | half speed | no | – |
+  | 2 | Adept | 0.35 s | 35% | no | – |
+  | 3 | Expert | 0.90 s | slowed (12%) | yes | – |
+  | 4 | Master | 1.35 s | rooted | yes | – |
+  | 5 | Grand | 2.00 s | rooted | yes | 0.5 |
+  | 6 | Mythic | 3.00 s | rooted | yes | 0.75 |
+
+- `LAYOUT` places the circles, and a tier-N spell draws the first N:
+  1. the staff head (upright);
+  2. the feet;
+  3. over the target, 3.4 m up;
+  4. a larger counter-rotating ring at the feet;
+  5. a sky circle 12 m over the target (r 8);
+  6. a vast ground circle on the target (r 11).
+- The circles draw on one after another, so the last one completes at release, then flare.
+- Tiers 5–6 dim the sun, ambient light and sky, with no extra lights. Tier 6 streams rune text.
+- Element colours come from the tier rules, and so do the chants: 6 original lines each for fire, ice, lightning, light, ki and arcane.
+- **Chants:** a hit of 8% of max HP or more (`POISE_FRAC`) breaks a tier-3+ chant.
+  - A broken chant refunds half the MP, caps the cooldown at 1.5 s, stuns for 0.3 s and shows "Chant broken".
+  - Barrier protects the chant (Mana Shield does not exist yet).
+- **Chant Omission:** −25% cast time at tiers 1–3 and −10% at 4–5, never tier 6. It is data only (`stats.has_passive("chant_omission")`); no class has it yet.
+
+**The rest of the build**
+- `arts.gd` tiers: fire_bolt 1, ice_lance 1, thunder 2, heal 1, barrier 2, holy_smite 2, ki_blast 1. Weapon arts have no tier.
+- `player.gd`: tiered arts go through `_begin_cast`, `_tick_cast` (one chant line per circle as system messages), `_chant_hit`, `_cancel_cast` and `_release_spell`.
+  - Debug: `tier_override` (for tests), or Shift+F8 in a debug build, cycles a spell's tier 1–6. Normal play has no tier 3+ spells yet.
+- `fx.gd` `FX.circle` gains `opts` (delay, grow, flare, detail, shade).
+- `magic_circle.gdshader` gains `detail` (extra rune bands, star, spokes) and `shade` (a dark glass disc, so circles read on grass). It is still one shader.
+- `hud.gd`: magic skill circles show a gold tier numeral, and the tooltip says "Tier 2 · Adept".
+- `character.gd`: guards in `_cast_pose` for a class change mid-cast.
+- **Feel change:** Heal, Barrier and Holy Smite were instant and now take 0.2–0.35 s; Thunder went from 0.25 to 0.35 s.
+
+**Tests and performance**
+- New `tests/tiertest.gd`, 38 checks, 0 failed. It covers circle counts for tiers 1–6, cast times, moving vs rooted, the chant break and refund, Barrier protection and Chant Omission.
+- New `tests/tiershots.gd` takes screenshots. `artstest` waits for Barrier's cast.
+- staffbowtest, aimtest, artstest, combatfx, hudtest, bugfixes and classtest pass.
+- A tier-6 cast adds about 25 draws and no lights, with no visible fps drop.
+
+**Builder rules:** the builder stopped one hung Godot task, against the rules. It was its own parse error, and the game never loaded. The save folder was checked and is untouched. `builder.md` now requires a `--check-only` parse check before tests, and reporting a hang instead of stopping it.
+
+**Next:** the goblin model, then the parchment minimap and full map, then the bag and Item Box.
+
 ## 2026-12-11: Magic comes from the staff; archers shoot on LMB and strike with the bow on V (deployed `docs/index-550553a.pck`) (owner: "the staff should be the source of the magic"; "ditch the knife or dagger with archer ... lmb should be bow attack ... v for melee")
 
 Built by the Sonnet builder, reviewed here.

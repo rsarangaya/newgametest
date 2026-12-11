@@ -79,8 +79,10 @@ const ELEMENT := {"fire": Color(1.0, 0.45, 0.15), "ice": Color(0.45, 0.8, 1.0), 
 	"light": Color(1.0, 0.85, 0.45), "heal": Color(0.45, 1.0, 0.6), "barrier": Color(0.45, 0.7, 1.0), "arcane": Color(0.7, 0.55, 1.0)}
 
 # a magic circle of `radius` m at `xf` (its face along the transform's +Z), drawn on, held for `hold` s, faded out. With
-# `follow`, it is attached to that node (xf is then local), so it moves with the caster.
-static func circle(parent: Node, xf: Transform3D, radius: float, col: Color, hold := 0.5, spin := 1.0, follow: Node3D = null) -> MeshInstance3D:
+# `follow`, it is attached to that node (xf is then local), so it moves with the caster. `opts` (magic tiers, magic.gd): delay (s before
+# it starts drawing on), grow (s to draw on), flare (after the hold it flares bright and swells before fading: the release),
+# detail (0..2: more rune rings in the shader).
+static func circle(parent: Node, xf: Transform3D, radius: float, col: Color, hold := 0.5, spin := 1.0, follow: Node3D = null, opts := {}) -> MeshInstance3D:
 	var host: Node = follow if follow else parent
 	if host == null:
 		return null
@@ -95,6 +97,8 @@ static func circle(parent: Node, xf: Transform3D, radius: float, col: Color, hol
 	m.set_shader_parameter("fade", 1.0)
 	m.set_shader_parameter("spin", spin)
 	m.set_shader_parameter("seed", randf() * 100.0)
+	m.set_shader_parameter("detail", float(opts.get("detail", 0)))
+	m.set_shader_parameter("shade", float(opts.get("shade", 0.0)))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(mi)
@@ -104,11 +108,23 @@ static func circle(parent: Node, xf: Transform3D, radius: float, col: Color, hol
 		mi.global_transform = xf
 	mi.scale = Vector3.ONE * 0.85
 	var tw := mi.create_tween()
-	tw.tween_method(func(v: float): m.set_shader_parameter("grow", v), 0.0, 1.0, 0.22).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(mi, "scale", Vector3.ONE, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-	tw.parallel().tween_method(func(v: float): m.set_shader_parameter("col", Color(col.r * v, col.g * v, col.b * v, col.a)), 1.8, 1.0, 0.3)   # flares up as it draws on
+	var delay: float = opts.get("delay", 0.0)
+	var gt: float = opts.get("grow", 0.22)
+	if delay > 0.0:                                          # a stacked cast: this one starts later
+		mi.visible = false
+		tw.tween_interval(delay)
+		tw.tween_callback(func(): mi.visible = true)
+	tw.tween_method(func(v: float): m.set_shader_parameter("grow", v), 0.0, 1.0, gt).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(mi, "scale", Vector3.ONE, gt).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tw.parallel().tween_method(func(v: float): m.set_shader_parameter("col", Color(col.r * v, col.g * v, col.b * v, col.a)), 1.8, 1.0, maxf(gt, 0.3))   # flares up as it draws on
 	tw.tween_interval(hold)
-	tw.tween_method(func(v: float): m.set_shader_parameter("fade", v), 1.0, 0.0, 0.3)
+	if opts.get("flare", false):                             # the release: a bright swell, then it fades slowly
+		tw.tween_method(func(v: float): m.set_shader_parameter("col", Color(col.r * v, col.g * v, col.b * v, col.a)), 1.0, 3.0, 0.12)
+		tw.parallel().tween_property(mi, "scale", Vector3.ONE * 1.18, 0.12)
+		tw.tween_method(func(v: float): m.set_shader_parameter("fade", v), 1.0, 0.0, 0.5)
+		tw.parallel().tween_property(mi, "scale", Vector3.ONE * 1.4, 0.5)
+	else:
+		tw.tween_method(func(v: float): m.set_shader_parameter("fade", v), 1.0, 0.0, 0.3)
 	tw.tween_callback(mi.queue_free)
 	return mi
 

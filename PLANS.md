@@ -160,7 +160,7 @@ Every registered adventurer has a rank on their guild card. Rank is earned, not 
 - **Isekai unique skills** (rare, from story or hidden quests): Appraisal (see enemy stats and weaknesses), Item Box (a bigger inventory, kept on death), Mana Sense (shows hidden things), Language Comprehension (a story flavour).
 - Hotbar of 4 active skills plus 2 spells, swapped from the skill menu.
 
-### Magic tiers (owner 2026-12-11: "the higher tier the magic, the more magic circles. (reference isekai anime on this) Create a tier system for magic. like maybe 6 tier max")
+### Magic tiers (system built 2026-12-11: magic.gd, tiers 1–6, chants, Chant Omission flag; spells above tier 2 arrive with the upgrade classes) (owner 2026-12-11: "the higher tier the magic, the more magic circles. (reference isekai anime on this) Create a tier system for magic. like maybe 6 tier max")
 Isekai anime grade spells in ranks: the bigger the spell, the longer the chant and the more circles stack up around the caster and over the target. Our own version has 6 tiers. **The number of magic circles equals the tier**, so a player can read a spell's power from across the field.
 
 | Tier | Name | Circles (where) | Cast | Power and reach | Unlocked |

@@ -2,6 +2,7 @@ extends RefCounted
 const Classes := preload("res://scripts/classes.gd")
 # Class arts (PLANS.md "Classes": each class's signature arts). Three per class; a promoted class keeps the arts of the classes before it
 # (hotbar keys 1-9: actions art1-art9).
+# Magic arts carry a `tier` 1-6 (magic.gd: circles, cast time, chant); weapon arts have none.
 # Data here; player.gd performs them (_use_art) and hud.gd draws the hotbar. Arts not built yet are listed with `todo` so the
 # hotbar can show what is coming. Costs: sp = stamina, mp = mana; cd = cooldown in seconds.
 
@@ -27,23 +28,23 @@ const ARTS := {
 		"desc": "More defence and slow healing for 12 s.",
 		"text": "+40% defence and steady healing for 12 s."},
 	# Mage (spells use magic attack, INT; their element meets the monster's resistances)
-	"fire_bolt": {"name": "Fire Bolt", "class": "mage", "slot": 1, "sp": 0, "mp": 8, "cd": 1.2,
+	"fire_bolt": {"tier": 1, "name": "Fire Bolt", "class": "mage", "slot": 1, "sp": 0, "mp": 8, "cd": 1.2,
 		"desc": "Hurl a bolt of fire that leaves the target burning.",
 		"text": "A bolt of fire (x2.2) that sets the target burning for 3 s."},
-	"ice_lance": {"name": "Ice Lance", "class": "mage", "slot": 2, "sp": 0, "mp": 12, "cd": 4.0,
+	"ice_lance": {"tier": 1, "name": "Ice Lance", "class": "mage", "slot": 2, "sp": 0, "mp": 12, "cd": 4.0,
 		"desc": "A lance of ice that chills and slows.",
 		"text": "A lance of ice (x1.8) that chills: slowed for 4 s."},
-	"thunder": {"name": "Thunder", "class": "mage", "slot": 3, "sp": 0, "mp": 20, "cd": 8.0,
+	"thunder": {"tier": 2, "name": "Thunder", "class": "mage", "slot": 3, "sp": 0, "mp": 20, "cd": 8.0,
 		"desc": "Lightning that stuns and jumps to nearby foes.",
 		"text": "Lightning strikes the target (x2.6, stuns) and leaps to two more nearby."},
 	# Acolyte
-	"heal": {"name": "Heal", "class": "acolyte", "slot": 1, "sp": 0, "mp": 14, "cd": 6.0,
+	"heal": {"tier": 1, "name": "Heal", "class": "acolyte", "slot": 1, "sp": 0, "mp": 14, "cd": 6.0,
 		"desc": "Restore a third of your health.",
 		"text": "Restore 35% of your HP (Blessing: +20%)."},
-	"barrier": {"name": "Barrier", "class": "acolyte", "slot": 2, "sp": 0, "mp": 18, "cd": 18.0,
+	"barrier": {"tier": 2, "name": "Barrier", "class": "acolyte", "slot": 2, "sp": 0, "mp": 18, "cd": 18.0,
 		"desc": "A shield that soaks up damage for 10 s.",
 		"text": "A shield that absorbs damage worth 40% of your HP, for 10 s."},
-	"holy_smite": {"name": "Holy Smite", "class": "acolyte", "slot": 3, "sp": 0, "mp": 16, "cd": 5.0,
+	"holy_smite": {"tier": 2, "name": "Holy Smite", "class": "acolyte", "slot": 3, "sp": 0, "mp": 16, "cd": 5.0,
 		"desc": "A pillar of light that hurts everything around the target.",
 		"text": "A column of holy light on the target (x2.4, light): hits everything around it."},
 	# Archer (arrows: pierce damage; Hawk Eye makes aimed shots crit more)
@@ -70,7 +71,7 @@ const ARTS := {
 	"rush_combo": {"name": "Rush Combo", "class": "monk", "slot": 1, "sp": 20, "mp": 0, "cd": 6.0,
 		"desc": "A flurry of punches ending in a launching blow.",
 		"text": "Six lightning punches (x0.7) and a last blow (x1.5) that sends the enemy flying."},
-	"ki_blast": {"name": "Ki Blast", "class": "monk", "slot": 2, "sp": 0, "mp": 10, "cd": 3.0,
+	"ki_blast": {"tier": 1, "name": "Ki Blast", "class": "monk", "slot": 2, "sp": 0, "mp": 10, "cd": 3.0,
 		"desc": "Push out a ball of force that staggers.",
 		"text": "Push your ki out from the palms as a ball of force (x2.0) that staggers."},
 	"counter_stance": {"name": "Counter Stance", "class": "monk", "slot": 3, "sp": 10, "mp": 0, "cd": 7.0,

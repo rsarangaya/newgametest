@@ -218,7 +218,7 @@ func _run() -> void:
 	await shot("11_heal")
 	check(p.stats.hp > hh + p.stats.max_hp() * 0.3, "Heal restores over 30%% (%d -> %d)" % [hh, p.stats.hp])
 	await tap(KEY_2)
-	await wait(0.3)
+	await wait(0.6)                                    # Barrier is a tier-2 cast now (0.35 s)
 	var w2 := spawn("wolf", base + Vector3(0, 0, -1.6), 25)
 	w2.state = "chase"
 	w2.aggro = true

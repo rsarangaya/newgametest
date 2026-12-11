@@ -72,6 +72,7 @@ const Arts := preload("res://scripts/arts.gd")
 const Projectile := preload("res://scripts/projectile.gd")
 const FX := preload("res://scripts/fx.gd")
 const SFX := preload("res://scripts/spellfx.gd")
+const Magic := preload("res://scripts/magic.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
@@ -131,6 +132,9 @@ var shake := 0.0                       # camera trauma, read and decayed by cam.
 var hurt_flash := 0.0                  # 1 when hit, fades: the HUD's red vignette and the character's red flash read it
 var hurt_stun := 0.0                   # after a flinch: no new attacks for this long
 var poise_t := 0.0                     # after a flinch: further hits hurt but do not interrupt
+var cast := {}                         # a magic art being cast (_begin_cast): id, tier, t, ct, mp, elem, said, circles
+var tier_override := 0                 # debug/tests: 1-6 casts every magic art at that tier (Shift+F8 cycles it in a debug build)
+var chant_omission_dbg := false        # tests: act as if the Chant Omission passive were learned
 var art_cd := {}                       # art id -> seconds of cooldown left
 var art_hits: Array = []               # Whirlwind: times of its cuts
 var art_buf := 0                       # an art pressed while busy, and how long the press is kept
@@ -216,6 +220,9 @@ func respawn() -> void:
 	_set_crouch(false)
 
 func _unhandled_input(e: InputEvent) -> void:
+	if OS.is_debug_build() and e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F8:     # dev only: cast every spell at tier 1..6
+		tier_override = (tier_override + 1) % (Magic.MAX_TIER + 1)
+		system("Debug: spells cast at tier %s" % (str(tier_override) if tier_override > 0 else "their own"))
 	if ui_lock:
 		return
 	# without pointer lock, a quick left click (no drag) is an attack and a drag looks around
@@ -333,7 +340,7 @@ func _ground(dt: float, ch: bool, ctap: bool) -> void:
 		velocity.z = roll_dir.z * 8.5
 		return
 	if atk_t >= 0.0:
-		target *= 0.15
+		target *= _cast_move() if not cast.is_empty() else 0.15
 	_friction(dt, FRICTION)
 	if wish.length() > 0.01:
 		move_t += dt
@@ -504,6 +511,7 @@ func _die() -> void:
 	stats.hp = 0.0
 	dead_t = 0.0
 	atk_t = -1.0
+	_cancel_cast(false)
 	lock_target = null
 	_act("death")
 	event("WASTED")
@@ -573,6 +581,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		block_flash = 1.0
 	else:
 		_snd("hurt", -4.0)
+		_chant_hit(dmg)
 		# flinch: interrupts a swing that has not landed yet, then a moment before the next one; at most once every 1.2 s
 		# (poise), so a crowd cannot stun-lock you. Rolls, charges, plunges and spins carry on through it.
 		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "whirlwind", "bash", "cry", "stance", "counter", "cast", "aim", "shot", "rush", "backstab"]   # arts and the spin power through
@@ -625,6 +634,7 @@ func _combat(dt: float) -> void:
 	block_t += dt
 	hurt_stun -= dt
 	poise_t -= dt
+	_tick_cast(dt)
 	for id in art_cd:
 		art_cd[id] = maxf(float(art_cd[id]) - dt, 0.0)
 	if buff_atk_t > 0.0:
@@ -818,6 +828,10 @@ func _use_art(slot: int) -> void:
 	if id in AIMED_ARTS:                         # bolts, arrows and ground spells go where the crosshair is, not where the body faces
 		_aim_art()
 	FX.popup(get_parent(), global_position + Vector3.UP * 2.3, a.name, Color(1.0, 0.85, 0.45), 1.0)
+	var tier := Magic.tier_of(a, tier_override)
+	if tier > 0:                                 # magic: the tier sets the circles, the cast time and the chant
+		_begin_cast(id, tier, mp_need)
+		return
 	match id:
 		"power_slash":
 			_art_swing("power_slash", 2.6, 0.75, 0.32, 9.0, 3.0, 1.1, "finisher", 5.0)
@@ -848,50 +862,6 @@ func _use_art(slot: int) -> void:
 			stats.def_buff = 1.4
 			FX.ring(get_parent(), global_position, Color(0.45, 0.75, 1.0), 5.0, 0.5)
 			_snd("parry", -4.0, 0.7)
-		"fire_bolt":
-			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			_spell_circles("fire", true)
-			_after(0.2, func(): _bolt("fire", 2.2, func(m): m.status("burn", 3.0, stats.matk() * 0.3)))
-		"ice_lance":
-			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			_spell_circles("ice", true)
-			_after(0.2, func(): _bolt("ice", 1.8, func(m):
-				m.status("slow", 4.0)
-				m.stagger = maxf(m.stagger, 0.3)))
-		"thunder":
-			_art_swing("cast", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			_spell_circles("lightning", false, 0.25)
-			FX.circle(get_parent(), FX.flat(_spell_point(7.0) + Vector3.UP * 7.0), 2.6, FX.ELEMENT.lightning, 0.45, 1.5)   # the circle in the sky the bolt falls from
-			_after(0.25, _thunder)
-		"heal":
-			_art_swing("cast", 0.0, 0.5, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			_spell_circles("heal", false)
-			var amount: float = round(stats.max_hp() * 0.35 * stats.heal_mult())
-			stats.hp = minf(stats.max_hp(), stats.hp + amount)
-			FX.popup(get_parent(), global_position + Vector3.UP * 1.6, "+%d" % int(amount), Color(0.45, 1.0, 0.55), 1.2)
-			FX.pillar(get_parent(), global_position, Color(0.5, 1.0, 0.6), 0.8, 3.0)
-			SFX.rise(get_parent(), global_position, Color(0.5, 1.0, 0.6), 14, 0.9)
-			FX.burst(get_parent(), global_position + Vector3.UP * 1.0, Color(0.6, 1.0, 0.6), 18, 2.5)
-			hurt_flash = 0.0
-			_snd("levelup", -6.0, 1.3)
-		"barrier":
-			_art_swing("cast", 0.0, 0.5, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			_spell_circles("barrier", false)
-			barrier_hp = stats.max_hp() * 0.4
-			barrier_t = 10.0
-			FX.ring(get_parent(), global_position, Color(0.5, 0.8, 1.0), 2.5, 0.35)
-			SFX.rise(get_parent(), global_position, Color(0.5, 0.8, 1.0), 10, 0.8)
-			_snd("parry", -5.0, 1.4)
-		"holy_smite":
-			_art_swing("cast", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			var at := _spell_point(7.0)
-			_spell_circles("light", false, 0.3)
-			SFX.smite(get_parent(), at, self)                           # the seal, shafts of light raining down, then the column
-			_snd("parry", -3.0, 0.8)
-			for m in _monsters_near(14.0):
-				var d: Vector3 = m.global_position - at
-				if Vector2(d.x, d.z).length() < 2.2 + float(m.radius) * 0.5:
-					_hit(m, 2.4, 3.0, 2.0, "light")
 		"charged_shot":
 			_art_swing("aim", 0.0, 0.85, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
 			FX.ring(get_parent(), global_position, Color(1.0, 0.9, 0.6), 1.6, 0.5)
@@ -929,12 +899,6 @@ func _use_art(slot: int) -> void:
 		"rush_combo":
 			_art_swing("rush", 0.0, 1.15, 99.0, 0.0, 0.0, 0.0, "", 2.0)
 			art_hits = [0.05, 0.18, 0.31, 0.44, 0.57, 0.7, 0.9]
-		"ki_blast":
-			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			FX.flash(get_parent(), _cast_from(), Projectile.COLORS.ki, 1.0, 0.3)
-			SFX.gather(get_parent(), _cast_from(), Projectile.COLORS.ki, 0.15)
-			_after(0.15, func(): _bolt("ki", 2.0, func(m):
-				m.stagger = maxf(m.stagger, 0.6)))
 		"counter_stance":
 			_art_swing("stance", 0.0, 1.0, 99.0, 0.0, 0.0, 0.0, "", 0.0)
 			counter_stance_t = 1.0
@@ -948,20 +912,109 @@ func _cast_from() -> Vector3:
 			return tip
 	return global_position + Vector3.UP * 1.35 + _attack_dir() * 0.6
 
-const CAST_RISE := 0.07                                 # the cast pose raises the staff in about this long
+func chant_omission() -> bool:
+	return chant_omission_dbg or stats.has_passive("chant_omission")
 
-# the circles of a cast: one at your feet (it follows you), and once the staff is up, motes spiralling into its head and an upright
-# circle in front of it for bolts
-func _spell_circles(element: String, bolt: bool, gather := 0.22) -> void:
-	var col: Color = FX.ELEMENT.get(element, FX.ELEMENT.arcane)
-	FX.circle(get_parent(), FX.flat(Vector3.UP * 0.06), 1.15, col, 0.45, 1.0, self)
-	_after(CAST_RISE, func():
-		var tip := _cast_from()
-		SFX.gather(get_parent(), tip, col, maxf(gather - CAST_RISE, 0.1))
-		if bolt:
-			var dir := _attack_dir()
-			FX.circle(get_parent(), FX.upright(tip + dir * 0.18, dir), 0.42, col, 0.2, 2.5))
+# how much of the walking speed a casting body keeps
+func _cast_move() -> float:
+	return Magic.move_factor(int(cast.tier))
 
+# the press of a magic art: pay was taken; the pose, the circles and the chant start, and the spell goes off after the tier's cast time
+func _begin_cast(id: String, tier: int, mp_spent: float) -> void:
+	var ct := Magic.cast_time(tier, chant_omission())
+	var el := Magic.element_of(id)
+	_art_swing("cast", 0.0, ct + 0.28, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
+	if id in AIMED_ARTS:
+		aim_hold = ct + 0.8                              # keep facing the aim through the cast
+	var point := global_position if id in Magic.SELF_ARTS else _spell_point(7.0)
+	cast = {"id": id, "tier": tier, "t": 0.0, "ct": ct, "mp": mp_spent, "elem": el, "said": 0, "point": point}
+	cast.circles = Magic.begin(self, tier, el, ct, point)
+	cast.runes = Magic.runes(self, Magic.color_of(el), ct) if tier >= 6 else null
+
+func _tick_cast(dt: float) -> void:
+	if cast.is_empty():
+		return
+	if atk_t < 0.0 or atk_kind != "cast":                # the pose was lost (a roll, a death): the spell fizzles
+		_cancel_cast(false)
+		return
+	cast.t += dt
+	Magic.track(cast.circles, self)
+	var n := Magic.chant_due(int(cast.tier), float(cast.ct), float(cast.t), int(cast.said))
+	while int(cast.said) < n:
+		system(Magic.chant_line(str(cast.elem), int(cast.said)))
+		cast.said += 1
+	if cast.t >= float(cast.ct):
+		var c := cast
+		cast = {}
+		Magic.clear_runes(c.runes)
+		Magic.release(self, int(c.tier), str(c.elem), _spell_point(7.0) if not str(c.id) in Magic.SELF_ARTS else global_position)
+		_release_spell(str(c.id))
+
+# a hit lands on a caster mid-chant (tier 3 and up): a hard one breaks the spell, unless a Barrier covers the caster
+func _chant_hit(dmg: float) -> void:
+	if cast.is_empty() or int(cast.tier) < 3 or barrier_hp > 0.0:
+		return
+	if dmg < stats.max_hp() * Magic.POISE_FRAC:
+		return
+	_cancel_cast(true)
+
+# the spell is gone before it was cast; broken by a blow it gives back half its MP
+func _cancel_cast(broken: bool) -> void:
+	if cast.is_empty():
+		return
+	var c := cast
+	cast = {}
+	Magic.shatter(self, c.circles, str(c.elem))
+	Magic.clear_runes(c.runes)
+	if broken:
+		stats.mp = minf(stats.max_mp(), stats.mp + float(c.mp) * 0.5)
+		art_cd[str(c.id)] = minf(float(art_cd.get(str(c.id), 0.0)), 1.5)
+		atk_t = -1.0
+		atk_queued = false
+		hurt_stun = 0.3
+		poise_t = 1.2
+		_act("hit")
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.3, "Chant broken", Color(1.0, 0.5, 0.45), 1.1)
+		system("Chant interrupted: the spell is lost")
+
+# the effect of a magic art, at the end of its cast
+func _release_spell(id: String) -> void:
+	match id:
+		"fire_bolt":
+			_bolt("fire", 2.2, func(m): m.status("burn", 3.0, stats.matk() * 0.3))
+		"ice_lance":
+			_bolt("ice", 1.8, func(m):
+				m.status("slow", 4.0)
+				m.stagger = maxf(m.stagger, 0.3))
+		"thunder":
+			_thunder()
+		"heal":
+			var amount: float = round(stats.max_hp() * 0.35 * stats.heal_mult())
+			stats.hp = minf(stats.max_hp(), stats.hp + amount)
+			FX.popup(get_parent(), global_position + Vector3.UP * 1.6, "+%d" % int(amount), Color(0.45, 1.0, 0.55), 1.2)
+			FX.pillar(get_parent(), global_position, Color(0.5, 1.0, 0.6), 0.8, 3.0)
+			SFX.rise(get_parent(), global_position, Color(0.5, 1.0, 0.6), 14, 0.9)
+			FX.burst(get_parent(), global_position + Vector3.UP * 1.0, Color(0.6, 1.0, 0.6), 18, 2.5)
+			hurt_flash = 0.0
+			_snd("levelup", -6.0, 1.3)
+		"barrier":
+			barrier_hp = stats.max_hp() * 0.4
+			barrier_t = 10.0
+			FX.ring(get_parent(), global_position, Color(0.5, 0.8, 1.0), 2.5, 0.35)
+			SFX.rise(get_parent(), global_position, Color(0.5, 0.8, 1.0), 10, 0.8)
+			_snd("parry", -5.0, 1.4)
+		"holy_smite":
+			var at := _spell_point(7.0)
+			SFX.smite(get_parent(), at, self)                           # the seal, shafts of light raining down, then the column
+			_snd("parry", -3.0, 0.8)
+			for m in _monsters_near(14.0):
+				var d: Vector3 = m.global_position - at
+				if Vector2(d.x, d.z).length() < 2.2 + float(m.radius) * 0.5:
+					_hit(m, 2.4, 3.0, 2.0, "light")
+		"ki_blast":
+			FX.flash(get_parent(), _cast_from(), Projectile.COLORS.ki, 1.0, 0.3)
+			_bolt("ki", 2.0, func(m):
+				m.stagger = maxf(m.stagger, 0.6))
 # run `f` after `sec` seconds (a spell released once its circle has formed)
 func _after(sec: float, f: Callable) -> void:
 	get_tree().create_timer(sec).timeout.connect(func():

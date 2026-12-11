@@ -10,6 +10,7 @@ extends CanvasLayer
 const P := preload("res://scripts/player.gd")
 const Icons := preload("res://scripts/icons.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
+const Magic := preload("res://scripts/magic.gd")
 const CINZEL := preload("res://assets/fonts/Cinzel.ttf")
 
 const GOLD := Color(1.0, 0.84, 0.48)
@@ -665,6 +666,12 @@ func _draw_slot(c: Vector2, r: float, id: String, a: Dictionary, i: int) -> void
 		ui.draw_circle(c, r, Color(1, 1, 1, 0.45 * k))
 		ui.draw_arc(c, r + (1.0 - k) * 9.0 * u, 0.0, TAU, 56, Color(1, 0.95, 0.75, 0.9 * k), 3.0 * u, true)
 	_cap(c.x - r * 0.72, c.y - r * 0.72, key, 10.5 * u)
+	var tier := int(a.get("tier", 0))
+	if tier > 0:                                                          # a magic art: its tier as a small gold pip at the lower right
+		var pc := c + Vector2(r * 0.72, r * 0.68)
+		ui.draw_circle(pc, 7.6 * u, Color(0.04, 0.06, 0.14, 0.92))
+		ui.draw_arc(pc, 7.6 * u, 0.0, TAU, 16, Color(GOLD.r, GOLD.g, GOLD.b, 0.9), 1.3 * u, true)
+		_tc(pc.x, pc.y + 4.2 * u, str(tier), 11.0 * u, Color(1.0, 0.92, 0.65))
 	var cost := ("%d SP" % int(sp_need)) if sp_need > 0.0 else ("%d MP" % int(round(mp_need)))
 	var short: bool = not afford
 	_tc(c.x, c.y + r + 13.0 * u, cost, 11.0 * u, Color(1.0, 0.5, 0.45) if short else (Color(0.95, 0.85, 0.4) if sp_need > 0.0 else Color(0.6, 0.82, 1.0)))
@@ -754,7 +761,9 @@ func _update_tip(vs: Vector2) -> void:
 				desc = "Not awakened yet."
 			else:
 				var cost := ("%d SP" % int(a.sp)) if int(a.sp) > 0 else ("%d MP" % int(round(float(a.mp) * player.stats.mp_cost())))
-				meta = "%s  ·  %s  ·  cooldown %s s" % [str(Icons.Classes.info(str(a["class"])).get("name", "")), cost, ("%.1f" % float(a.cd)).trim_suffix(".0")]
+				if int(a.get("tier", 0)) > 0:
+					meta = "Tier %d · %s\n" % [int(a.tier), Magic.tier_name(int(a.tier))]
+				meta += "%s  ·  %s  ·  cooldown %s s" % [str(Icons.Classes.info(str(a["class"])).get("name", "")), cost, ("%.1f" % float(a.cd)).trim_suffix(".0")]
 				desc = str(a.get("desc", a.get("text", "")))
 		"basic":
 			title = BASICS[hover.id].name

@@ -3,13 +3,15 @@
 // other, an inner ring and a seal in the middle. Every line has a soft glow behind it. `grow` 0..1 draws the circle on with a
 // sweep (instant runes); `fade` fades it out.
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, shadows_disabled;
 
 uniform vec4 col : source_color = vec4(0.5, 0.8, 1.0, 1.0);
 uniform float grow = 1.0;
 uniform float fade = 1.0;
 uniform float spin = 1.0;
 uniform float seed = 0.0;
+uniform float shade = 0.0;       // magic tiers: a dark glass disc behind the lines (0 = none: plain additive light), so the colours read on bright ground
+uniform float detail = 0.0;       // magic tiers: 0 the plain circle; 1 adds a turning rune band and an eight-point star; 2 adds more rings and spokes
 
 float hash(float n) { return fract(sin(n * 127.1 + seed * 311.7) * 43758.5453); }
 
@@ -29,6 +31,26 @@ vec2 rot(vec2 p, float a) {
 	float c = cos(a);
 	float s = sin(a);
 	return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+}
+
+// a band of rune cells between radii r0 and r1, turned by `rt`
+float runes(vec2 p, float r, float r0, float r1, float cells, float rt, float so) {
+	if (r < r0 || r > r1) {
+		return 0.0;
+	}
+	vec2 q0 = rot(p, rt);
+	float a = atan(q0.y, q0.x);
+	float ci = floor((a + PI) / TAU * cells) + so;
+	vec2 q = vec2(fract((a + PI) / TAU * cells), (r - r0) / (r1 - r0));
+	float h1 = hash(ci);
+	float h2 = hash(ci + 17.0);
+	float h3 = hash(ci + 41.0);
+	float g = 1e3;
+	if (h1 > 0.35) g = min(g, seg(q, vec2(0.5, 0.15), vec2(0.5, 0.85)));
+	if (h2 > 0.4) g = min(g, seg(q, vec2(0.2, 0.2 + h3 * 0.5), vec2(0.8, 0.2 + h3 * 0.5)));
+	if (h3 > 0.55) g = min(g, seg(q, vec2(0.2, 0.8), vec2(0.8, 0.2)));
+	if (h1 < 0.3) g = min(g, abs(length(q - vec2(0.5)) - 0.22));
+	return smoothstep(0.1, 0.03, g) * 0.85;
 }
 
 void fragment() {
@@ -88,9 +110,32 @@ void fragment() {
 	v += line(abs(r - 0.16), 0.009);
 	v += line(seg(ps, vec2(-0.16, 0.0), vec2(0.16, 0.0)), 0.006) * 0.8;
 	v += line(seg(ps, vec2(0.0, -0.16), vec2(0.0, 0.16)), 0.006) * 0.8;
+	if (detail > 0.5) {
+		// a rune band turning against the hexagram, and an eight-point star
+		v += line(abs(r - 0.52), 0.007) + line(abs(r - 0.6), 0.007);
+		v += runes(p, r, 0.525, 0.595, 28.0, -t * 0.3, 7.0);
+		for (int k = 0; k < 2; k++) {
+			vec2 pq = rot(p, t * 0.6 + float(k) * PI * 0.25);
+			vec2 d = abs(pq) - vec2(0.3);
+			v += line(abs(max(d.x, d.y)), 0.008) * 0.8;
+		}
+	}
+	if (detail > 1.5) {
+		// the grand circles: a second rune band and a ring of small circles inside, twelve spokes, an outer ring of marks
+		v += line(abs(r - 0.66), 0.006) + line(abs(r - 0.8), 0.006);
+		v += runes(p, r, 0.805, 0.86, 44.0, t * 0.18, 31.0) * 0.9;
+		v += runes(p, r, 0.665, 0.715, 36.0, t * 0.22, 59.0) * 0.8;
+		float sp = abs(fract(atan(pi.y, pi.x) / TAU * 12.0) - 0.5);
+		if (r > 0.17 && r < 0.36) v += smoothstep(0.03, 0.005, sp * r) * 0.55;
+		vec2 po2 = rot(p, -t * 0.4);
+		for (int k = 0; k < 12; k++) {
+			float a2k = float(k) * TAU / 12.0;
+			v += line(abs(length(po2 - 0.255 * vec2(cos(a2k), sin(a2k))) - 0.035), 0.005) * 0.7;
+		}
+	}
 	// a faint disc of light behind it all
 	v += smoothstep(1.0, 0.0, r) * 0.12;
 	float a = clamp(v, 0.0, 1.6) * sweep * fade * (0.88 + 0.12 * sin(TIME * 8.0 + r * 5.0));      // the glow pulses
 	ALBEDO = mix(col.rgb, vec3(1.0), clamp(v - 1.0, 0.0, 0.6)) * a;    // the brightest lines run white-hot
-	ALPHA = clamp(a, 0.0, 1.0);
+	ALPHA = clamp(smoothstep(1.0, 0.9, r) * shade * sweep * fade, 0.0, 1.0);      // premultiplied: the lines add light, the disc takes some away
 }
