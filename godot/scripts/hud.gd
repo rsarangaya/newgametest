@@ -83,6 +83,8 @@ const C_BUILD := Color("d9d9d9")
 
 const BASICS := {
 	"attack": {"name": "Attack", "col": Color("d9573a"), "desc": "Strike with your weapon. Keep pressing to chain a combo."},
+	"shoot": {"name": "Shoot", "col": Color("d9573a"), "desc": "A quick aimed arrow: no stamina. Hold to keep firing."},
+	"strike": {"name": "Bow strike", "col": Color("c98a3a"), "desc": "A blunt swing with the bow for enemies in your face."},
 	"block": {"name": "Block", "col": Color("4f86d8"), "desc": "Hold to guard the front. Blows cost stamina; a well-timed block parries."},
 	"dodge": {"name": "Dodge", "col": Color("b4bccc"), "desc": "Roll out of the way: you cannot be hit for a moment. Costs 20 stamina."},
 }
@@ -572,10 +574,13 @@ func _draw_actions(vs: Vector2) -> void:
 	var gap := 9.0 * u
 	var cy := vs.y - 66.0 * u
 	var rb := 19.0 * u
+	var st0 = player.stats
 	var total := 0.0
 	if n > 0:
 		total = n * r * 2.0 + (n - 1) * gap + maxi(n / 3 - 1, 0) * 10.0 * u
-	var bw := 3.0 * rb * 2.0 + 2.0 * 9.0 * u
+	var bow: bool = Icons.Classes.is_bow(str(st0.weapon_kind))        # archers: the attack circle is a shot, and V strikes with the bow
+	var ids: Array = ["shoot", "strike", "block", "dodge"] if bow else ["attack", "block", "dodge"]
+	var bw := ids.size() * rb * 2.0 + (ids.size() - 1) * 9.0 * u
 	var x0 := vs.x * 0.5 - (total * 0.5 if n > 0 else bw * 0.5)
 	for i in n:
 		var c := Vector2(x0 + r + i * (r * 2.0 + gap) + (i / 3) * 10.0 * u, cy)
@@ -583,7 +588,7 @@ func _draw_actions(vs: Vector2) -> void:
 	var bx := (x0 + total + 22.0 * u) if n > 0 else x0
 	var st = player.stats
 	var k := 0
-	for id in ["attack", "block", "dodge"]:
+	for id in ids:
 		var b: Dictionary = BASICS[id]
 		var c := Vector2(bx + rb + k * (rb * 2.0 + 9.0 * u), cy + (r - rb))
 		k += 1
@@ -594,6 +599,12 @@ func _draw_actions(vs: Vector2) -> void:
 			"attack":
 				active = player.atk_t >= 0.0
 				key = "LMB"
+			"shoot":
+				active = player.atk_t >= 0.0 and player.atk_kind == "shot"
+				key = "LMB"
+			"strike":
+				active = player.atk_t >= 0.0 and player.atk_kind == "bowstrike"
+				key = _key("bow_strike")
 			"block":
 				active = player.blocking
 				key = "RMB"
@@ -605,7 +616,7 @@ func _draw_actions(vs: Vector2) -> void:
 		if dim:
 			col = col.lerp(Color(0.35, 0.37, 0.42), 0.8)
 		_disc(c, rb, col, Color(1, 0.9, 0.55, 0.95) if active else Color(col.r, col.g, col.b, 0.9).lightened(0.35), (2.6 if active else 1.8) * u)
-		_icon(c, id, rb * 1.15, 0.55 if dim else 1.0)
+		_icon(c, {"shoot": "charged_shot", "strike": "attack"}.get(id, id), rb * 1.15, 0.55 if dim else 1.0)
 		_tc(c.x, c.y + rb + 13.0 * u, key, 11.0 * u, Color(0.85, 0.92, 1.0) if not dim else Color(1.0, 0.5, 0.45))
 		hits.append({"kind": "basic", "id": id, "c": c, "r": rb})
 
@@ -707,7 +718,8 @@ func _draw_hint(vs: Vector2) -> void:
 		return
 	var a := clampf(hint_t / 1.5, 0.0, 1.0) * clampf((HINT_SECONDS - hint_t) / 0.6, 0.0, 1.0)
 	var wasd := _key("fwd") + _key("left") + _key("back") + _key("right")
-	var parts := ["%s move" % wasd, "Mouse look", "LMB attack", "1-9 skills", "Esc menu & controls"]
+	var bow: bool = Icons.Classes.is_bow(str(player.stats.weapon_kind))
+	var parts := ["%s move" % wasd, "Mouse look", ("LMB shoot  ·  %s bow strike" % _key("bow_strike")) if bow else "LMB attack", "1-9 skills", "Esc menu & controls"]
 	var txt := "  ·  ".join(parts)
 	var fs := int(round(17.0 * u))
 	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -746,7 +758,7 @@ func _update_tip(vs: Vector2) -> void:
 				desc = str(a.get("desc", a.get("text", "")))
 		"basic":
 			title = BASICS[hover.id].name
-			meta = {"attack": "Left mouse button", "block": "Right mouse button", "dodge": "%s  ·  20 SP" % _key("dodge")}[hover.id]
+			meta = {"attack": "Left mouse button", "shoot": "Left mouse button  ·  hold to keep firing", "strike": "%s  ·  short range" % _key("bow_strike"), "block": "Right mouse button", "dodge": "%s  ·  20 SP" % _key("dodge")}[hover.id]
 			desc = BASICS[hover.id].desc
 		"menu":
 			title = str(hover.name)

@@ -391,7 +391,7 @@ func _controls_rows() -> Array:
 	var move: String = "%s %s %s %s" % [k.call("fwd"), k.call("left"), k.call("back"), k.call("right")]
 	var left := [["Movement", ""], ["Move", move], ["Look", "Mouse"], ["Jump / climb", k.call("jump")], ["Sprint", k.call("sprint")],
 		["Slide / crouch", k.call("crouch")], ["Dodge roll", k.call("dodge")], ["Camera view", k.call("view")]]
-	var right := [["Fighting and use", ""], ["Attack", "Left click / %s" % k.call("attack")], ["Block", "Right click / %s" % k.call("block")],
+	var right := [["Fighting and use", ""], ["Attack / shoot (archer)", "Left click / %s" % k.call("attack")], ["Bow strike (archer)", k.call("bow_strike")], ["Block", "Right click / %s" % k.call("block")],
 		["Lock on", k.call("lockon")], ["Skills", "%s - %s" % [k.call("art1"), k.call("art9")]], ["Talk / use", k.call("interact")],
 		["Status window", k.call("status")], ["Respawn", k.call("respawn")], ["Menu", "Esc"]]
 	return [left, right]

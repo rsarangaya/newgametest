@@ -1,5 +1,5 @@
 extends Node3D
-# Over-the-shoulder camera (V switches to first person). Follows the interpolated player position, pulls in when a wall is in the way,
+# Over-the-shoulder camera (B switches to first person). Follows the interpolated player position, pulls in when a wall is in the way,
 # widens the field of view with speed, dips on hard landings and leans into strafes and slides.
 
 const P := preload("res://scripts/player.gd")

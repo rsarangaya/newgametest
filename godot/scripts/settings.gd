@@ -8,7 +8,7 @@ const ACTIONS := [
 	["fwd", "Move forward", KEY_W], ["back", "Move back", KEY_S], ["left", "Move left", KEY_A], ["right", "Move right", KEY_D],
 	["jump", "Jump / climb", KEY_SPACE], ["sprint", "Sprint", KEY_SHIFT], ["crouch", "Slide / crouch", KEY_C],
 	["attack", "Attack (also left click)", KEY_F], ["block", "Block (also right click)", KEY_G], ["dodge", "Dodge roll", KEY_R],
-	["lockon", "Lock on", KEY_Q], ["status", "Status window", KEY_TAB], ["view", "Camera view", KEY_V],
+	["lockon", "Lock on", KEY_Q], ["status", "Status window", KEY_TAB], ["view", "Camera view", KEY_B], ["bow_strike", "Bow strike (archers)", KEY_V],
 	["interact", "Talk / use", KEY_E], ["art1", "Art 1", KEY_1], ["art2", "Art 2", KEY_2], ["art3", "Art 3", KEY_3],
 	["art4", "Art 4", KEY_4], ["art5", "Art 5", KEY_5], ["art6", "Art 6", KEY_6], ["art7", "Art 7", KEY_7], ["art8", "Art 8", KEY_8], ["art9", "Art 9", KEY_9],
 	["respawn", "Respawn", KEY_F9],
@@ -47,6 +47,7 @@ static func load_file() -> void:
 		return
 	for a in ACTIONS:
 		keys[a[0]] = int(cf.get_value("keys", a[0], a[2]))
+	_migrate_v(cf)
 	sens = float(cf.get_value("controls", "sens", sens))
 	master = float(cf.get_value("sound", "master", master))
 	effects = float(cf.get_value("sound", "effects", effects))
@@ -57,6 +58,26 @@ static func load_file() -> void:
 	fullscreen = bool(cf.get_value("graphics", "fullscreen", fullscreen))
 	auto_res = bool(cf.get_value("graphics", "auto_res", auto_res))
 	high_gpu = bool(cf.get_value("graphics", "high_gpu", high_gpu))
+
+# Camera view used to be V, which is now the archer's bow strike. A settings file from before has no bow_strike key: move the
+# view to B (or the strike to a free key when V was bound to something else) so two actions never share V.
+static func _migrate_v(cf: ConfigFile) -> void:
+	if cf.has_section_key("keys", "bow_strike"):
+		return
+	if int(keys.get("view", KEY_B)) == KEY_V:
+		keys["view"] = KEY_B
+	for a in keys:                                          # whatever else took B or V by hand: the strike gives way
+		if a != "bow_strike" and keys[a] == KEY_V:
+			for k in [KEY_B, KEY_N, KEY_M, KEY_Z, KEY_X]:
+				if clash("bow_strike", k) == "":
+					keys["bow_strike"] = k
+					break
+			break
+	if clash("view", keys["view"]) != "":                  # the view's B was already taken: it moves on
+		for k in [KEY_N, KEY_M, KEY_Z, KEY_X, KEY_J]:
+			if clash("view", k) == "":
+				keys["view"] = k
+				break
 
 static func save_file() -> void:
 	var cf := ConfigFile.new()

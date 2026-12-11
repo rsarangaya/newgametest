@@ -20,6 +20,49 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-11: Magic comes from the staff; archers shoot on LMB and strike with the bow on V (deployed `docs/index-550553a.pck`) (owner: "the staff should be the source of the magic"; "ditch the knife or dagger with archer ... lmb should be bow attack ... v for melee")
+
+Built by the Sonnet builder, reviewed here.
+
+**Casting from the weapon**
+- `character.gd` finds the held weapon's head: `_head_of()` takes the +Y end of the mesh bounds (the centre, for a tome).
+  - `cast_tip()` returns the head in world space for staff, wand, mace (`hammer_small`) and tome (`CAST_ELEV`), and INF otherwise.
+  - `player._cast_from()` uses the tip and falls back to the hand, so the Monk keeps his fists.
+- Bolts, the upright bolt circle, gather motes and the Ki flash come from the tip. Bolts aim from the tip to the reticle point. The ground circle stays at the feet.
+- **Cast pose** (`_cast_pose`, two-bone arm IK `_arm_ik`, `_aim_bone`): the casting hand goes forward at shoulder height, and the staff is raised 58° toward the aim (wand 38°, mace 52°).
+  - New action `cast` (`Sword_Idle` base, 0.55 s), used instead of `spell` when holding a casting weapon.
+
+**Archers**
+- `classes.gd`: Archer and Hunter have bow and crossbow, Bard has bow and shortbow. Their starter is the bow, with no dagger. Masters inherit this. Thief, Rogue and Assassin keep their daggers. Old saves get the bow through `equip_class()`.
+- **LMB:** a quick aimed shot (`_start_shot` / `_loose`): 0.28 s draw, no SP, about ×1.1 damage. Holding fires about 3 per second, aimed by the reticle like spells. The melee combo is off for bow users.
+- **V** (`bow_strike`, `_start_bowstrike`, `character._bow_swing`): a blunt swing with the bow. It costs 5 SP, reaches 1.9 m, pushes back and staggers, and cancels a draw.
+- **Camera view moved to B** for everyone. `settings._migrate_v` moves old settings files from V to B without key clashes.
+- HUD: archers get Shoot (LMB), Bow strike (V), Block and Dodge circles, with a matching first-run hint. The Controls page has the new rows.
+
+**Tests**
+- New `tests/staffbowtest.gd`, 36 checks, 0 failed. It covers:
+  - the bolt starting at the staff head, more than 0.3 m from the hand;
+  - reticle hits;
+  - the Acolyte and Monk;
+  - no daggers for the archer line, and old saves;
+  - LMB costing no SP and auto-fire;
+  - Charged Shot;
+  - the V strike;
+  - B toggling the view;
+  - no key clashes;
+  - the settings migration;
+  - a Swordsman unchanged.
+- aimtest, artstest, combatfx, hudtest, menutest, bugfixes and classtest pass; spellshots runs clean.
+
+**Not done**
+- Arrows still spawn at the chest, 0.6 m ahead, not at the bow.
+- No string-pull animation; the draw reuses the aim clip.
+- The torso keeps the combat stance while casting (no twist or recoil).
+- The Shoot and Bow strike icons are stand-ins (charged_shot and attack).
+- The staff model is short: its head is only about 0.45 m from the hand.
+
+**Next:** magic tiers with stacked circles (PLANS "Magic tiers"), then the goblin model, the parchment minimap, and the bag and Item Box.
+
 ## 2026-12-11: Environment redo: Aldwick, terrain, roads that go somewhere (deployed `docs/index-1cd379d.pck`) (owner: "I dont like the random ramps and things that lead to nowhere ... the whole environment needs a redo")
 
 Built by the Sonnet builder over several passes (one hung test window, one usage-limit stop), reviewed here.

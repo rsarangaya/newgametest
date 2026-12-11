@@ -25,7 +25,7 @@ const ACTIONS := {
 	"bash": ["Shield_OneShot", 1.3, 0.9], "hit_big": ["Hit_Knockback", 1.2, 0.8], "drink": ["Consume", 1.2, 0.95],
 	"whirl": ["Sword_Regular_C", 2.0, 0.5], "cry": ["Idle_Rail_Call", 1.6, 0.55],
 	"roll": ["Roll", 1.35, 0.85], "hit": ["Hit_Chest", 1.4, 0.6], "spell": ["Spell_Simple_Shoot", 1.3, 0.8],
-	"aim": ["Pistol_Aim_Neutral", 1.0, 0.9], "shoot": ["Pistol_Shoot", 1.4, 0.7], "throw": ["Spell_Simple_Shoot", 1.6, 0.7],
+	"aim": ["Pistol_Aim_Neutral", 1.0, 0.9], "draw": ["Pistol_Aim_Neutral", 2.0, 0.9], "cast": ["Sword_Idle", 1.0, 0.33], "bowhit": ["Sword_Idle", 1.0, 0.27], "shoot": ["Pistol_Shoot", 1.4, 0.7], "throw": ["Spell_Simple_Shoot", 1.6, 0.7],
 	"jab": ["Punch_Jab", 1.6, 0.75], "cross": ["Punch_Cross", 1.6, 0.75], "hook": ["Melee_Hook", 1.3, 0.8],
 	"death": ["Death01", 1.0, 99.0], "interact": ["Interact", 1.2, 0.8], "talk": ["Idle_Talking", 1.0, 0.0],
 }
@@ -306,6 +306,8 @@ func _gear() -> void:
 func _fill(slot: Node3D, model: String) -> void:
 	for c in slot.get_children():
 		c.queue_free()
+	if slot == sword:
+		sword_model = null
 	if model == "" or not ResourceLoader.exists(WEAPON_DIR + model + ".glb"):
 		return
 	var m: Node3D = (load(WEAPON_DIR + model + ".glb") as PackedScene).instantiate()
@@ -319,6 +321,10 @@ func _fill(slot: Node3D, model: String) -> void:
 			hb = Basis(Quaternion(Vector3.UP, SLOT_TURN.inverse() * (hold[0] as Vector3).normalized()))
 		m.basis = hb
 		m.position = -(hb * Vector3(0.0, float(hold[1]), 0.0))
+	if slot == sword:
+		sword_model = m
+		m.set_meta("hold", [m.basis, m.position, float(hold[1]) if hold.size() == 2 else 0.0])
+		tip_local = _head_of(m, model)
 	for mi in m.find_children("*", "MeshInstance3D", true, false):    # cel-shade like everything else
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		for s in mesh.get_surface_count():
@@ -331,6 +337,147 @@ func _fill(slot: Node3D, model: String) -> void:
 				tm.set_shader_parameter("use_tex", true)
 				tm.set_shader_parameter("albedo_tex", tex)
 			(mi as MeshInstance3D).set_surface_override_material(s, tm)
+
+# A casting weapon's source of magic. The head of the model in the right hand (its +Y end: staff top, wand tip, mace head; the
+# middle of the tome), found from the meshes' bounds in the model's own space, so every model needs no hand-placed marker.
+const CAST_ELEV := {"staff": 58.0, "wand": 38.0, "hammer_small": 52.0, "spellbook": 0.0}   # weapon model -> degrees above level it is raised to when casting (0: only the arm)
+var sword_model: Node3D = null                    # what _fill put in the right hand
+var tip_local := Vector3.ZERO                     # the head of that model, in its own space
+var cast_w := 0.0                                 # 0..1: the cast pose blended over the clip
+var cast_dirty := false                           # the model is out of its hold (restored when the pose ends)
+# the cast pose, as hand places relative to each shoulder in the body's frame (x right, y up, z back) and the direction each elbow
+# bends toward: the casting hand out in front at shoulder height, the free hand held out to the side, ready
+const CAST_HAND_R := Vector3(-0.1, -0.02, -0.48)
+const CAST_HAND_L := Vector3(0.3, -0.2, -0.3)
+
+static func _head_of(m: Node3D, model: String) -> Vector3:
+	var box := AABB()
+	var first := true
+	var inv := m.global_transform.affine_inverse()
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		var bb: AABB = (inv * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	if first:
+		return Vector3.ZERO
+	var c := box.get_center()
+	return c if model == "spellbook" else Vector3(c.x, box.end.y, c.z)
+
+# the head of the casting weapon in the world, or Vector3.INF when nothing that casts is held (the caller then uses the hand)
+func casting_weapon() -> bool:
+	return sword_model != null and is_instance_valid(sword_model) and CAST_ELEV.has(weapon_now)
+
+func cast_tip() -> Vector3:
+	if not casting_weapon():
+		return Vector3.INF
+	return sword_model.global_transform * tip_local
+
+# While a spell is cast with a casting weapon: the casting arm comes up in front and the weapon is raised toward where the spell
+# goes, so the head (where the magic comes from) sits ahead of the face rather than at the hip.
+func _cast_pose(dt: float) -> void:
+	var on: bool = driver.get("atk_kind") == "cast" and float(driver.get("atk_t")) >= 0.0 and casting_weapon() and sword.visible
+	cast_w = move_toward(cast_w, 1.0 if on else 0.0, dt * (14.0 if on else 7.0))
+	if cast_w <= 0.0:
+		if cast_dirty and sword_model != null and is_instance_valid(sword_model):
+			var h: Array = sword_model.get_meta("hold", [])
+			if h.size() == 3:
+				sword_model.basis = h[0]
+				sword_model.position = h[1]
+		cast_dirty = false
+		return
+	cast_dirty = true
+	var rb := global_basis.orthonormalized()
+	var sh_r := skel.global_transform * skel.get_bone_global_pose(idx["upperarm.R"]).origin
+	var sh_l := skel.global_transform * skel.get_bone_global_pose(idx["upperarm.L"]).origin
+	_arm_ik("R", sh_r + rb * CAST_HAND_R, rb * Vector3(0.5, -1.0, 0.25), cast_w)
+	_arm_ik("L", sh_l + rb * CAST_HAND_L, rb * Vector3(-0.5, -1.0, 0.2), cast_w)
+	var elev := deg_to_rad(float(CAST_ELEV[weapon_now]))
+	var m := sword_model
+	var h: Array = m.get_meta("hold", [])
+	if elev <= 0.0 or h.size() != 3:
+		return
+	# the model's +Y toward `fwd` raised by elev, turned the shortest way from how the hand holds it, gripped where it was
+	var fwd := Vector3(-sin(face), 0, -cos(face))
+	var want := fwd * cos(elev) + Vector3.UP * sin(elev)
+	var sc := m.global_basis.get_scale()
+	var held: Basis = sword.global_basis.orthonormalized() * (h[0] as Basis).orthonormalized()
+	var turned := Basis(Quaternion(held.y.normalized(), want)) * held
+	var b := Basis(held.get_rotation_quaternion().slerp(turned.get_rotation_quaternion(), cast_w))
+	var grip := skel.global_transform * (skel.get_bone_global_pose(idx["hand.R"]) * sword.position)    # the fist (the slot rides the bone, a frame late)
+	m.global_basis = b.scaled(sc)
+	m.global_position = grip - b * Vector3(0.0, float(h[2]) * sc.x, 0.0)
+
+# The bow strike: the bow in the left hand is wound up out to the left, swung across the body and forward at the hit, and brought
+# back; the right hand stays at the chest. Returns the tilt to turn the upright bow by (its top leans back, then through to the front).
+var bow_w := 0.0
+const BOW_GUARD := Vector3(0.25, -0.35, -0.3)       # the left hand, from the left shoulder in the body's frame (x right, y up, z back)
+const BOW_WIND := Vector3(0.38, 0.02, 0.1)
+const BOW_HIT := Vector3(-0.32, -0.12, -0.58)
+func _bow_swing() -> Basis:
+	var dt := get_process_delta_time()
+	var on: bool = driver.get("atk_kind") == "bowstrike" and float(driver.get("atk_t")) >= 0.0
+	bow_w = move_toward(bow_w, 1.0 if on else 0.0, dt * (16.0 if on else 8.0))
+	if bow_w <= 0.0:
+		return Basis()
+	var dur := maxf(float(driver.get("atk_dur")), 0.01)
+	var s := clampf(float(driver.get("atk_t")) / dur, 0.0, 1.0)
+	var hit := float(driver.get("atk_hit_at")) / dur
+	var wind := hit * 0.6
+	var through := hit + 0.1
+	var pos: Vector3
+	var tilt: float
+	if s < wind:                                       # wind up
+		var e := smoothstep(0.0, 1.0, s / wind)
+		pos = BOW_GUARD.lerp(BOW_WIND, e)
+		tilt = lerpf(0.15, -0.8, e)
+	elif s < through:                                  # across and through
+		var e := smoothstep(0.0, 1.0, (s - wind) / (through - wind))
+		pos = BOW_WIND.lerp(BOW_HIT, e)
+		tilt = lerpf(-0.8, 1.0, e)
+	else:                                              # recover
+		var e := smoothstep(0.0, 1.0, clampf((s - through) / 0.3, 0.0, 1.0))
+		pos = BOW_HIT.lerp(BOW_GUARD, e)
+		tilt = lerpf(1.0, 0.15, e)
+	var rb := global_basis.orthonormalized()
+	var sh_l := skel.global_transform * skel.get_bone_global_pose(idx["upperarm.L"]).origin
+	var sh_r := skel.global_transform * skel.get_bone_global_pose(idx["upperarm.R"]).origin
+	_arm_ik("L", sh_l + rb * pos, rb * Vector3(-0.5, -1.0, 0.3), bow_w)
+	_arm_ik("R", sh_r + rb * Vector3(-0.15, -0.3, -0.2), rb * Vector3(0.5, -1.0, 0.2), bow_w)
+	return Basis(Basis(Vector3.UP, face).x, -tilt * bow_w)
+
+# Two-bone arm IK: the hand to `hand` (world) with the elbow bent toward `pole` (a world direction), blended in by `w`
+func _arm_ik(side: String, hand: Vector3, pole: Vector3, w: float) -> void:
+	var iu: int = idx["upperarm." + side]
+	var il: int = idx["forearm." + side]
+	var ih: int = idx["hand." + side]
+	var to_sk := skel.global_transform.affine_inverse()
+	var target: Vector3 = to_sk * hand
+	var pole_s: Vector3 = (to_sk.basis * pole).normalized()
+	var p0 := skel.get_bone_global_pose(iu).origin
+	var p1 := skel.get_bone_global_pose(il).origin
+	var p2 := skel.get_bone_global_pose(ih).origin
+	var l1 := p0.distance_to(p1)
+	var l2 := p1.distance_to(p2)
+	var t := target - p0
+	var dist := clampf(t.length(), absf(l1 - l2) + 0.01, l1 + l2 - 0.01)
+	var u := t.normalized()
+	var a := (l1 * l1 - l2 * l2 + dist * dist) / (2.0 * dist)
+	var hgt := sqrt(maxf(l1 * l1 - a * a, 0.0))
+	var pl := (pole_s - u * pole_s.dot(u)).normalized()
+	_aim_bone(iu, il, p0 + u * a + pl * hgt, w)
+	_aim_bone(il, ih, p0 + u * dist, w)
+
+# turn bone `b` so the line to its child `c` points at `to` (skeleton space), blended by `w`
+func _aim_bone(b: int, c: int, to: Vector3, w: float) -> void:
+	var gb := skel.get_bone_global_pose(b)
+	var cur := (skel.get_bone_global_pose(c).origin - gb.origin).normalized()
+	var want := (to - gb.origin).normalized()
+	if cur.dot(want) > 0.99999:
+		return
+	var par := skel.get_bone_parent(b)
+	var pb := skel.get_bone_global_pose(par).basis.orthonormalized() if par >= 0 else Basis()
+	var ng := Basis(Quaternion(cur, want)) * gb.basis.orthonormalized()
+	skel.set_bone_pose_rotation(b, skel.get_bone_pose_rotation(b).slerp((pb.inverse() * ng).get_rotation_quaternion(), w))
 
 func _play(clip: String, blend: float, speed: float) -> void:
 	if ap.current_animation != clip:
@@ -578,7 +725,8 @@ func _process(dt: float) -> void:
 			# a bow is held by its middle with the limbs upright (the clip would lay it along the arm); its string side (+X) faces
 			# the archer, its belly forward, the top leaning a little forward
 			var bsc := offhand.global_basis.get_scale()
-			offhand.global_basis = (Basis(Vector3.UP, face + PI) * Basis(Vector3.RIGHT, 0.15) * Basis(Vector3.UP, PI * 0.5)).scaled(bsc)
+			offhand.global_basis = (_bow_swing() * Basis(Vector3.UP, face + PI) * Basis(Vector3.RIGHT, 0.15) * Basis(Vector3.UP, PI * 0.5)).scaled(bsc)
+		_cast_pose(dt)
 		if guard > 0.01 and not offhand_now.begins_with("shield"):    # sword-only guard (Sword_Block is a quick low deflection, not a held guard)
 			var jolt := float(driver.get("block_flash")) if driver.get("block_flash") != null else 0.0
 			_overlay(GUARD, guard, Vector3(-0.35 * jolt, 0, 0))

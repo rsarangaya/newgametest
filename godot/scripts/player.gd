@@ -75,6 +75,8 @@ const SFX := preload("res://scripts/spellfx.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
+var rig: Node3D = null                 # the character model (main.gd sets it): where the staff's head is
+var last_cast_from := Vector3.INF      # where the last spell bolt left from (tests)
 var weapon_model := "sword_2"          # what character.gd puts in the hands (assets/weapons), from the class (equip_class)
 var offhand_model := ""
 var player_name := ""                  # set at the guild registration
@@ -648,6 +650,8 @@ func _combat(dt: float) -> void:
 	var atk_down := (Input.is_action_pressed("attack") or (mouse_ok and Input.is_action_pressed("attack_m"))) and not ui_lock
 	var attack_pressed := (Input.is_action_just_pressed("attack") or (mouse_ok and Input.is_action_just_pressed("attack_m")) or free_click) and not ui_lock
 	free_click = false
+	var bow := _bow()
+	var strike_pressed := bow and Input.is_action_just_pressed("bow_strike") and not ui_lock
 	var block_held := (Input.is_action_pressed("block") or Input.is_action_pressed("block_m")) and not ui_lock    # right mouse works without pointer lock too (web)
 	if (Input.is_action_just_pressed("block") or Input.is_action_just_pressed("block_m")) and not ui_lock:
 		block_t = 0.0
@@ -729,6 +733,9 @@ func _combat(dt: float) -> void:
 		return                                             # lands in _after_move
 	if atk_t >= 0.0:
 		atk_t += dt
+		if strike_pressed and atk_kind == "shot" and stats.sp >= 5.0:      # an enemy in your face: the draw is dropped for a swing of the bow
+			_start_bowstrike()
+			return
 		if attack_pressed and atk_t > atk_hit_at * 0.5:
 			atk_queued = true
 		face_dir = _attack_dir()
@@ -752,15 +759,23 @@ func _combat(dt: float) -> void:
 		if atk_queued and atk_hit and atk_t >= atk_dur * 0.6 and (atk_kind == "light" or atk_kind == "air"):
 			_start_attack(st == AIR, true)                 # mashing: straight into the next hit
 			return
+		if atk_kind == "shot" and atk_hit and atk_t >= atk_dur * 0.75 and (atk_queued or atk_down):
+			_start_shot()                                  # held (or pressed again): the next arrow at a steady rate
+			return
 		if atk_t >= atk_dur:
 			atk_t = -1.0
 			combo_t = 0.5
-			if atk_down and atk_held > 0.3 and st == GROUND and stats.sp >= 12.0:
+			if atk_down and atk_held > 0.3 and st == GROUND and stats.sp >= 12.0 and not bow:
 				charge_t = 0.0                             # still holding: charge
 				charge_k = -1
 		return
-	if attack_pressed and roll_t <= 0.0 and hurt_stun <= 0.0:
-		if st == AIR and _height() > 1.8 and stats.sp >= 10.0:
+	if strike_pressed and roll_t <= 0.0 and hurt_stun <= 0.0 and (st == GROUND or st == AIR) and stats.sp >= 5.0:
+		_start_bowstrike()
+		return
+	if (attack_pressed or (bow and atk_down and atk_held > 0.25)) and roll_t <= 0.0 and hurt_stun <= 0.0:
+		if bow and (st == GROUND or st == AIR):
+			_start_shot()                                  # archers: LMB is the bow, not the sword combo
+		elif st == AIR and _height() > 1.8 and stats.sp >= 10.0:
 			_start_plunge()
 		elif st == SLIDE and stats.sp >= 8.0:
 			_start_sweep()
@@ -916,8 +931,8 @@ func _use_art(slot: int) -> void:
 			art_hits = [0.05, 0.18, 0.31, 0.44, 0.57, 0.7, 0.9]
 		"ki_blast":
 			_art_swing("cast", 0.0, 0.42, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
-			FX.flash(get_parent(), global_position + Vector3.UP * 1.3 + _attack_dir() * 0.6, Projectile.COLORS.ki, 1.0, 0.3)
-			SFX.gather(get_parent(), global_position + Vector3.UP * 1.3 + _attack_dir() * 0.6, Projectile.COLORS.ki, 0.15)
+			FX.flash(get_parent(), _cast_from(), Projectile.COLORS.ki, 1.0, 0.3)
+			SFX.gather(get_parent(), _cast_from(), Projectile.COLORS.ki, 0.15)
 			_after(0.15, func(): _bolt("ki", 2.0, func(m):
 				m.stagger = maxf(m.stagger, 0.6)))
 		"counter_stance":
@@ -925,14 +940,27 @@ func _use_art(slot: int) -> void:
 			counter_stance_t = 1.0
 			FX.ring(get_parent(), global_position, Projectile.COLORS.ki, 1.8, 0.4)
 
-# the circles of a cast: one at your feet (it follows you), and an upright one in front of the hand for bolts
+# where a spell comes from: the head of the staff (wand, mace, tome) in hand, else the hand
+func _cast_from() -> Vector3:
+	if rig != null and is_instance_valid(rig):
+		var tip: Vector3 = rig.cast_tip()
+		if tip != Vector3.INF:
+			return tip
+	return global_position + Vector3.UP * 1.35 + _attack_dir() * 0.6
+
+const CAST_RISE := 0.07                                 # the cast pose raises the staff in about this long
+
+# the circles of a cast: one at your feet (it follows you), and once the staff is up, motes spiralling into its head and an upright
+# circle in front of it for bolts
 func _spell_circles(element: String, bolt: bool, gather := 0.22) -> void:
 	var col: Color = FX.ELEMENT.get(element, FX.ELEMENT.arcane)
-	SFX.gather(get_parent(), global_position + Vector3.UP * 1.3 + _attack_dir() * 0.6, col, gather)    # motes spiral into the hand
 	FX.circle(get_parent(), FX.flat(Vector3.UP * 0.06), 1.15, col, 0.45, 1.0, self)
-	if bolt:
-		var dir := _attack_dir()
-		FX.circle(get_parent(), FX.upright(global_position + Vector3.UP * 1.3 + dir * 0.85, dir), 0.42, col, 0.2, 2.5)
+	_after(CAST_RISE, func():
+		var tip := _cast_from()
+		SFX.gather(get_parent(), tip, col, maxf(gather - CAST_RISE, 0.1))
+		if bolt:
+			var dir := _attack_dir()
+			FX.circle(get_parent(), FX.upright(tip + dir * 0.18, dir), 0.42, col, 0.2, 2.5))
 
 # run `f` after `sec` seconds (a spell released once its circle has formed)
 func _after(sec: float, f: Callable) -> void:
@@ -949,8 +977,9 @@ func _bolt(kind: String, mult: float, effect: Callable) -> void:
 	pr.mult = mult
 	pr.target = atk_target
 	pr.on_hit = effect
-	var from := global_position + Vector3.UP * 1.35 + _attack_dir() * 0.6
-	var aim := _aim_at(atk_target, 1.35, from)
+	var from := _cast_from()
+	last_cast_from = from
+	var aim := _aim_at(atk_target, 1.35, from)             # from the staff's head to what the crosshair is on
 	pr.launch(from, aim)
 	_snd("swing", -4.0, 1.6 if kind == "ice" else 1.3)
 
@@ -1011,6 +1040,8 @@ func _art_swing(kind: String, mult: float, dur: float, hit_at: float, push: floa
 	atk_tilt = tilt
 	art_hits = []
 	combo = 0
+	if anim == "spell" and rig != null and rig.casting_weapon():
+		anim = "cast"                                          # a staff, wand, mace or tome in hand: a pose of its own (character.gd), not the empty-handed shot
 	if anim != "":
 		_act(anim)
 	if mult > 0.0:
@@ -1347,6 +1378,66 @@ func _steal() -> void:
 	_snd("crystal", -4.0, 1.3)
 
 const CHARGE_FULL := 0.9
+# ── the bow: LMB shoots, V strikes (the archer line's weapon; the combo below is for everyone else) ──
+
+func _bow() -> bool:
+	return Stats.Classes.is_bow(stats.weapon_kind)
+
+const SHOT_DUR := 0.46                                 # draw, release, recover; the arrow leaves SHOT_LOOSE after the press
+const SHOT_LOOSE := 0.28
+
+# a quick aimed shot: no stamina, aimed like the spells (the crosshair, with the aim assist, or the lock-on)
+func _start_shot() -> void:
+	atk_kind = "shot"
+	atk_t = 0.0
+	atk_hit = false
+	atk_mult = 1.1
+	atk_dur = SHOT_DUR
+	atk_hit_at = SHOT_LOOSE
+	atk_push = 2.0
+	atk_lift = 0.0
+	atk_tilt = 0.0
+	atk_queued = false
+	combo = 0
+	combat_t = 8.0
+	sprint = false
+	atk_target = _pick_target()
+	_aim_art()
+	_act("draw")
+
+# the arrow leaves (the aim is taken again: the camera may have moved while the string was drawn)
+func _loose() -> void:
+	_aim_art()
+	_act("shoot")
+	var aim := _aim_at(atk_target, 1.35)
+	aim.y *= 0.3 if atk_target == null else 0.7            # as Charged Shot: flat when nobody is picked out, mostly flat onto a low target
+	_arrow(aim.normalized(), atk_mult, atk_target, 0.0, false, 46.0, atk_push)
+	FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.8, Color(1.0, 0.95, 0.8), 0.5, 0.1)
+
+# a blunt swing with the bow for an enemy in your face: short reach, a shove (the hit is _strike on the attack timer)
+func _start_bowstrike() -> void:
+	atk_kind = "bowstrike"
+	atk_t = 0.0
+	atk_hit = false
+	atk_mult = 1.0
+	atk_dur = 0.46
+	atk_hit_at = 0.17
+	atk_push = 4.0
+	atk_lift = 0.0
+	atk_tilt = 0.4
+	atk_queued = false
+	combo = 0
+	aim_hold = 0.0
+	combat_t = 8.0
+	sprint = false
+	stats.sp -= 5.0
+	atk_target = _pick_target()
+	_act("bowhit")
+	_snd("swing", -5.0, 0.85)
+	var dir := _attack_dir()
+	velocity.x += dir.x * 1.8
+	velocity.z += dir.z * 1.8
+
 const COMBO_MULT := [1.0, 1.1, 1.25, 2.0]
 const COMBO_DUR := [0.42, 0.42, 0.46, 0.72]
 const COMBO_HIT := [0.15, 0.15, 0.17, 0.3]
@@ -1464,6 +1555,9 @@ func _attack_dir() -> Vector3:
 	return Basis(Vector3.UP, yaw) * Vector3.FORWARD
 
 func _strike() -> void:
+	if atk_kind == "shot":
+		_loose()
+		return
 	var dir := _attack_dir()
 	var wide := atk_kind in ["finisher", "dash", "power_slash", "counter", "backstab"]
 	var short := atk_kind == "bash"
@@ -1473,15 +1567,22 @@ func _strike() -> void:
 		if absf(d.y) > 2.6:
 			continue
 		d.y = 0
-		var reach := (1.5 if short else (2.0 if wide else 1.75)) + float(m.radius)          # sword reach past the monster's body
+		var reach := (1.5 if short else (2.0 if wide else (1.9 if atk_kind == "bowstrike" else 1.75))) + float(m.radius)          # sword reach past the monster's body
 		if d.length() < reach and (d.length() < 0.9 or dir.dot(d.normalized()) > (-0.1 if wide else 0.25)):
-			_hit(m, atk_mult, atk_push, atk_lift, "pierce" if atk_kind == "backstab" else _wtype())
+			_hit(m, atk_mult, atk_push, atk_lift, "pierce" if atk_kind == "backstab" else ("blunt" if atk_kind == "bowstrike" else _wtype()))
+			if atk_kind == "bowstrike":
+				m.stagger = maxf(m.stagger, 0.35)
 			if short and m.has_method("parried"):
 				m.parried(global_position)                  # Shield Bash: stunned
 			hits += 1
 	if short:
 		FX.burst(get_parent(), global_position + Vector3.UP * 1.1 + dir * 0.9, Color(0.9, 0.9, 1.0), 16, 4.0)
 		_snd("block", -2.0, 0.6)
+		return
+	if atk_kind == "bowstrike":                            # the bow's limb: a short wooden thud, no blade arc
+		FX.burst(get_parent(), global_position + Vector3.UP * 1.1 + dir * 1.0, Color(0.85, 0.65, 0.4), 12 if hits > 0 else 5, 3.0)
+		FX.slash(get_parent(), global_position + Vector3.UP * 1.0, dir, Color(0.9, 0.78, 0.55, 0.9), 1.5, 130.0, atk_tilt, 0.12)
+		_snd("block", -4.0, 0.9)
 		return
 	if _unarmed():                                         # fists: a burst of force at the knuckles, no blade arc
 		var at := global_position + Vector3.UP * 1.2 + dir * 1.0

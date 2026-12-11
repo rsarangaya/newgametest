@@ -38,10 +38,10 @@ const BASE := {
 		"starter": {"weapon": "staff", "outfit": "mage"},
 		"apt": {"stats": {"INT": 2.0, "MND": 1.0}, "play": {"spells": 1.5}}},
 	"archer": {"name": "Archer", "tier": 1, "role": "Ranged", "main": ["DEX", "AGI"], "growth": {"DEX": 2, "AGI": 1},
-		"hp": 0.95, "mp": 0.8, "sp": 1.1, "weapons": ["bow", "crossbow", "dagger"], "armour": "light",
+		"hp": 0.95, "mp": 0.8, "sp": 1.1, "weapons": ["bow", "crossbow"], "armour": "light",
 		"passive": {"id": "hawk_eye", "name": "Hawk Eye", "text": "+5% crit chance (more on aimed shots); see further."},
 		"arts": ["Charged Shot", "Multishot", "Trap"], "branches": ["hunter", "bard"],
-		"starter": {"weapon": "dagger", "offhand": "bow", "outfit": "archer"},
+		"starter": {"weapon": "bow", "outfit": "archer"},
 		"apt": {"stats": {"DEX": 2.0, "AGI": 1.0}, "play": {"distance": 1.0}}},
 	"acolyte": {"name": "Acolyte", "tier": 1, "role": "Healer, holy", "main": ["MND", "VIT"], "growth": {"MND": 2, "VIT": 1},
 		"hp": 1.0, "mp": 1.3, "sp": 0.95, "weapons": ["mace", "staff", "shield", "fists", "gauntlets"], "armour": "medium",
@@ -83,15 +83,15 @@ const BASE := {
 		"arts": ["Earth Spike", "Dispel", "Mana Shield"], "branches": ["elder_sage"],
 		"starter": {"weapon": "tome", "outfit": "sage"}},
 	"hunter": {"name": "Hunter", "tier": 2, "from": "archer", "role": "Traps and a hawk", "main": ["DEX", "AGI"], "growth": {"DEX": 2, "AGI": 1, "LUK": 1},
-		"hp": 1.0, "mp": 0.8, "sp": 1.15, "weapons": ["bow", "crossbow", "dagger"], "armour": "light",
+		"hp": 1.0, "mp": 0.8, "sp": 1.15, "weapons": ["bow", "crossbow"], "armour": "light",
 		"passive": {"id": "keen_eye", "name": "Keen Eye", "text": "+5% more crit chance."},
 		"arts": ["Falcon Strike", "Blast Trap", "Rain of Arrows"], "branches": ["warden"],
-		"starter": {"weapon": "dagger", "offhand": "bow", "outfit": "hunter"}},
+		"starter": {"weapon": "bow", "outfit": "hunter"}},
 	"bard": {"name": "Bard", "tier": 2, "from": "archer", "role": "Songs that aid and hinder", "main": ["DEX", "MND"], "growth": {"DEX": 1, "MND": 2, "AGI": 1},
-		"hp": 0.95, "mp": 1.2, "sp": 1.1, "weapons": ["bow", "shortbow", "dagger"], "armour": "light",
+		"hp": 0.95, "mp": 1.2, "sp": 1.1, "weapons": ["bow", "shortbow"], "armour": "light",
 		"passive": {"id": "rhythm", "name": "Rhythm", "text": "Stamina regenerates 30% faster."},
 		"arts": ["War Song", "Lullaby", "Discord"], "branches": ["skald"],
-		"starter": {"weapon": "dagger", "offhand": "shortbow", "outfit": "bard"}},
+		"starter": {"weapon": "shortbow", "outfit": "bard"}},
 	"priest": {"name": "Priest", "tier": 2, "from": "acolyte", "role": "Healing and protection", "main": ["MND", "INT"], "growth": {"MND": 3, "INT": 1},
 		"hp": 1.0, "mp": 1.5, "sp": 0.95, "weapons": ["mace", "staff", "shield"], "armour": "medium",
 		"passive": {"id": "devotion", "name": "Devotion", "text": "Healing is a further 20% stronger."},
@@ -160,13 +160,20 @@ const MODELS := {"sword": "sword", "greatsword": "claymore", "axe": "axe_small",
 	"crossbow": "bow_wooden", "dagger": "dagger", "dual_daggers": "dagger", "staff": "staff", "wand": "wand", "tome": "spellbook",
 	"whip": "dagger_2", "fists": "", "gauntlets": ""}
 
-# what a class carries: [weapon kind, right-hand model, left-hand model]. The Ranger holds its bow in the off hand and fights
-# with a dagger until the bow moveset exists; the Wanderer has a plain sword.
+# what a class carries: [weapon kind, right-hand model, left-hand model]. A bow is the archer's weapon but is held in the left
+# hand (the right draws the string); the Wanderer has a plain sword.
 static func gear(id: String) -> Array:
 	var st: Dictionary = info(id).get("starter", {})
 	var kind: String = st.get("weapon", "sword")
 	var right: String = "sword_2" if id == "wanderer" or id == "" else MODELS.get(kind, "")
-	return [kind, right, MODELS.get(st.get("offhand", ""), "")]
+	var left: String = MODELS.get(st.get("offhand", ""), "")
+	if is_bow(kind):
+		return [kind, "", MODELS[kind]]
+	return [kind, right, left]
+
+# bows (the archer line's weapon): LMB shoots, V strikes with the bow
+static func is_bow(kind: String) -> bool:
+	return kind in ["bow", "shortbow", "crossbow"]
 
 static var _masters := {}
 static func info(id: String) -> Dictionary:
