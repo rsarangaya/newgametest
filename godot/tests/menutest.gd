@@ -114,7 +114,7 @@ func _run() -> void:
 	await shot("06_pause")
 	var saved_pos: Vector3 = p.global_position
 	await click("Save Game")
-	check(FileAccess.file_exists("user://save.json"), "Save Game writes the save")
+	check(FileAccess.file_exists(preload("res://scripts/savegame.gd").PATH), "Save Game writes the save")
 	await tap(KEY_ESCAPE)
 	check(not paused and main().menu.current == "", "Esc again resumes")
 	key(KEY_K, true)

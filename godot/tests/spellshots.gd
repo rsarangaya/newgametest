@@ -131,25 +131,33 @@ func _run() -> void:
 		await wait(0.25)
 		await shot("flight_" + kind)
 		pr.queue_free()
-	# close-ups of the ice and fire impacts
+	# close-ups of the impacts: 0.1 s, 0.4 s and 1.2 s after
 	var SFX = load("res://scripts/spellfx.gd")
-	for kind in ["ice", "fire"]:
+	for kind in ["fire", "ice", "thunder", "smite", "ki"]:
 		var at := base + Vector3(0, 1.0, -4.0)
 		side.fov = 60.0
 		side.global_position = at + Vector3(3.2, 0.6, 1.5)
 		side.look_at(at, Vector3.UP)
 		side.make_current()
 		await wait(0.2)
-		if kind == "ice":
-			SFX.ice_impact(main, at, p)
-		else:
-			SFX.fire_impact(main, at, p)
-		await wait(0.11)
+		match kind:
+			"ice":
+				SFX.ice_impact(main, at, p)
+			"fire":
+				SFX.fire_impact(main, at, p)
+			"thunder":
+				SFX.strike(main, at + Vector3.DOWN * 0.7, p)
+			"smite":
+				SFX.smite(main, at + Vector3.DOWN * 0.7, p)
+			"ki":
+				SFX.ki_impact(main, at)
+		await wait(0.1)
 		await shot("impact_%s_1" % kind)
-		await wait(0.25)
+		await wait(0.3)
 		await shot("impact_%s_2" % kind)
-		await wait(1.0)
+		await wait(0.8)
 		await shot("impact_%s_3" % kind)
+		await wait(1.0)
 	# crosshair over grass and sky
 	game_cam.make_current()
 	await ready_up("mage")

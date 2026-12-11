@@ -6,6 +6,12 @@ extends RefCounted
 
 const FX := preload("res://scripts/fx.gd")
 const BEAM := preload("res://shaders/beam.gdshader")
+const FIRE := preload("res://shaders/fire.gdshader")
+const CLOUD := preload("res://shaders/cloud.gdshader")
+const SPARKLE := preload("res://shaders/sparkle.gdshader")
+const ICE := preload("res://shaders/ice.gdshader")
+const FROST := preload("res://shaders/frost.gdshader")
+const KI := preload("res://shaders/ki.gdshader")
 const MAX_DECALS := 8
 
 static var _mats := {}
@@ -96,6 +102,88 @@ static func _curve(name: String) -> Curve:
 		_curves[name] = c
 	return _curves[name]
 
+# ---------- shader materials ----------
+# Fire, vapour, glitter, ice and ki are drawn by procedural shaders on camera-facing quads (shaders/*.gdshader). A shader's
+# `seed` and a per-position hash make each quad flicker differently; nothing needs per-instance data.
+
+# a flame: roundness 0 a tongue, 1 a ball; `axis` (non-zero) stretches it along that world direction instead of straight up
+static func fire_mat(roundness := 0.0, heat := 1.0, speed := 2.6, smoky := 0.5, axis := Vector3.ZERO) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = FIRE
+	m.set_shader_parameter("seed", randf() * 10.0)
+	m.set_shader_parameter("roundness", roundness)
+	m.set_shader_parameter("heat", heat)
+	m.set_shader_parameter("speed", speed)
+	m.set_shader_parameter("smoky", smoky)
+	m.set_shader_parameter("axis", axis)
+	return m
+
+# the shared flame for particles (tongues in a trail or a burst)
+static func tongue_mat() -> ShaderMaterial:
+	if not _mats.has("tongue"):
+		_mats["tongue"] = fire_mat(0.1, 1.0, 3.2, 0.0)
+	return _mats["tongue"]
+
+# a shared soft curling puff: smoke, vapour, mist
+static func cloud_mat(col: Color, alpha := 0.6, glow := 0.0, speed := 0.8) -> ShaderMaterial:
+	var k := "c%s%.2f%.2f%.2f" % [col.to_html(false), alpha, glow, speed]
+	if not _mats.has(k):
+		var m := ShaderMaterial.new()
+		m.shader = CLOUD
+		m.set_shader_parameter("col", col)
+		m.set_shader_parameter("alpha", alpha)
+		m.set_shader_parameter("glow", glow)
+		m.set_shader_parameter("speed", speed)
+		_mats[k] = m
+	return _mats[k]
+
+# a shared twinkling star
+static func sparkle_mat(col: Color, rate := 9.0) -> ShaderMaterial:
+	var k := "k%s%.1f" % [col.to_html(false), rate]
+	if not _mats.has(k):
+		var m := ShaderMaterial.new()
+		m.shader = SPARKLE
+		m.set_shader_parameter("col", col)
+		m.set_shader_parameter("rate", rate)
+		_mats[k] = m
+	return _mats[k]
+
+static func ice_mat() -> ShaderMaterial:
+	if not _mats.has("ice"):
+		var m := ShaderMaterial.new()
+		m.shader = ICE
+		_mats["ice"] = m
+	return _mats["ice"]
+
+# a quad that is `w` wide and `h` tall (flame tongues are taller than they are wide)
+static func quad_wh(w: float, h: float) -> QuadMesh:
+	var k := "q%.3fx%.3f" % [w, h]
+	if not _meshes.has(k):
+		var q := QuadMesh.new()
+		q.size = Vector2(w, h)
+		_meshes[k] = q
+	return _meshes[k]
+
+# one flame quad that burns out: grows from `from` to `to` (scale, h/w ratio `tall`), climbs `rise` m, and `age` runs 0 -> 1 over `life` s
+static func flame(host: Node, at: Vector3, from: float, to: float, rise: float, life: float, roundness := 0.0, tall := 1.4, delay := 0.0, heat := 1.0, smoky := 0.6) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = quad(1.0)
+	var m := fire_mat(roundness, heat, 2.8, smoky)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(mi)
+	mi.global_position = at
+	mi.scale = Vector3(from, from * tall, from)
+	m.set_shader_parameter("fade", 0.0)
+	var tw := mi.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.tween_callback(func(): m.set_shader_parameter("fade", 1.0))
+	tw.tween_property(mi, "scale", Vector3(to, to * tall, to), life * 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.parallel().tween_property(mi, "global_position:y", at.y + rise, life).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_method(func(v: float): m.set_shader_parameter("age", v), 0.0, 1.0, life)
+	tw.tween_callback(mi.queue_free)
+
 # a one-shot or looping CPUParticles3D of soft quads
 static func particles(parent: Node, at: Vector3, n: int, life: float, mat: Material, size: float, v0: float, v1: float, grav: Vector3,
 		curve := "shrink", dir := Vector3.UP, spread := 180.0, one_shot := true, damp := 0.0) -> CPUParticles3D:
@@ -126,13 +214,17 @@ static func particles(parent: Node, at: Vector3, n: int, life: float, mat: Mater
 	return p
 
 static func embers(parent: Node, at: Vector3, col: Color, n := 14, speed := 6.0) -> void:
-	particles(parent, at, n, 0.7, add_mat(col, 2), 0.07, speed * 0.4, speed, Vector3(0, -9.0, 0), "shrink", Vector3.UP, 70.0, true, 1.0)
+	particles(parent, at, n, 0.7, add_mat(col, 2), 0.06, speed * 0.4, speed, Vector3(0, -9.0, 0), "shrink", Vector3.UP, 70.0, true, 1.0)
 
 static func smoke(parent: Node, at: Vector3, n := 6, size := 0.7) -> void:
-	particles(parent, at, n, 0.9, mix_mat(Color(0.16, 0.13, 0.12, 0.5)), size, 0.4, 1.4, Vector3(0, 0.6, 0), "puff", Vector3.UP, 60.0, true, 1.0)
+	particles(parent, at, n, 1.1, cloud_mat(Color(0.22, 0.19, 0.17), 0.45), size * 1.4, 0.4, 1.4, Vector3(0, 0.9, 0), "puff", Vector3.UP, 60.0, true, 1.0)
 
 static func mist(parent: Node, at: Vector3, col: Color, n := 8, size := 0.8) -> void:
-	particles(parent, at, n, 0.8, mix_mat(Color(col.r, col.g, col.b, 0.4)), size, 0.5, 2.0, Vector3(0, -0.3, 0), "puff", Vector3.UP, 90.0, true, 1.5)
+	particles(parent, at, n, 0.9, cloud_mat(col, 0.5, 0.25), size * 1.5, 0.5, 2.0, Vector3(0, -0.3, 0), "puff", Vector3.UP, 90.0, true, 1.5)
+
+# twinkling stars flung out from `at` (ice glitter, holy motes)
+static func sparkles(parent: Node, at: Vector3, col: Color, n := 8, life := 0.7, size := 0.2, v0 := 0.5, v1 := 2.0, grav := Vector3(0, -2.0, 0), spread := 180.0, dir := Vector3.UP, one_shot := true) -> CPUParticles3D:
+	return particles(parent, at, n, life, sparkle_mat(col), size, v0, v1, grav, "shrink", dir, spread, one_shot, 0.5)
 
 # the ground under `p` (or a bit below when there is none)
 static func ground(host: Node, p: Vector3) -> Vector3:
@@ -234,41 +326,35 @@ static func gather(host: Node, pos: Vector3, col: Color, dur := 0.22, n := 10) -
 	tw.tween_callback(root.queue_free)
 	step.call(0.0)
 
-# gentle sparkles drifting up round `at` (Heal, Barrier)
+# twinkling light motes drifting up round `at` (Heal, Barrier, Holy)
 static func rise(host: Node, at: Vector3, col: Color, n := 16, radius := 0.9) -> void:
-	var p := particles(host, at + Vector3.UP * 0.1, n, 1.1, add_mat(col.lightened(0.3), 2), 0.08, 0.6, 1.4, Vector3(0, 0.3, 0), "shrink", Vector3.UP, 12.0)
+	var p := sparkles(host, at + Vector3.UP * 0.1, col.lightened(0.3), n, 1.1, 0.26, 0.6, 1.4, Vector3(0, 0.3, 0), 12.0)
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = radius
 	p.explosiveness = 0.35
 
 # ---------- shards, streaks, ripples ----------
 
-# a faceted crystal shard along -Z: tip at z=-1, widest at z=-0.7, flat tail at the origin
+# a faceted crystal along -Z: sharp tip at z=-1, a six-sided body widest near the tip, a short blunt point behind
 static func shard() -> ArrayMesh:
 	if _meshes.has("shard"):
 		return _meshes["shard"]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var tip := Vector3(0, 0, -1.0)
-	var tail := Vector3(0, 0, 0.0)
-	var ring: Array = []
+	var tail := Vector3(0, 0, 0.22)
+	var front: Array = []
+	var back: Array = []
 	for i in 6:
-		var a := i * TAU / 6.0
-		var r := 0.13 if i % 2 == 0 else 0.075
-		ring.append(Vector3(cos(a) * r, sin(a) * r, -0.7))
-	var bright := Color(0.85, 0.97, 1.0, 0.85)
-	var dim := Color(0.4, 0.7, 1.0, 0.6)
+		var a := i * TAU / 6.0 + 0.3
+		var r := 0.15 if i % 2 == 0 else 0.1
+		front.append(Vector3(cos(a) * r, sin(a) * r, -0.62))
+		back.append(Vector3(cos(a) * r * 0.85, sin(a) * r * 0.85, -0.08))
 	for i in 6:
-		var a: Vector3 = ring[i]
-		var b: Vector3 = ring[(i + 1) % 6]
-		var c := bright if i % 2 == 0 else dim
-		for v in [[tip, Color(1, 1, 1, 0.95)], [a, c], [b, c]]:
-			st.set_color(v[1])
-			st.add_vertex(v[0])
-		var c2 := Color(c.r * 0.7, c.g * 0.8, c.b, 0.5)
-		for v in [[a, c2], [tail, Color(0.5, 0.8, 1.0, 0.1)], [b, c2]]:
-			st.set_color(v[1])
-			st.add_vertex(v[0])
+		var j := (i + 1) % 6
+		for v in [tip, front[i], front[j], front[i], back[i], back[j], front[i], back[j], front[j], back[i], tail, back[j]]:
+			st.add_vertex(v)
+	st.generate_normals()                                     # unindexed, so every face is flat
 	_meshes["shard"] = st.commit()
 	return _meshes["shard"]
 
@@ -311,16 +397,52 @@ static func ripple(host: Node, at: Vector3, col: Color, from := 0.3, to := 1.3, 
 
 # ---------- impacts ----------
 
+# a fireball that billows up into flames and smoke, flying embers, a scorch with a few flames still burning on it
 static func fire_impact(host: Node, p: Vector3, caster: Node) -> void:
 	var g := ground(host, p)
-	FX.flash(host, p, Color(1.0, 0.95, 0.65), 2.6, 0.18)
-	FX.flash(host, p, Color(1.0, 0.45, 0.1), 1.6, 0.3)
-	FX.ring(host, g, Color(1.0, 0.5, 0.15), 2.4, 0.4)
-	embers(host, p, Color(1.0, 0.6, 0.2), 16, 6.0)
-	smoke(host, p, 6, 0.7)
+	FX.flash(host, p, Color(1.0, 0.9, 0.55), 1.8, 0.12)
+	FX.ring(host, g, Color(1.0, 0.5, 0.15), 2.2, 0.35)
+	flame(host, p, 0.8, 3.0, 0.5, 0.65, 1.0, 1.0, 0.0, 1.15, 0.7)                # the fireball itself
+	for i in 5:                                                                  # tongues billowing up round it
+		var a := randf() * TAU
+		var at := p + Vector3(cos(a), 0, sin(a)) * randf_range(0.2, 0.7)
+		flame(host, at, 0.5, randf_range(1.3, 1.9), randf_range(0.7, 1.4), randf_range(0.55, 0.9), 0.15, 1.5, i * 0.03, 1.0, 0.6)
+	var t := particles(host, p, 10, 0.6, tongue_mat(), 0.5, 2.0, 5.0, Vector3(0, 3.0, 0), "shrink", Vector3.UP, 75.0, true, 1.5)
+	t.mesh = quad_wh(0.45, 0.75)
+	embers(host, p, Color(1.0, 0.65, 0.2), 10, 6.5)
+	smoke(host, p + Vector3.UP * 0.4, 4, 0.8)
 	decal(host, g, Color(0.04, 0.02, 0.02, 0.6), 1.0, 4.0)
+	for i in 4:                                                                  # a few small flames left burning on the ground
+		var a := randf() * TAU
+		var at := g + Vector3(cos(a), 0, sin(a)) * randf_range(0.1, 0.75)
+		var s := randf_range(0.55, 0.85)
+		flame(host, at + Vector3.UP * s * 0.55, s * 0.5, s, 0.1, randf_range(1.2, 1.7), 0.0, 1.4, 0.15 + i * 0.05, 0.9, 0.5)
 	feel(caster, Color(1.0, 0.5, 0.15), 0.3, 0.1)
 
+# frost spreading over the ground: cracks and feathery spokes grow out from `at`, hold, then fade over `life` s
+static func frost_bloom(host: Node, at: Vector3, radius: float, life := 3.0) -> void:
+	_decals = _decals.filter(func(d): return is_instance_valid(d))
+	while _decals.size() >= MAX_DECALS:
+		var old = _decals.pop_front()
+		old.queue_free()
+	var mi := MeshInstance3D.new()
+	mi.mesh = quad(radius * 2.0)
+	var m := ShaderMaterial.new()
+	m.shader = FROST
+	m.set_shader_parameter("seed", randf() * 20.0)
+	m.set_shader_parameter("grow", 0.0)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(mi)
+	mi.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), at + Vector3.UP * 0.06)
+	_decals.append(mi)
+	var tw := mi.create_tween()
+	tw.tween_method(func(v: float): m.set_shader_parameter("grow", v), 0.0, 1.0, 0.4).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(life * 0.35)
+	tw.tween_method(func(v: float): m.set_shader_parameter("fade", v), 1.0, 0.0, life * 0.65)
+	tw.tween_callback(mi.queue_free)
+
+# crystal spikes burst out of the ground, a frost bloom spreads, cold mist puffs and glitter flies
 static func ice_impact(host: Node, p: Vector3, caster: Node) -> void:
 	var g := ground(host, p)
 	FX.flash(host, p, Color(0.8, 0.95, 1.0), 1.6, 0.16)
@@ -328,26 +450,28 @@ static func ice_impact(host: Node, p: Vector3, caster: Node) -> void:
 	var root := Node3D.new()
 	host.add_child(root)
 	root.global_position = p
-	var mat := vcol_mat(false)
-	for i in 8:
+	var mat := ice_mat()
+	for i in 9:
 		var a := randf() * TAU
-		var d := Vector3(cos(a) * randf_range(0.5, 1.0), randf_range(0.0, 1.0), sin(a) * randf_range(0.5, 1.0)).normalized()
+		var d := Vector3(cos(a) * randf_range(0.5, 1.0), randf_range(0.15, 1.0), sin(a) * randf_range(0.5, 1.0)).normalized()
 		var mi := MeshInstance3D.new()
 		mi.mesh = shard()
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 		mi.basis = Basis.looking_at(d, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT)
-		var len := randf_range(0.7, 1.4)
+		var len := randf_range(0.8, 1.6)
+		var th := randf_range(1.0, 1.5)
 		mi.scale = Vector3.ZERO
 		var tw := mi.create_tween()
-		tw.tween_property(mi, "scale", Vector3(0.9, 0.9, len), 0.07).set_ease(Tween.EASE_OUT)
-		tw.tween_interval(0.12)
-		tw.tween_property(mi, "scale", Vector3.ZERO, 0.3).set_ease(Tween.EASE_IN)
-	root.get_tree().create_timer(0.7).timeout.connect(root.queue_free)
-	mist(host, p, Color(0.8, 0.95, 1.0), 8, 0.9)
-	particles(host, p, 10, 0.6, add_mat(Color(0.8, 0.97, 1.0), 2), 0.06, 1.0, 4.0, Vector3(0, -3.0, 0))
-	decal(host, g, Color(0.85, 0.97, 1.0, 0.75), 1.2, 3.5)
+		tw.tween_interval(randf() * 0.05)
+		tw.tween_property(mi, "scale", Vector3(th, th, len), 0.08).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.35)
+		tw.tween_property(mi, "scale", Vector3.ZERO, 0.35).set_ease(Tween.EASE_IN)
+	root.get_tree().create_timer(1.0).timeout.connect(root.queue_free)
+	frost_bloom(host, g, 2.0, 3.2)
+	mist(host, p, Color(0.8, 0.95, 1.0), 5, 0.9)
+	sparkles(host, p, Color(0.8, 0.97, 1.0), 10, 0.8, 0.2, 1.0, 3.5, Vector3(0, -2.5, 0))
 	feel(caster, Color(0.6, 0.85, 1.0), 0.18, 0.06)
 
 static func ki_impact(host: Node, p: Vector3) -> void:
@@ -357,7 +481,8 @@ static func ki_impact(host: Node, p: Vector3) -> void:
 		host.get_tree().create_timer(i * 0.07).timeout.connect(func():
 			if is_instance_valid(host):
 				ripple(host, p, col, 0.3, 1.8 + i * 0.4, 0.35))
-	FX.burst(host, p, col, 14, 4.0)
+	sparkles(host, p, Color(0.8, 0.6, 1.0), 10, 0.5, 0.22, 2.0, 5.0, Vector3.ZERO)
+	FX.burst(host, p, col, 8, 4.0)
 
 # ---------- lightning ----------
 
@@ -392,9 +517,11 @@ static func _bolt_mesh(a: Vector3, b: Vector3, col: Color, segs: int, jitter: fl
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var halo := Color(col.r, col.g, col.b, 0.55)
+	var mid := Color(0.75, 0.82, 1.0, 0.8)
 	var pts := _bolt_pts(a, b, segs, jitter)
-	_add_path(st, pts, w * 4.0, halo)
-	_add_path(st, pts, w, Color(1, 1, 1, 1))
+	_add_path(st, pts, w * 5.0, halo)                       # the blue-violet glow
+	_add_path(st, pts, w * 2.0, mid)
+	_add_path(st, pts, w, Color(1, 1, 1, 1))                # the white-hot core
 	for k in branches:
 		var i := randi_range(2, maxi(segs - 5, 3))
 		var s: Vector3 = pts[i]
@@ -405,7 +532,8 @@ static func _bolt_mesh(a: Vector3, b: Vector3, col: Color, segs: int, jitter: fl
 		_add_path(st, bp, w * 0.8, Color(1, 1, 1, 0.95))
 	return st.commit()
 
-static func _show_flicker(host: Node, meshes: Array, life: float) -> void:
+# swap through `meshes` (each a freshly jagged redraw) every `step` s, flickering bright and dim, then fade out over `life` s
+static func _show_flicker(host: Node, meshes: Array, life: float, step := 0.045) -> void:
 	var root := Node3D.new()
 	host.add_child(root)
 	var mi := MeshInstance3D.new()
@@ -416,34 +544,71 @@ static func _show_flicker(host: Node, meshes: Array, life: float) -> void:
 	mi.mesh = meshes[0]
 	var tw := root.create_tween()
 	for i in range(1, meshes.size()):
-		tw.tween_interval(0.045)
-		tw.tween_callback(func(): mi.mesh = meshes[i])
+		tw.tween_interval(step)
+		tw.tween_callback(func():
+			mi.mesh = meshes[i]
+			m.albedo_color = Color(1, 1, 1, 1.0 if i % 2 == 1 else 0.6))
 	tw.tween_property(m, "albedo_color:a", 0.0, life)
 	tw.tween_callback(root.queue_free)
 
-# Thunder: a branching bolt from the sky (redrawn three times so it flickers), ground flash, sparks, a burnt spot
-static func strike(host: Node, at: Vector3, caster: Node = null, col := Color(1.0, 0.95, 0.6)) -> void:
+# one frame of electricity crawling round a monster at `at` and sparking on the ground: short jagged arcs
+static func _zap_mesh(at: Vector3, col: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var halo := Color(col.r, col.g, col.b, 0.55)
+	for i in 4:                                              # up and round the body
+		var a1 := randf() * TAU
+		var a2 := a1 + randf_range(0.6, 1.4) * (1.0 if randf() < 0.5 else -1.0)
+		var h1 := randf_range(0.1, 1.7)
+		var h2 := clampf(h1 + randf_range(-0.6, 0.6), 0.05, 1.8)
+		var p1 := at + Vector3(cos(a1) * 0.5, h1, sin(a1) * 0.5)
+		var p2 := at + Vector3(cos(a2) * 0.5, h2, sin(a2) * 0.5)
+		var pts := _bolt_pts(p1, p2, 4, 0.18)
+		_add_path(st, pts, 0.1, halo)
+		_add_path(st, pts, 0.022, Color(1, 1, 1, 1))
+	for i in 5:                                              # sparks leaping off along the ground
+		var a := randf() * TAU
+		var e := at + Vector3(cos(a), randf_range(0.0, 0.5), sin(a)) * randf_range(0.7, 1.7)
+		e.y = maxf(e.y, at.y + 0.05)
+		var s0 := at + Vector3(0, 0.15, 0)
+		var pts := _bolt_pts(s0, e, 5, 0.25)
+		_add_path(st, pts, 0.08, halo)
+		_add_path(st, pts, 0.02, Color(1, 1, 1, 1))
+		if randf() < 0.6:                                    # and a fork
+			var k: Vector3 = pts[2]
+			var f := _bolt_pts(k, k + Vector3(randf_range(-0.7, 0.7), randf_range(0.0, 0.5), randf_range(-0.7, 0.7)), 3, 0.1)
+			_add_path(st, f, 0.05, halo)
+			_add_path(st, f, 0.014, Color(1, 1, 1, 0.9))
+	return st.commit()
+
+# Thunder: a branching bolt from the sky (redrawn five times so it crackles), a flash, then sparks leaping round the spot and an
+# arc crawling over whatever stands there for about 0.3 s
+static func strike(host: Node, at: Vector3, caster: Node = null, col := Color(0.55, 0.5, 1.0)) -> void:
 	if host == null:
 		return
 	var top := at + Vector3(randf_range(-1.5, 1.5), 12.0, randf_range(-1.5, 1.5))
 	var meshes: Array = []
-	for f in 3:
+	for f in 5:
 		meshes.append(_bolt_mesh(top, at, col, 14, 1.4, 3, 0.05))
-	_show_flicker(host, meshes, 0.3)
-	FX.flash(host, at + Vector3.UP * 0.4, col, 3.6, 0.25)
-	FX.ring(host, at, Color(1.0, 0.95, 0.5), 2.2, 0.28)
-	embers(host, at + Vector3.UP * 0.3, Color(1.0, 0.95, 0.5), 14, 7.0)
+	_show_flicker(host, meshes, 0.2)
+	var zaps: Array = []
+	for f in 6:
+		zaps.append(_zap_mesh(at, col))
+	_show_flicker(host, zaps, 0.08, 0.05)
+	FX.flash(host, at + Vector3.UP * 0.4, Color(0.5, 0.45, 1.0), 3.0, 0.25)
+	FX.ring(host, at, Color(0.6, 0.6, 1.0), 2.2, 0.28)
+	sparkles(host, at + Vector3.UP * 0.3, Color(0.8, 0.85, 1.0), 10, 0.45, 0.2, 2.0, 6.0, Vector3(0, -6.0, 0))
 	decal(host, ground(host, at), Color(0.05, 0.04, 0.03, 0.55), 0.8, 3.0)
 	feel(caster, col, 0.45, 0.1)
 
 # an arc of lightning between two points (Thunder leaping on to the next monster)
-static func arc(host: Node, a: Vector3, b: Vector3, col := Color(1.0, 0.95, 0.6)) -> void:
+static func arc(host: Node, a: Vector3, b: Vector3, col := Color(0.55, 0.5, 1.0)) -> void:
 	if host == null:
 		return
 	var meshes: Array = []
-	for f in 3:
+	for f in 4:
 		meshes.append(_bolt_mesh(a, b, col, 8, 0.45, 0, 0.03))
-	_show_flicker(host, meshes, 0.22)
+	_show_flicker(host, meshes, 0.2)
 
 # ---------- Holy Smite ----------
 

@@ -90,7 +90,7 @@ void fragment() {
 	v += line(seg(ps, vec2(0.0, -0.16), vec2(0.0, 0.16)), 0.006) * 0.8;
 	// a faint disc of light behind it all
 	v += smoothstep(1.0, 0.0, r) * 0.12;
-	float a = clamp(v, 0.0, 1.6) * sweep * fade;
+	float a = clamp(v, 0.0, 1.6) * sweep * fade * (0.88 + 0.12 * sin(TIME * 8.0 + r * 5.0));      // the glow pulses
 	ALBEDO = mix(col.rgb, vec3(1.0), clamp(v - 1.0, 0.0, 0.6)) * a;    // the brightest lines run white-hot
 	ALPHA = clamp(a, 0.0, 1.0);
 }

@@ -20,6 +20,25 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-10: Elements that look like elements (deployed `docs/index-d57ceee.pck`) (owner: "fire and other elements need to look more like the elements. fireball just looks like a red orb")
+
+Built by the Sonnet builder, reviewed here from close-ups.
+- **Procedural shaders on camera-facing quads**, in `godot/shaders/`:
+  - `fx_common.gdshaderinc`: noise and billboard helpers;
+  - `fire`, `cloud` (smoke and mist), `sparkle`, `ice`, `frost`, `ki`;
+  - `magic_circle` now pulses.
+  - All are unshaded with fog off; there are no lights.
+- **Fire Bolt**: a white-hot head with ragged flame plumes streaming back, flame tongues, embers and smoke.
+  - On impact a fireball billows up and darkens to smoke, and small flames burn on the scorch mark for about 1.2 s.
+- **Ice Lance**: three spinning crystals with a fresnel rim, glints, a cloudy inside and cracks, plus cold vapour and falling glitter.
+  - On impact: 9 spikes and a frost bloom (cracks and fern spokes) on the ground.
+- **Thunder**: layered violet, light-blue and white strips that crackle over 5 redraws. Forks and sparks leap around the impact, and arcs crawl over the target. It is now blue-violet, not yellow.
+- **Holy**: twinkling star motes (`rise`, used by Heal, Barrier and Smite) and a golden light swell.
+- **Ki**: a violet and white swirl with a hot heart and aura wisps.
+- **Performance**: about +40 draw calls with 3 Fire Bolts and a Thunder alive (about 3%); fps unchanged at the 121 cap.
+- **Test fix**: menutest's "Save Game writes the save" still checked `user://save.json` after the test sandbox. It now uses `SaveGame.PATH`. The earlier pass came from a placeholder file at the real path.
+- **Not checked**: the web build in a browser; a fireball seen from directly behind; the thunder flash is still bright.
+
 ## 2026-12-10: Livelier spell visuals; tests sandboxed (deployed `docs/index-37d810d.pck`) (owner: "make magic more dynamic as well" ... "visuals i mean")
 
 Built by the Sonnet builder, reviewed here. Damage, costs, cooldowns and aiming are unchanged.
