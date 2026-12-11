@@ -4,6 +4,8 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
+**How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes.
+
 **Open with the owner (2026-12-09):** the owner reported the **web version "very laggy and buggy"**. Lag: the web build now starts on Medium (Low on integrated graphics) instead of High, see below; not measured in a visible browser yet (the app's browser pane is throttled when hidden). **Bugs reported 2026-12-10 and fixed** (see the newest entry): lean after sliding, no hit reaction, enemy health bars not moving, blocking. Ask whether anything else on the web still feels wrong. A **Windows .exe** is now an export preset (`build/win/Isekai.exe`, not committed); offer it as the main way to play.
 
 Fantasy townspeople: done (see the newest entry). Next for them: more outfits need the paid source tier or Blender-made ones; a child model; the player is still VRoid.
