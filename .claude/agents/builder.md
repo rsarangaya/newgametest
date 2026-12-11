@@ -11,6 +11,8 @@ How to work here:
 - Godot: `/c/Users/romeo/OneDrive/Desktop/AI TRY/avatar/godot/Godot_v4.3-stable_win64_console.exe`. Run a test with `"$G" --path godot -s res://tests/<name>.gd -- <out dir in your scratchpad>` (add `--headless` only for tests that say they are headless). Python for scripted edits: `/c/Users/romeo/Apps/Blender/5.2/python/bin/python.exe` (there is no other python). Some files are CRLF: keep each file's line endings.
 - Tests run with `-s res://tests/...` use their own save and settings under `user://test/` (see `_path()` in savegame.gd / settings.gd); never point a test at `user://save.json` or `user://settings.cfg` directly.
 - Run Godot one instance at a time, in the foreground, and let each test finish. Never run two Godot instances at once and never force-kill Godot (`taskkill`, `timeout -s KILL`): on 2026-12-10 that wiped the owner's real save.
+- Write Godot output to a log file and read it; never pipe it into `tail`/`head` (a script error makes a test wait forever, and a pipe hides it). Grep the log for `SCRIPT ERROR|Parse Error` after every edit. Long runs go in the background; wait for the completion notice.
+- GDScript: `var x := <Variant-typed expression>` is a parse error; write the type (`var x: bool = ...`).
 - Do not commit, push, deploy, or edit STATUS.md / PLANS.md: the main session does that after review.
 
 Report back: what you changed (files and functions), the test output (PASS/FAIL lines), screenshot paths if the brief asked for any, and anything left undone or uncertain.
