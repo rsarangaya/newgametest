@@ -32,6 +32,8 @@ const ACTIONS := {
 static var libs := {}           # skeleton kind (bone count) -> clip library with the posture fix for that kind of body
 var lib: AnimationLibrary = null
 
+const JOG_V := 5.85                 # measured with tests/movetrace.gd: the planted foot moves back at the ground speed at these
+const SPRINT_V := 8.65
 const ARM_DOWN := 1.35            # radians from the file's T-pose down to hanging arms
 
 const BONES := {                   # Godot's humanoid profile names (the models are retargeted on import, see godot/retarget/)
@@ -96,6 +98,14 @@ var was_air := false
 var was_proc := false               # last frame was a procedural pose (slide, climb, mantle)
 var land_t := 9.0
 var turn_rate := 0.0
+var face_goal := 0.0                # where the body is turning to (the yaw spring's target)
+var face_vel := 0.0                 # the yaw spring's angular speed, rad/s
+var loco := ""                      # the locomotion clip in use (kept while coasting to a stop, so no Walk/Idle chain)
+var lean_roll := 0.0                # body lean (rad): into turns, forward when accelerating or sprinting, back when braking
+var lean_pitch := 0.0
+var acc_f := 0.0                    # smoothed acceleration along the facing, m/s^2
+var prev_hs := 0.0
+var last_blend := 0.0               # the crossfade (s) of the latest clip change, for tests/movetrace.gd
 
 func setup(scene: PackedScene, height_scale := 1.0) -> void:
 	top_level = true
@@ -325,6 +335,7 @@ func _fill(slot: Node3D, model: String) -> void:
 func _play(clip: String, blend: float, speed: float) -> void:
 	if ap.current_animation != clip:
 		ap.play(clip, blend)
+		last_blend = blend
 	ap.speed_scale = speed
 
 # pick the clip for this frame; returns false when a procedural pose should drive the skeleton instead
@@ -370,16 +381,36 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 		_play("Idle_Shield", 0.12, 1.0)                   # shield up (UAL2); a sword-only guard is the GUARD overlay
 		return true
 	var combat = driver.get("combat")
+	# The clip follows the speed the keys ask for (the player's move_target), not the speed so far: a start goes Idle -> Jog at once
+	# instead of passing through Walk, and a stop keeps the stride until it is nearly still instead of stepping down through
+	# Walk to Idle. Drivers without move_target (townsfolk) go by their speed as before.
+	var tgt = driver.get("move_target")
+	var ref := hs
+	var keep := false
+	if tgt != null:
+		if float(tgt) > 0.1:
+			ref = float(tgt)
+		elif hs >= 0.35 and loco != "":
+			keep = true
 	if crouch > 0.5:
+		loco = ""
 		_play("Crouch_Fwd" if hs > 0.5 else "Crouch_Idle", 0.2, maxf(hs / 1.6, 0.7))
-	elif hs < 0.35:
+	elif not keep and ref < 0.35:
+		loco = ""
 		_play("Sword_Idle" if combat else "Idle", 0.25, 1.0)
-	elif hs < 2.7:
-		_play("Walk_Formal" if gait == "elderly" else "Walk", 0.2, hs / (1.0 if gait == "elderly" else 1.45))
-	elif hs < 6.9:
-		_play("Jog_Fwd", 0.2, hs / 4.3)
 	else:
-		_play("Sprint", 0.2, hs / 7.4)
+		if not keep:
+			loco = "Walk_Formal" if (ref < 2.7 and gait == "elderly") else ("Walk" if ref < 2.7 else ("Jog_Fwd" if ref < 6.9 else "Sprint"))
+		var nominal := 1.0 if gait == "elderly" else 1.45     # ground speed (m/s) at which each clip's feet match the floor
+		var fl := 0.0
+		match loco:
+			"Jog_Fwd":
+				nominal = JOG_V
+				fl = 2.4
+			"Sprint":
+				nominal = SPRINT_V
+				fl = 4.0
+		_play(loco, 0.22 if loco != "Sprint" else 0.25, maxf(hs, fl) / nominal)
 	return true
 
 func _find(n: Node, cls: String) -> Node:
@@ -453,8 +484,10 @@ func _process(dt: float) -> void:
 	if not started:
 		started = true
 		face = driver.yaw
+		face_goal = face
 	# facing
-	var want := face
+	var want := INF                                            # INF: nothing asks for a new facing
+	var fast := false                                          # attacks and dodges turn the body sharply: the sprung turn is for walking
 	if stn == P.MANTLE:
 		var d: Vector3 = driver.m_to - driver.m_from
 		if Vector2(d.x, d.z).length() > 0.05:
@@ -465,13 +498,38 @@ func _process(dt: float) -> void:
 	elif driver.get("face_dir") is Vector3 and (driver.get("face_dir") as Vector3).length() > 0.1:
 		var fd: Vector3 = driver.get("face_dir")
 		want = atan2(-fd.x, -fd.z)
+		fast = true
+	elif stn == P.GROUND and driver.get("wish") is Vector3 and (driver.get("wish") as Vector3).length() > 0.1 and float(driver.get("roll_t")) <= 0.0:
+		var wv: Vector3 = driver.get("wish")                   # turn toward where the keys point, not where the body has got to
+		want = atan2(-wv.x, -wv.z)
 	elif hs > 0.5:
 		want = atan2(-v.x, -v.z)
+	if want == INF:
+		if absf(face_vel) < 0.05:
+			face_goal = face                                   # at rest: take the facing as it is (a test or a cutscene may set `face`)
+	else:
+		face_goal = want
+	var w := 24.0 if (fast or action_left > 0.0) else 17.0     # the yaw is a critically damped spring: eases out of rest, no jump
 	var f0 := face
-	face = lerp_angle(face, want, 1.0 - exp(-dt * 12.0))
+	var sub := maxi(1, ceili(dt / 0.006))
+	var h := dt / sub
+	for i in sub:
+		var d := angle_difference(face, face_goal)
+		face_vel += (w * w * d - 2.0 * w * face_vel) * h
+		face = wrapf(face + face_vel * h, -PI, PI)
+	face_vel = clampf(face_vel, -22.0, 22.0)
 	turn_rate = lerpf(turn_rate, angle_difference(f0, face) / maxf(dt, 0.001), 1.0 - exp(-dt * 8.0))
 	var turn := clampf(turn_rate * 0.06, -0.18, 0.18)          # lean into the turn by how fast we turn, a little
-	rotation = Vector3(0, face, 0)
+	# body lean: into turns (roll), forward with speed and when pushing off, back when braking (the settle on a stop)
+	var lean_on := 1.0 if (stn == P.GROUND and action_left <= 0.0 and not holding and float(driver.crouch_amt) < 0.3) else 0.0
+	acc_f = lerpf(acc_f, (hs - prev_hs) / maxf(dt, 0.001), 1.0 - exp(-dt * 6.0))
+	prev_hs = hs
+	var sp_k := clampf(hs / 6.0, 0.0, 1.0)
+	var want_roll := clampf(turn_rate * 0.018, -0.1, 0.1) * sp_k * lean_on
+	var want_pitch := (-0.025 * sp_k - 0.06 * clampf((hs - 6.5) / 2.3, 0.0, 1.0) - clampf(acc_f * 0.0025, -0.07, 0.07) * (1.0 if hs > 0.3 or absf(acc_f) > 4.0 else 0.0)) * lean_on
+	lean_roll = lerpf(lean_roll, want_roll, 1.0 - exp(-dt * 9.0))
+	lean_pitch = lerpf(lean_pitch, want_pitch, 1.0 - exp(-dt * 9.0))
+	basis = Basis(Vector3.UP, face) * Basis(Vector3.RIGHT, lean_pitch) * Basis(Vector3.BACK, lean_roll)
 	# landing squash
 	var lc = driver.get("land_clock")
 	if lc != null and float(lc) < dt * 1.5 and float(driver.get("land_speed")) > 2.5:

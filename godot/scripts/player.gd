@@ -9,7 +9,8 @@ const JUMP_V := 6.6
 const RUN := 6.2
 const SPRINT := 8.8
 const CROUCH_SPD := 3.4
-const ACCEL := 12.0
+const ACCEL := 12.0                     # ground acceleration (x speed), eased in over the first EASE_IN seconds of a push (~0.17 s to run speed)
+const EASE_IN := 0.1
 const FRICTION := 7.5
 const STOP_SPEED := 3.0
 const AIR_ACCEL := 60.0
@@ -54,6 +55,8 @@ var cur_pos := Vector3.ZERO
 var wish := Vector3.ZERO
 var inp := Vector2.ZERO
 var crouch_amt := 0.0
+var move_target := 0.0                  # the ground speed the keys ask for (0: none), read by character.gd to pick the locomotion clip
+var move_t := 0.0                       # seconds the move keys have been held (the ease-in)
 var event_name := ""
 var event_t := 0.0
 var shape: CapsuleShape3D
@@ -331,7 +334,13 @@ func _ground(dt: float, ch: bool, ctap: bool) -> void:
 		target *= 0.15
 	_friction(dt, FRICTION)
 	if wish.length() > 0.01:
-		_accel(wish.normalized(), target * minf(wish.length(), 1.0), ACCEL, dt)
+		move_t += dt
+		move_target = target * minf(wish.length(), 1.0)
+		var ease_k := lerpf(0.45, 1.0, clampf(move_t / EASE_IN, 0.0, 1.0))     # no jolt: the push builds up over the first moments
+		_accel(wish.normalized(), move_target, ACCEL * ease_k, dt)
+	else:
+		move_t = 0.0
+		move_target = 0.0
 	var hs := hspeed()
 	if hs > 1.0:                                     # footsteps: stride grows with speed
 		step_d += hs * dt

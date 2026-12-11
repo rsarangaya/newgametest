@@ -34,8 +34,11 @@ func launch(from: Vector3, dir: Vector3) -> void:
 	global_position = from
 	vel = dir.normalized() * speed
 	var col: Color = COLORS.get(kind, Color.WHITE)
-	if kind == "arrow":                                    # the real arrow, tip first (the model's tip sits at its origin, shaft along +Z)
-		add_child(ARROW.instantiate())
+	if kind == "arrow":                                    # the real arrow, head first (turned round and moved so the tip sits at the origin, shaft trailing along +Z)
+		var ar: Node3D = ARROW.instantiate()
+		ar.rotation.y = PI                                     # the glb has the head at +Z (0.48 m out) and the fletching at the origin: turn it round so the head leads
+		ar.position.z = 0.48
+		add_child(ar)
 		var charged := pierce and speed >= 50.0            # Charged Shot: a brighter, longer streak
 		var sk := MeshInstance3D.new()
 		sk.mesh = SFX.streak(3.6 if charged else 1.5, 0.11 if charged else 0.04,
@@ -63,28 +66,20 @@ func _add_quad(parent: Node3D, size: float, mat: Material) -> MeshInstance3D:
 	parent.add_child(mi)
 	return mi
 
-# a comet of flame: a hot round head and three ragged plumes streaming back along the flight (shader flames that flicker and
-# lick, not spheres), with flame tongues, embers and a little smoke left in the air behind
+# a ball of fire with a tail: one round, boiling head (shaders/fireball.gdshader) and one continuous ribbon that starts inside it
+# and thins to a wisp behind (shaders/fireball_trail.gdshader), a few embers and a thread of smoke peeling off. Few draws, no lights.
 func _fire_visual() -> void:
-	var back := -vel.normalized()
-	_add_quad(self, 1.7, SFX.add_mat(Color(1.0, 0.35, 0.05, 0.14)))
-	var plumes := ["muzzle_03", "flame_05", "muzzle_04"]
-	for i in 3:
-		var side := back.cross(Vector3.UP).normalized() * (i - 1) * 0.35
-		var f := _add_quad(self, 1.0, SFX.fire_mat(0.0, 0.8 + 0.06 * i, 3.0 + i * 0.6, 0.0, (back + Vector3(0, 0.5, 0) + side).normalized(), plumes[i], 0.0, 0.3))
-		var h := 1.7 - i * 0.25
-		f.scale = Vector3(0.55 - i * 0.08, h, 1.0)
-		f.position = Vector3(0, 0, 0.42 * h)
-	var head := _add_quad(self, 0.8, SFX.fire_mat(1.0, 1.25, 4.0, 0.0))
-	_pulse.append([head, 1.0, 0.12, 21.0])
-	_add_quad(self, 1.5, SFX.fire_mat(1.0, 1.1, 3.0, 0.0, Vector3.ZERO, "fire_01", 2.0, 0.9, 1.5))   # a drawn billow round the head
-	_add_quad(self, 1.3, SFX.tex_mat("star_06", Color(1.0, 0.7, 0.3, 0.8), 1.0, 1.5, 0.0))     # a hot glint round the head
-	var e := SFX.particles(self, global_position, 8, 0.5, SFX.tex_mat("flare_01", Color(1.0, 0.65, 0.2), 1.0, 0.0, 1.0), 0.16, 0.4, 1.5, Vector3(0, 1.0, 0), "shrink", Vector3(0, 0, 1), 35.0, false)
+	var head := _add_quad(self, 1.7, SFX.fireball_mat(1.05, 1.6, 0.9))
+	_pulse.append([head, 1.0, 0.06, 19.0])
+	var tail := MeshInstance3D.new()
+	tail.mesh = SFX.quad_wh(1.5, 3.8)
+	tail.material_override = SFX.fire_trail_mat()
+	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tail.position = Vector3(0, 0, 1.9)                      # runs from the ball (z 0) back along the flight
+	add_child(tail)
+	var e := SFX.particles(self, global_position, 6, 0.55, SFX.tex_mat("spark_06", Color(1.0, 0.6, 0.2, 0.8), 1.0, 0.0, 1.0), 0.14, 0.2, 0.8, Vector3(0, 1.0, 0), "shrink", Vector3(0, 0, 1), 25.0, false)
 	e.local_coords = false
-	var t := SFX.particles(self, global_position, 8, 0.5, SFX.tongue_mat("muzzle_02"), 0.5, 0.2, 0.8, Vector3(0, 1.8, 0), "shrink", Vector3(0, 0, 1), 30.0, false)
-	t.mesh = SFX.quad_wh(0.3, 0.5)
-	t.local_coords = false
-	var sm := SFX.particles(self, global_position, 4, 0.9, SFX.cloud_mat(Color(0.2, 0.17, 0.15), 0.5, 0.0, 0.8, "smoke_02"), 0.55, 0.2, 0.6, Vector3(0, 0.9, 0), "puff", Vector3(0, 0, 1), 30.0, false)
+	var sm := SFX.particles(self, global_position, 3, 0.9, SFX.cloud_mat(Color(0.2, 0.17, 0.15), 0.3, 0.0, 0.8, "smoke_02"), 0.5, 0.2, 0.5, Vector3(0, 0.8, 0), "puff", Vector3(0, 0, 1), 25.0, false)
 	sm.local_coords = false
 
 # a spinning crystal cluster (ice shader: rim light, glints, cracks), cold vapour and glitter streaming off it

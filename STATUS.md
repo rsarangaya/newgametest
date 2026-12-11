@@ -20,6 +20,42 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-11: One fireball with a trail, smoother movement, arrows head first (deployed `docs/index-a74c163.pck`) (owner: "Fireball should look like a ball of fire with trail, not like separate fires stuck together" (with a reference image); "make the movement smoother please ... just feels stiff"; "arrows look like are backwards")
+
+Built by the Sonnet builder (stopped once by a usage limit, then resumed), reviewed here.
+- **Fireball**
+  - New `shaders/fireball.gdshader` (the head) and `shaders/fireball_trail.gdshader` (the tail).
+  - The head is one camera-facing quad: a radial falloff torn by domain-warped noise, ramping white, yellow, orange, red; it pulses, and its `age` burns it out to smoke.
+  - The trail is one ribbon from the ball back along the flight, facing the camera, tapering and cooling to the tail, with no hard seam.
+  - `projectile.gd` `_fire_visual` is now head + tail + 6 embers + 3 smoke puffs: 4 draws, down from about 10.
+  - The impact is now one fireball that swells and burns down to smoke (`SFX.fireball()`), not a cluster of flames.
+  - Seen from the side it matches the reference. The tail is smoother than the reference (no yellow flecks).
+- **Arrows**: `arrow.glb` has its head at +Z (0.48 m) and its fletching at the origin; the old code assumed the opposite. The instance is now turned 180° and shifted, so normal shots, Multishot and Charged Shot all fly head first.
+- **Movement**
+  - New `tests/movetrace.gd` records every frame at a fixed 120 fps.
+  - What it found:
+    - the facing snapped up to 17° in one frame;
+    - starts and stops chained Idle to Walk to Jog, which popped;
+    - the feet slid (Jog clip speed wrong by 36%, Sprint by 17%);
+    - the body never leaned.
+    - Rig and camera had no jitter.
+  - Fixes in `player.gd`:
+    - a push eases in over 0.1 s (`EASE_IN`, `move_t`, `move_target`);
+    - jump, sprint, friction, slide and parkour are unchanged.
+  - Fixes in `character.gd`:
+    - facing is a critically damped spring that follows the keys (max 9.5° per frame);
+    - Idle to Jog with a 0.22 s blend, and Jog to Idle with 0.25 s;
+    - clip speeds corrected to Jog 5.85 and Sprint 8.65, so foot slip is about 1.0;
+    - the body leans into turns (about ±4–5°), tilts forward when sprinting (−6.7°) and leans back on braking.
+  - Fix in `cam.gd`: the third-person camera follows with a slight lag (snaps on big jumps and in first person).
+  - Run: 125 ms → 158 ms to 95% speed (a smoother start). The body still reverses its velocity faster than it turns on a 180, a small skate kept for responsiveness.
+- **Frame rate**: at the spell test spot this build raised fps from 87 idle / 66 mid-effect (the previous commit) to 107 / 90.
+  - The drop since before the HUD (about 120) is the new HUD: about +130 draw calls, mostly the minimap drawn every frame.
+  - The minimap is rebuilt as a pre-drawn texture in the environment redo, which should win it back. envshots: 116–121 fps.
+- **Tests**: hudtest, aimtest, artstest, combatfx, bugfixes, interiortest, guildtest, menutest and classtest pass.
+- **Assets for the next step**: the Quaternius **Medieval Village MegaKit** (Standard, CC0) is downloaded to the scratchpad. It came from OpenGameArt (posted by Quaternius) because itch.io's download needs a browser. It has 176 glTF models, mostly modular building pieces. Not imported yet.
+- **Next**: the environment redo (PLANS "Environment redo"), then the bag and the Item Box.
+
 ## 2026-12-10: New HUD: round skill icons, player and target frames, round minimap (deployed `docs/index-690658b.pck`) (owner: "remove the instructions top left, thats where the quests are going to go"; "icons for spells/skills need to be circle and have cool icons"; "UI in general needs to be better more organized and more helpful")
 
 Built by the Sonnet builder; a parse error that hung its test (`var free :=` in hud.gd) was fixed and the build finished in review here.

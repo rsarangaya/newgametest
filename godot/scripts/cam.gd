@@ -14,6 +14,8 @@ var dip_v := 0.0
 var roll := 0.0
 var dist := 3.4
 var bob := 0.0
+var follow := Vector3.ZERO                  # the smoothed pivot position (third person)
+var follow_ok := false
 var watch: Node3D = null                   # ?watch=n: look at NPC n from the side (checking animation)
 var close := 0.0                          # ?close=1 pulls the camera in (screenshots of the character)
 
@@ -31,6 +33,17 @@ func _process(dt: float) -> void:
 	if rig:
 		rig.visible = not first
 	var p: Vector3 = player.vis_pos()
+	# third person: the pivot follows a little behind on the ground plane (rate 22/s: ~0.3 m at a run), so starts, stops and
+	# turns do not jerk the picture; first person, big jumps (respawn, doors) and the height follow exactly
+	if first or not follow_ok or Vector2(p.x - follow.x, p.z - follow.z).length() > 3.0:
+		follow = p
+		follow_ok = true
+	else:
+		var k := 1.0 - exp(-minf(dt, 1.0 / 20.0) * 22.0)
+		follow.x = lerpf(follow.x, p.x, k)
+		follow.z = lerpf(follow.z, p.z, k)
+		follow.y = p.y
+	p = follow
 	var hs: float = player.hspeed()
 	var stn: int = player.st
 	if player.impact > 0.0:

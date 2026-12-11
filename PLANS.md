@@ -255,6 +255,7 @@ The anime cel look stays. Humans are **VRoid** models, which suit an anime iseka
 
 | Use | Pack | Licence | Notes |
 |---|---|---|---|
+| Town buildings, walls, props (downloaded 2026-12-11, for the environment redo) | [Quaternius Medieval Village MegaKit](https://quaternius.com/packs/medievalvillagemegakit.html), Standard tier (via [OpenGameArt](https://opengameart.org/content/medieval-village-megakit)) | CC0 | 176 glTF models, mostly modular building pieces (walls, floors, roofs, doors, balconies, overhangs) plus props; import only what is used |
 | Spell effect textures (in use since 2026-12-10) | [Kenney Particle Pack](https://kenney.nl/assets/particle-pack) (via [Calinou/kenney-particle-pack](https://github.com/Calinou/kenney-particle-pack)) | CC0 | 24 of its 80 textures, at 256 px, in `godot/assets/vfx/` (licence file alongside) |
 | Humans (player, NPCs) | VRoid sample models via [madjin/vrm-samples](https://github.com/madjin/vrm-samples) | CC0 (HairSample M/F, Shibu, Vita, Vivi, Victoria); AvatarSample A–C: pixiv terms (free in games, no credit, do not resell the files) | Already in use |
 | More human races (elves, demons, goth) | [VRoid Studio CC0 models (OpenGameArt)](https://opengameart.org/content/vroid-studio-cc0-models) | CC0, released by pixiv | VRM 0.x; AvatarSample D–G, D Darkness, base male and female, hair samples. Tagged elf and demon |

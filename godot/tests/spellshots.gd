@@ -130,6 +130,21 @@ func _run() -> void:
 		side.make_current()
 		await wait(0.25)
 		await shot("flight_" + kind)
+		if kind == "fire":                                  # the fireball from three sides, and at gameplay distance
+			var o: Vector3 = pr.global_position
+			for v in [["side", Vector3(4.2, 0.3, 1.8), Vector3(0, 0, 1.6)], ["back34", Vector3(2.6, 1.1, 5.0), Vector3(0, 0, 0.5)],
+					["front", Vector3(1.9, 0.5, -4.0), Vector3(0, 0, 0.6)], ["far", Vector3(1.5, 1.7, 8.5), Vector3(0, 0, -1.0)]]:
+				side.fov = 55.0 if v[0] != "far" else 60.0
+				side.global_position = o + v[1]
+				side.look_at(o + v[2], Vector3.UP)
+				await wait(0.12)
+				await shot("fireball_" + v[0])
+		if kind == "arrow":                                 # a close-up of the arrow: the head must lead
+			side.fov = 40.0
+			side.global_position = pr.global_position + Vector3(1.1, 0.15, 0.4)
+			side.look_at(pr.global_position + Vector3(0, 0, 0.25), Vector3.UP)
+			await wait(0.1)
+			await shot("arrow_close")
 		pr.queue_free()
 	# close-ups of the impacts: 0.1 s, 0.4 s and 1.2 s after
 	var SFX = load("res://scripts/spellfx.gd")

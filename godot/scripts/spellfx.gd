@@ -7,6 +7,8 @@ extends RefCounted
 const FX := preload("res://scripts/fx.gd")
 const BEAM := preload("res://shaders/beam.gdshader")
 const FIRE := preload("res://shaders/fire.gdshader")
+const FIREBALL := preload("res://shaders/fireball.gdshader")
+const FIRETRAIL := preload("res://shaders/fireball_trail.gdshader")
 const CLOUD := preload("res://shaders/cloud.gdshader")
 const SPARKLE := preload("res://shaders/sparkle.gdshader")
 const ICE := preload("res://shaders/ice.gdshader")
@@ -186,6 +188,44 @@ static func fire_mat(roundness := 0.0, heat := 1.0, speed := 2.6, smoky := 0.5, 
 		m.set_shader_parameter("zoom", zoom)
 		m.set_shader_parameter("spin", spin)
 	return m
+
+# the round fire of the Fire Bolt's head and its impact (shaders/fireball.gdshader); one per quad (it has its own seed and age)
+static func fireball_mat(heat := 1.0, speed := 1.6, edge := 0.9) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = FIREBALL
+	m.set_shader_parameter("seed", randf() * 10.0)
+	m.set_shader_parameter("heat", heat)
+	m.set_shader_parameter("speed", speed)
+	m.set_shader_parameter("edge", edge)
+	return m
+
+# the Fire Bolt's one continuous tail (shaders/fireball_trail.gdshader), shared by every bolt in flight
+static func fire_trail_mat() -> ShaderMaterial:
+	if not _mats.has("firetrail"):
+		var m := ShaderMaterial.new()
+		m.shader = FIRETRAIL
+		_mats["firetrail"] = m
+	return _mats["firetrail"]
+
+# one fireball that swells from `from` to `to` m across, burns out into dark smoke over `life` s and then goes
+static func fireball(host: Node, at: Vector3, from: float, to: float, life: float, delay := 0.0, heat := 1.15) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = quad(1.0)
+	var m := fireball_mat(heat, 1.8, 1.0)
+	m.set_shader_parameter("fade", 0.0 if delay > 0.0 else 1.0)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(mi)
+	mi.global_position = at
+	mi.scale = Vector3.ONE * from
+	var tw := mi.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.tween_callback(func(): m.set_shader_parameter("fade", 1.0))
+	tw.tween_property(mi, "scale", Vector3.ONE * to, life * 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.parallel().tween_property(mi, "global_position:y", at.y + to * 0.18, life).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_method(func(v: float): m.set_shader_parameter("age", v), 0.0, 1.0, life)
+	tw.tween_callback(mi.queue_free)
 
 # the shared flame for particles (tongues in a trail or a burst)
 static func tongue_mat(shape := "muzzle_03") -> ShaderMaterial:
@@ -466,31 +506,18 @@ static func ripple(host: Node, at: Vector3, col: Color, from := 0.3, to := 1.3, 
 
 # ---------- impacts ----------
 
-# a fireball that billows up into flames and smoke, flying embers, a scorch with a few flames still burning on it
+# one fireball that billows out and burns down to smoke, flying embers, a scorch on the ground
 static func fire_impact(host: Node, p: Vector3, caster: Node) -> void:
 	var g := ground(host, p)
 	FX.flash(host, p, Color(1.0, 0.9, 0.55), 1.8, 0.12)
 	tex_flash(host, p, "light_03", Color(1.0, 0.5, 0.15, 0.8), 4.2, 0.35, 0.3)              # the blast's shock ring
 	tex_flash(host, p, "star_09", Color(1.0, 0.8, 0.4, 0.9), 3.4, 0.16, 0.5, 1.5)            # and its hot flash
 	FX.ring(host, g, Color(1.0, 0.5, 0.15), 2.2, 0.35)
-	flame(host, p, 0.8, 3.0, 0.5, 0.65, 1.0, 1.0, 0.0, 1.15, 0.7)                        # the fireball itself
-	flame(host, p, 1.0, 3.6, 0.5, 0.7, 1.0, 1.0, 0.0, 1.1, 0.7, "fire_01", 1.2, 0.9)        # with a drawn billow over it
-	flame(host, p + Vector3.UP * 0.3, 0.7, 2.8, 0.8, 0.6, 1.0, 1.0, 0.05, 1.0, 0.7, "fire_02", -1.8, 0.9)
-	var tongues := ["muzzle_01", "muzzle_03", "flame_05", "muzzle_04", "flame_06"]
-	for i in 5:                                                                  # tongues billowing up round it
-		var a := randf() * TAU
-		var at := p + Vector3(cos(a), 0, sin(a)) * randf_range(0.2, 0.7)
-		flame(host, at, 0.5, randf_range(1.3, 1.9), randf_range(0.7, 1.4), randf_range(0.55, 0.9), 0.15, 1.5, i * 0.03, 1.0, 0.6, tongues[i], 0.0, 0.3)
-	var t := particles(host, p, 10, 0.6, tongue_mat("muzzle_02"), 0.5, 2.0, 5.0, Vector3(0, 3.0, 0), "shrink", Vector3.UP, 75.0, true, 1.5)
-	t.mesh = quad_wh(0.45, 0.75)
+	fireball(host, p, 0.9, 3.4, 0.85)                                              # one fireball that billows out and burns down to smoke
+	fireball(host, p + Vector3.UP * 0.25, 0.6, 2.4, 0.7, 0.04, 1.0)                # a second layer inside it, so the surface rolls
 	embers(host, p, Color(1.0, 0.65, 0.2), 10, 6.5)
 	smoke(host, p + Vector3.UP * 0.4, 4, 0.8)
 	decal(host, g, Color(0.05, 0.03, 0.03, 0.85), 1.5, 4.0, false, "scorch_02")        # a scorched mark
-	for i in 4:                                                                  # a few small flames left burning on the ground
-		var a := randf() * TAU
-		var at := g + Vector3(cos(a), 0, sin(a)) * randf_range(0.1, 0.75)
-		var s := randf_range(0.55, 0.85)
-		flame(host, at + Vector3.UP * s * 0.55, s * 0.5, s, 0.1, randf_range(1.2, 1.7), 0.0, 1.4, 0.15 + i * 0.05, 0.9, 0.5, tongues[i], 0.0, 0.5)
 	feel(caster, Color(1.0, 0.5, 0.15), 0.3, 0.1)
 
 # frost spreading over the ground: cracks and feathery spokes grow out from `at`, hold, then fade over `life` s
