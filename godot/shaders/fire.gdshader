@@ -15,6 +15,10 @@ uniform float upright : hint_range(0.0, 1.0) = 1.0;
 uniform float smoky = 0.5;                              // how far the burnt-out end goes to grey smoke
 uniform float fade = 1.0;
 uniform vec3 axis = vec3(0.0);                          // stretch the flame along this world direction (0: use `upright`)
+uniform sampler2D shape : source_color, filter_linear;  // a hand-drawn flame (assets/vfx): its outline replaces the teardrop
+uniform float use_shape : hint_range(0.0, 1.0) = 0.0;   // how much of the outline comes from the drawing (0 none, 1 all)
+uniform float zoom = 1.6;                               // the drawings sit small in their square: enlarge them
+uniform float spin = 0.0;                               // turn the shape (round billows), radians per second
 
 varying float vseed;
 
@@ -34,6 +38,20 @@ void fragment() {
 	float tear = 1.0 - length(vec2(p.x * mix(1.0, 1.0 + up * 1.9, 1.0 - roundness), (p.y + 0.25) * mix(0.62, 0.95, roundness)));
 	float lick = (n - 0.5) * 1.15 + (n2 - 0.5) * 0.5 * up;
 	float f = tear + lick * mix(0.6 + up * 0.7, 0.75, roundness) - age * 0.9;
+	if (use_shape > 0.01) {
+		// the drawn flame gives the outline (wobbled by the noise so it still licks); a shrunken copy of it is the hot core
+		float ang = TIME * spin + vseed * 6.0 * step(0.001, abs(spin));
+		vec2 q = vec2(p.x, -p.y + 0.15) / zoom;
+		q = vec2(cos(ang) * q.x - sin(ang) * q.y, sin(ang) * q.x + cos(ang) * q.y);
+		vec2 w = (vec2(n, n2) - 0.5) * (0.07 + 0.1 * up * (1.0 - roundness));
+		vec2 uv = q * 0.5 + 0.5 + w;
+		vec4 ts = texture(shape, uv);
+		vec4 tc = texture(shape, (uv - 0.5) * 1.55 + 0.5);
+		float m = ts.r * ts.a;
+		float core = tc.r * tc.a;
+		float ft = m * 0.75 + core * 0.55 - 0.12 + (n - 0.5) * 0.35 - up * 0.18 * (1.0 - roundness) - age * 0.9;
+		f = mix(f, ft, use_shape);
+	}
 	// heat ramp
 	vec3 deep = vec3(0.55, 0.03, 0.0);
 	vec3 orange = vec3(1.0, 0.36, 0.03);

@@ -20,6 +20,23 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-10: Kenney's particle textures in the spells (deployed `docs/index-bb5041d.pck`) (owner: "can you find assets online that look good" -> chose Kenney)
+
+Built by the Sonnet builder, reviewed here.
+- **Assets:** the [Kenney Particle Pack](https://kenney.nl/assets/particle-pack) (CC0), downloaded from Calinou's Godot packaging.
+  - 24 textures at 256 px in `godot/assets/vfx/` (980 KB with imports), plus `LICENSE-kenney-particle-pack.txt`.
+  - Fire: fire, muzzle, flame. Flares: flare, star, light. Smoke and scorch: smoke, scorch. Thunder: spark. Holy and ki: magic, twirl.
+- **New shader `shaders/tex_fx.gdshader`:** a tinted textured billboard (or flat on the ground) with spin and twinkle. No vertex colours, so no GL black-colour issue.
+- **`fire.gdshader`:** mixes a drawn flame shape into the procedural flame (`shape`, `use_shape`, `zoom`, `spin`).
+- **`cloud.gdshader`:** takes an optional drawn puff shape.
+- **`spellfx.gd`:** `vfx()`, `tex_mat()`, `tex_flash()`, `tex_flat()`. Embers, smoke, mist and sparkles are textured.
+- **Fire:** the impact has a drawn billow, a shock ring, a flash and a scorch mark; the bolt has drawn plumes and a hot glint.
+- **Ice:** glints, drawn vapour and frost spokes.
+- **Ki:** spinning swirls.
+- **Thunder and holy:** got sparks, a star and a scorch mark, but they are barely changed because their flashes already wash out.
+- **Results:** fire clearly better (a ragged billow and a real scorch mark); ice and ki a little. fps and draws unchanged.
+- **Next:** the HUD and UI rework and the bag/Item Box (see PLANS "HUD and UI" and "Inventory and equipment"). Round skill icons need an icon set; asked the owner about game-icons.net (CC BY 3.0, needs credits).
+
 ## 2026-12-10: Elements that look like elements (deployed `docs/index-d57ceee.pck`) (owner: "fire and other elements need to look more like the elements. fireball just looks like a red orb")
 
 Built by the Sonnet builder, reviewed here from close-ups.

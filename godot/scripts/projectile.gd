@@ -68,20 +68,23 @@ func _add_quad(parent: Node3D, size: float, mat: Material) -> MeshInstance3D:
 func _fire_visual() -> void:
 	var back := -vel.normalized()
 	_add_quad(self, 1.7, SFX.add_mat(Color(1.0, 0.35, 0.05, 0.14)))
+	var plumes := ["muzzle_03", "flame_05", "muzzle_04"]
 	for i in 3:
 		var side := back.cross(Vector3.UP).normalized() * (i - 1) * 0.35
-		var f := _add_quad(self, 1.0, SFX.fire_mat(0.0, 0.8 + 0.06 * i, 3.0 + i * 0.6, 0.0, (back + Vector3(0, 0.5, 0) + side).normalized()))
+		var f := _add_quad(self, 1.0, SFX.fire_mat(0.0, 0.8 + 0.06 * i, 3.0 + i * 0.6, 0.0, (back + Vector3(0, 0.5, 0) + side).normalized(), plumes[i], 0.0, 0.3))
 		var h := 1.7 - i * 0.25
 		f.scale = Vector3(0.55 - i * 0.08, h, 1.0)
 		f.position = Vector3(0, 0, 0.42 * h)
 	var head := _add_quad(self, 0.8, SFX.fire_mat(1.0, 1.25, 4.0, 0.0))
 	_pulse.append([head, 1.0, 0.12, 21.0])
-	var e := SFX.particles(self, global_position, 8, 0.5, SFX.add_mat(Color(1.0, 0.65, 0.2), 2), 0.05, 0.4, 1.5, Vector3(0, 1.0, 0), "shrink", Vector3(0, 0, 1), 35.0, false)
+	_add_quad(self, 1.5, SFX.fire_mat(1.0, 1.1, 3.0, 0.0, Vector3.ZERO, "fire_01", 2.0, 0.9, 1.5))   # a drawn billow round the head
+	_add_quad(self, 1.3, SFX.tex_mat("star_06", Color(1.0, 0.7, 0.3, 0.8), 1.0, 1.5, 0.0))     # a hot glint round the head
+	var e := SFX.particles(self, global_position, 8, 0.5, SFX.tex_mat("flare_01", Color(1.0, 0.65, 0.2), 1.0, 0.0, 1.0), 0.16, 0.4, 1.5, Vector3(0, 1.0, 0), "shrink", Vector3(0, 0, 1), 35.0, false)
 	e.local_coords = false
-	var t := SFX.particles(self, global_position, 8, 0.5, SFX.tongue_mat(), 0.5, 0.2, 0.8, Vector3(0, 1.8, 0), "shrink", Vector3(0, 0, 1), 30.0, false)
+	var t := SFX.particles(self, global_position, 8, 0.5, SFX.tongue_mat("muzzle_02"), 0.5, 0.2, 0.8, Vector3(0, 1.8, 0), "shrink", Vector3(0, 0, 1), 30.0, false)
 	t.mesh = SFX.quad_wh(0.3, 0.5)
 	t.local_coords = false
-	var sm := SFX.particles(self, global_position, 4, 0.9, SFX.cloud_mat(Color(0.2, 0.17, 0.15), 0.5), 0.55, 0.2, 0.6, Vector3(0, 0.9, 0), "puff", Vector3(0, 0, 1), 30.0, false)
+	var sm := SFX.particles(self, global_position, 4, 0.9, SFX.cloud_mat(Color(0.2, 0.17, 0.15), 0.5, 0.0, 0.8, "smoke_02"), 0.55, 0.2, 0.6, Vector3(0, 0.9, 0), "puff", Vector3(0, 0, 1), 30.0, false)
 	sm.local_coords = false
 
 # a spinning crystal cluster (ice shader: rim light, glints, cracks), cold vapour and glitter streaming off it
@@ -99,9 +102,10 @@ func _ice_visual() -> void:
 		sh.rotation.x = k[2]
 		_spin.add_child(sh)
 	_add_quad(self, 1.1, SFX.add_mat(Color(0.5, 0.85, 1.0, 0.35)))
-	var m := SFX.particles(self, global_position, 7, 0.7, SFX.cloud_mat(Color(0.85, 0.96, 1.0), 0.5, 0.3), 0.55, 0.1, 0.5, Vector3(0, -0.3, 0), "puff", Vector3(0, 0, 1), 40.0, false)
+	_add_quad(self, 1.5, SFX.tex_mat("star_06", Color(0.7, 0.92, 1.0, 0.8), 1.0, 1.0, 0.0))     # a cold glint at the tip
+	var m := SFX.particles(self, global_position, 7, 0.7, SFX.cloud_mat(Color(0.85, 0.96, 1.0), 0.55, 0.3, 0.8, "smoke_09"), 0.55, 0.1, 0.5, Vector3(0, -0.3, 0), "puff", Vector3(0, 0, 1), 40.0, false)
 	m.local_coords = false
-	var g := SFX.sparkles(self, global_position, Color(0.85, 0.98, 1.0), 10, 0.6, 0.2, 0.3, 1.2, Vector3(0, -3.0, 0), 60.0, Vector3(0, 0, 1), false)
+	var g := SFX.sparkles(self, global_position, Color(0.85, 0.98, 1.0), 10, 0.6, 0.3, 0.3, 1.2, Vector3(0, -3.0, 0), 60.0, Vector3(0, 0, 1), false)
 	g.local_coords = false
 
 # a swirling violet-and-white orb with an aura of energy wisps; it sends out a ripple every 0.15 s
@@ -110,6 +114,8 @@ func _ki_visual(col: Color) -> void:
 	m.shader = SFX.KI
 	m.set_shader_parameter("seed", randf() * 10.0)
 	_pulse.append([_add_quad(self, 1.9, m), 1.0, 0.08, 26.0])
+	_add_quad(self, 2.3, SFX.tex_mat("twirl_01", Color(0.6, 0.35, 1.0, 0.7), 1.0, 7.0, 0.0))     # drawn swirls turning round the orb
+	_add_quad(self, 1.8, SFX.tex_mat("twirl_03", Color(0.75, 0.55, 1.0, 0.6), 1.0, -10.0, 0.0))
 	var w := SFX.sparkles(self, global_position, Color(0.75, 0.5, 1.0), 10, 0.5, 0.22, 0.3, 1.2, Vector3.ZERO, 60.0, Vector3(0, 0, 1), false)
 	w.local_coords = false
 	var c := SFX.particles(self, global_position, 5, 0.6, SFX.cloud_mat(Color(0.55, 0.3, 1.0), 0.5, 0.3), 0.6, 0.2, 0.8, Vector3(0, 0.5, 0), "puff", Vector3(0, 0, 1), 40.0, false)

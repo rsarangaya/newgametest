@@ -172,7 +172,18 @@ Every registered adventurer has a rank on their guild card. Rank is earned, not 
 
 ### Inventory and equipment
 - Slots: main hand, off hand, head, body, hands, feet, cloak, two accessories.
-- Weight limit; the Item Box skill extends it. The armour look changes on the character, at least tinted pieces and attached items.
+- **Bag:** small, 20 slots, items stack.
+- **Item Box** (the player's cheat skill, owner 2026-12-10: "itembox cheat skill is unlimited"): unlimited storage, its own tab in the inventory window, with "Store all". It is given to the player for now; picking a cheat skill at the start comes later.
+- The armour look changes on the character: at least tinted pieces and attached items.
+
+### HUD and UI (owner 2026-12-10: "remove the instructions top left, that's where the quests are going to go"; "icons for spells/skills need to be circle and have cool icons instead of square with names"; "UI in general needs to be better, more organized and more helpful")
+Following common action-RPG and MMO practice: the centre stays clear for combat, the most important information sits closest to the character, and the screen carries less.
+- **Top left:** the quest tracker. The controls box is removed; the controls move to a Controls page in the Esc menu, plus short hints in context ("E Talk").
+- **Top right:** a round minimap with a compass, and gold under it.
+- **Bottom left:** the player frame. A round portrait, name, class and level, HP/MP/stamina bars and a thin XP bar.
+- **Bottom centre:** round skill buttons with an icon, a key badge and the MP/SP cost. A clock-sweep shows the cooldown, the button is dimmed when the cost can't be paid, and the ring is coloured by element. Hovering shows the name and description.
+- **Bottom right:** small round menu buttons with keys: Bag (I), Status (C), Map (M), Quests (J).
+- **Top centre:** a target frame (name, level, HP) when locked on or aiming. The system messages stay.
 
 ## Isekai tropes to build in
 
@@ -215,6 +226,7 @@ The anime cel look stays. Humans are **VRoid** models, which suit an anime iseka
 
 | Use | Pack | Licence | Notes |
 |---|---|---|---|
+| Spell effect textures (in use since 2026-12-10) | [Kenney Particle Pack](https://kenney.nl/assets/particle-pack) (via [Calinou/kenney-particle-pack](https://github.com/Calinou/kenney-particle-pack)) | CC0 | 24 of its 80 textures, at 256 px, in `godot/assets/vfx/` (licence file alongside) |
 | Humans (player, NPCs) | VRoid sample models via [madjin/vrm-samples](https://github.com/madjin/vrm-samples) | CC0 (HairSample M/F, Shibu, Vita, Vivi, Victoria); AvatarSample A–C: pixiv terms (free in games, no credit, do not resell the files) | Already in use |
 | More human races (elves, demons, goth) | [VRoid Studio CC0 models (OpenGameArt)](https://opengameart.org/content/vroid-studio-cc0-models) | CC0, released by pixiv | VRM 0.x; AvatarSample D–G, D Darkness, base male and female, hair samples. Tagged elf and demon |
 | Isekai outfits | Built in Blender: tunics, leather and plate armour pieces, cloaks, robes on the VRoid bodies (tools/blender) | Ours | VRoid's free "CLCT for FANTASY" items exist inside VRoid Studio, but their licence for reuse is unclear: avoid |
