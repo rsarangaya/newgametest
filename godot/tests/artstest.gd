@@ -4,6 +4,7 @@ extends SceneTree
 # during the cooldown does nothing. Knight: Shield Bash (stuns), Parry Counter (a bite is answered, no damage), Rally (defence
 # buff, healing). Run: godot --path godot -s res://tests/artstest.gd -- <dir>
 const Monster := preload("res://scripts/monster.gd")
+const World := preload("res://scripts/world.gd")
 var out := "user://arts"
 var fails := 0
 var main: Node
@@ -73,7 +74,7 @@ func _run() -> void:
 	main.hud_node.playing = true
 	main.hud_node.hint_t = 0.0
 	p = main.player
-	var base := Vector3(0, 0.3, 95)
+	var base := Vector3(World.BASE.x, World.height(World.BASE.x, World.BASE.y) + 0.3, World.BASE.y)
 	# ---- Swordsman ----
 	p.stats.set_class("swordsman")
 	p.equip_class()

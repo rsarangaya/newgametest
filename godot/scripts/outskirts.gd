@@ -1,0 +1,395 @@
+extends RefCounted
+# The country round Aldwick: the stone bridge over the river, signposts, farms (a barn, a farmhouse, fields, a pen, an orchard and a
+# windmill), the Spire Ruins on their hill, the closed cave in the east cliff, the forest edge with its glowing barrier, and the coast
+# with a pier and a boat. Every road in world.gd ends at one of these. Built by level.gd with its helpers.
+
+const World := preload("res://scripts/world.gd")
+const Toon := preload("res://scripts/toon.gd")
+const Town := preload("res://scripts/town.gd")
+const CARVED := Color("fff4e4")
+const WOOD := Color("7b4a33")
+const WOOD2 := Color("5a3826")
+const PLANK := Color("a8794e")
+const IRON := Color("3b3b44")
+const GOLD := Color("e0ad4a")
+const STRAW := Color("e0bb5a")
+const FIELDS := [
+	{"c": Vector2(14, 141), "h": Vector2(11, 7.5), "crop": "wheat"},
+	{"c": Vector2(38, 141), "h": Vector2(11, 7.5), "crop": "cabbage"},
+	{"c": Vector2(62, 141), "h": Vector2(11, 7.5), "crop": "wheat"},
+	{"c": Vector2(-10, 142), "h": Vector2(10, 7.5), "crop": "tilled"},
+	{"c": Vector2(-26, 106), "h": Vector2(9, 8), "crop": "cabbage"},
+]
+
+var lv: Node3D
+var rng := RandomNumberGenerator.new()
+
+# the trees of the countryside: broadleaf and cherry round the walls, groves, the dense forest in the north, an orchard, pines on the
+# hills. Returns [position, scale, kind]; level.gd places the ones that land on open ground.
+static func tree_spots(r: RandomNumberGenerator) -> Array:
+	var out := []
+	for i in 70:                                              # round the town's wall
+		var a := r.randf() * TAU
+		out.append([Vector3(cos(a), 0, sin(a)) * r.randf_range(70.0, 112.0), r.randf_range(0.85, 1.2), 2 if r.randf() < 0.45 else 0])
+	for g in 18:
+		var ga := r.randf() * TAU
+		var gc := Vector2(cos(ga), sin(ga)) * r.randf_range(85.0, 195.0)
+		for k in 20:
+			var off := Vector2(r.randfn(0.0, 9.0), r.randfn(0.0, 9.0))
+			out.append([Vector3(gc.x + off.x, 0, gc.y + off.y), r.randf_range(0.75, 1.15), 1 if g % 3 == 0 else (0 if r.randf() < 0.85 else 1)])
+	for i in 520:                                             # the Whisperwood: thick in the north
+		var x := r.randf_range(-185.0, 185.0)
+		var z := r.randf_range(-210.0, -108.0)
+		var dens := World.smoothstep(-100.0, -120.0, z)
+		if r.randf() < dens:
+			out.append([Vector3(x, 0, z), r.randf_range(0.8, 1.3), 1 if r.randf() < 0.6 else 0, true])
+	for i in 110:                                             # a dense tree line right at the barrier
+		out.append([Vector3(r.randf_range(-110.0, 110.0), 0, r.randf_range(-128.0, -112.0)), r.randf_range(0.9, 1.3), 1 if r.randf() < 0.7 else 0, true])
+	for ix in 5:                                              # the orchard
+		for iz in 4:
+			out.append([Vector3(70.0 + ix * 7.0, 0, 98.0 + iz * 7.0 + (ix % 2) * 3.0), 0.9, 2 if (ix + iz) % 2 == 0 else 0])
+	for i in 130:                                             # pines on the hills round the rim
+		var a := r.randf() * TAU
+		out.append([Vector3(cos(a), 0, sin(a)) * r.randf_range(168.0, 205.0), r.randf_range(0.9, 1.4), 1, true])
+	for i in 16:                                              # round the lake and the ruins' hill
+		var a := r.randf() * TAU
+		out.append([Vector3(World.LAKE.x, 0, World.LAKE.y) + Vector3(cos(a), 0, sin(a)) * r.randf_range(25.0, 36.0), r.randf_range(0.8, 1.1), 0])
+		out.append([Vector3(World.RUINS.x, 0, World.RUINS.y) + Vector3(cos(a), 0, sin(a)) * r.randf_range(33.0, 48.0), r.randf_range(0.9, 1.2), 1])
+	return out
+
+func build(level: Node3D) -> void:
+	lv = level
+	rng.seed = 919
+	_bridge()
+	_signs()
+	_farms()
+	_windmill()
+	_ruins()
+	_cave()
+	_forest_edge()
+	_coast()
+	_edge_rocks()
+
+# ---------------- the bridge ----------------
+
+func _bridge() -> void:
+	var b := World.BRIDGE
+	var y := 0.8
+	var span := 26.0
+	lv.box(Vector3(b.x, y - 0.3, b.y), Vector3(6.0, 0.6, span), CARVED, Basis(), true, lv.STONE_OPTS)
+	for sx in [-1.0, 1.0]:
+		lv.box(Vector3(b.x + sx * 2.75, y + 0.65, b.y), Vector3(0.5, 1.1, span), CARVED, Basis(), true, lv.STONE_OPTS)
+		lv.box(Vector3(b.x + sx * 2.75, y + 1.25, b.y), Vector3(0.75, 0.2, span + 0.2), Color("cfc2a8"), Basis(), false, lv.STONE_OPTS)
+		for k in 5:                                            # a post at each end and in between
+			var z := b.y - span * 0.5 + 0.5 + k * (span - 1.0) / 4.0
+			lv.box(Vector3(b.x + sx * 2.75, y + 1.0, z), Vector3(0.8, 1.7, 0.8), CARVED, Basis(), false, lv.STONE_OPTS)
+		# arched abutments in the water: two piers each side
+		for sz in [-1.0, 1.0]:
+			lv.box(Vector3(b.x + sx * 2.0, -1.0, b.y + sz * 5.4), Vector3(1.8, 3.6, 1.6), CARVED, Basis(), false, lv.STONE_OPTS)
+	for sz in [-1.0, 1.0]:
+		for sx in [-1.0, 1.0]:
+			_lamp(Vector3(b.x + sx * 2.75, y + 1.35, b.y + sz * (span * 0.5 - 0.6)))
+	lv.keep_clear.append(Rect2(b.x - 9.0, b.y - 15.0, 18.0, 30.0))
+
+func _lamp(p: Vector3) -> void:
+	lv.box(p + Vector3(0, 0.9, 0), Vector3(0.12, 1.8, 0.12), IRON, Basis(), false, {"outline": false})
+	lv.box(p + Vector3(0, 2.0, 0), Vector3(0.28, 0.38, 0.28), Color("ffd98a"), Basis(), false, {"emission": 0.9, "outline": false, "rim": 0.0, "noshadow": true})
+
+# ---------------- signposts ----------------
+
+func _signs() -> void:
+	var tw := Town.new()
+	tw.lv = lv
+	tw._signpost(Vector3(5.2, 0, 68.0), 0.0, ["Coast", "Ruins & Cave", "Farms"])
+	tw._signpost(Vector3(4.8, 0, -70.0), PI, ["WHISPERWOOD"])
+	tw._signpost(Vector3(8.0, 0, 97.0), 0.0, ["Barn", "Windmill"])
+	tw._signpost(Vector3(150.0, 0, -35.0), 0.0, ["Spire Ruins", "Cave"])
+
+# ---------------- farms ----------------
+
+func _farms() -> void:
+	lv.kit_house("barn", Vector3(26, 0, 106), -PI * 0.5)
+	lv.kit_house("house_cottage2", Vector3(-5, 0, 104), PI * 0.5)
+	lv.kit_house("house_small", Vector3(-6, 0, 118), PI * 0.5 + 0.2)
+	# fields: ploughed ground (painted into the ground texture) and rows of crops
+	for f in FIELDS:
+		var c: Vector2 = f.c
+		var h: Vector2 = f.h
+		World.stamp_field(c, h + Vector2(0.8, 0.8), 0.0)
+		lv.keep_clear.append(Rect2(c.x - h.x - 1.5, c.y - h.y - 1.5, h.x * 2.0 + 3.0, h.y * 2.0 + 3.0))
+		var y0 := World.height(c.x, c.y)
+		var rows := int(h.y * 2.0 / 1.4)
+		for r in rows:
+			var z := c.y - h.y + 0.7 + r * 1.4
+			match f.crop:
+				"wheat":
+					lv.box(Vector3(c.x, y0 + 0.3, z), Vector3(h.x * 2.0 - 0.6, 0.6, 0.85), Color("e3bf55") if r % 2 == 0 else Color("d9ae48"), Basis(), false, {"outline": false})
+				"cabbage":
+					lv.box(Vector3(c.x, y0 + 0.17, z), Vector3(h.x * 2.0 - 0.6, 0.34, 0.8), Color("6eb04c") if r % 2 == 0 else Color("8cc45a"), Basis(), false, {"outline": false})
+					if r % 2 == 0:
+						for k in int(h.x * 2.0 / 2.0):
+							lv.sphere(Vector3(c.x - h.x + 1.0 + k * 2.0, y0 + 0.4, z), 0.3, Color("a6d46e"), false, {"outline": false})
+				_:
+					lv.box(Vector3(c.x, y0 + 0.12, z), Vector3(h.x * 2.0 - 0.6, 0.24, 0.8), Color("5c3d27"), Basis(), false, {"outline": false})
+	# a scarecrow in the first field
+	var sc := Vector3(14.0, World.height(14.0, 141.0), 141.0)
+	lv.box(sc + Vector3(0, 1.1, 0), Vector3(0.12, 2.2, 0.12), WOOD2, Basis(), false)
+	lv.box(sc + Vector3(0, 1.7, 0), Vector3(1.5, 0.12, 0.12), WOOD2, Basis(), false)
+	lv.box(sc + Vector3(0, 1.45, 0), Vector3(0.5, 0.7, 0.3), Color("3f95a0"), Basis(), false)
+	lv.sphere(sc + Vector3(0, 2.05, 0), 0.22, Color("e8c98a"))
+	lv.cyl(sc + Vector3(0, 2.35, 0), 0.0, 0.34, 0.3, Color("c9a050"), false, {}, 8)
+	# the pen east of the barn: a fence, hay bales and a haystack
+	var pen := [Vector2(38, 97), Vector2(60, 97), Vector2(60, 112), Vector2(38, 112)]
+	var tw := Town.new()
+	tw.lv = lv
+	for k in 4:
+		if k == 3:
+			tw._fence(pen[3], pen[0] + Vector2(0, 6.0), "fence_wood")
+		else:
+			tw._fence(pen[k], pen[k + 1], "fence_wood")
+	lv.keep_clear.append(Rect2(36.0, 95.0, 26.0, 19.0))
+	for k in 5:
+		lv.cl(Vector3(41.0 + (k % 3) * 1.0, 0, 100.0 + (k / 3) * 1.1), 0.5, 0.5, 0.9, STRAW, false, {"width": 1.5}, 8, true)
+	lv.cl(Vector3(50.0, 0, 104.0), 0.0, 2.0, 2.8, Color("d9b552"), true, {"width": 1.5}, 10)
+	lv.cl(Vector3(-14.0, 0, 100.0), 0.0, 1.8, 2.5, Color("d9b552"), true, {"width": 1.5}, 10)
+	# a cart and a few crates by the barn
+	lv.kit_add("res://assets/village/prop_wagon.glb", Transform3D(Basis(Vector3.UP, 0.4), Vector3(15.0, World.height(15.0, 100.0), 100.0)))
+	lv.collider(Vector3(15.0, World.height(15.0, 100.0), 100.0), Vector3(2.2, 1.5, 3.6), 0.4)
+	lv.bx(Vector3(18.5, 0, 112.5), Vector3(0.8, 0.8, 0.8), Color("b98a58"), 0.2, true, {"nomap": true})
+	lv.bx(Vector3(18.0, 0, 113.4), Vector3(0.8, 0.8, 0.8), Color("b98a58"), 0.6, true, {"nomap": true})
+	lv.keep_clear.append(Rect2(18.0, 96.0, 17.0, 20.0))
+	lv.keep_clear.append(Rect2(-9.0, 98.0, 8.0, 28.0))
+	lv.keep_clear.append(Rect2(-18.0, 94.0, 22.0, 10.0))
+	lv.keep_clear.append(Rect2(-14.0, 112.0, 14.0, 12.0))
+
+# ---------------- the windmill ----------------
+
+func _windmill() -> void:
+	var c := Vector3(World.MILL.x, 0, World.MILL.y)
+	c.y = World.height(c.x, c.z)
+	lv.cyl(c + Vector3(0, 3.5, 0), 2.3, 3.7, 7.0, Color("f3e8d0"), true, lv.STONE_OPTS, 14)
+	lv.cyl(c + Vector3(0, 7.15, 0), 2.7, 2.7, 0.3, Color("8b5a3a"), false, {}, 14)
+	lv.cyl(c + Vector3(0, 8.85, 0), 0.2, 2.8, 3.1, Color("c23a36"), false, {}, 14)
+	lv.box(c + Vector3(0, 0.9, 3.45), Vector3(1.3, 1.8, 0.2), WOOD2, Basis(), false)                  # door (front is +z, turned below)
+	lv.box(c + Vector3(0, 4.5, 2.4), Vector3(0.7, 0.9, 0.2), Color("2c2a34"), Basis(), false, {"outline": false})
+	lv.keep_clear.append(Rect2(c.x - 6.0, c.z - 6.0, 12.0, 12.0))
+	# the sails: a hub and four arms with lattice sails, turning slowly (level.gd _process)
+	var yaw := atan2(0.55, 0.83)
+	var hub := Node3D.new()
+	hub.position = c + Vector3(0, 8.4, 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, 3.0)
+	hub.basis = Basis(Vector3.UP, yaw)
+	lv.add_child(hub)
+	var wood := Toon.mat(WOOD2, true)
+	var cloth := Toon.mat(Color("f4ecd8"), true)
+	for i in 4:
+		var arm := Node3D.new()
+		arm.rotation.z = i * PI * 0.5
+		hub.add_child(arm)
+		_mesh(arm, Vector3(0, 4.6, 0), Vector3(0.28, 9.2, 0.22), wood)
+		_mesh(arm, Vector3(0.65, 5.8, 0.0), Vector3(1.2, 6.2, 0.05), cloth)
+		for k in 4:
+			_mesh(arm, Vector3(0.65, 3.0 + k * 1.6, 0.04), Vector3(1.25, 0.08, 0.06), wood)
+	_mesh(hub, Vector3.ZERO, Vector3(0.6, 0.6, 0.9), wood)
+	lv.windmill_blades = hub
+
+func _mesh(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> void:
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+
+# ---------------- the Spire Ruins ----------------
+
+func _ruins() -> void:
+	var cc := World.RUINS
+	var y := World.height(cc.x, cc.y)
+	var st: Dictionary = lv.STONE_OPTS
+	var cols := [Color("e6dccb"), Color("d4c9b6"), Color("ccc0ab")]
+	# a ring of broken walls with gaps at the south (the way in) and the north-east
+	var gaps := [PI * 0.5, PI * 0.5 - 0.35, PI * 0.5 + 0.35, -PI * 0.25]
+	var k := 0
+	for i in 12:
+		var a := TAU * i / 12.0
+		var skip := false
+		for g in gaps:
+			if absf(angle_difference(a, g)) < 0.2:
+				skip = true
+		if skip:
+			continue
+		var p := Vector3(cc.x + cos(a) * 9.5, y, cc.y + sin(a) * 9.5)
+		var hgt: float = [1.4, 2.6, 4.6, 1.9, 3.3, 5.2, 2.2][k % 7]
+		k += 1
+		var yaw := -a + PI * 0.5
+		lv.bx(p, Vector3(5.2, hgt, 1.3), cols[k % 3], yaw, true, st)
+		if hgt > 2.5:                                          # a broken top: a lower tooth beside the high part
+			lv.bx(p + Basis(Vector3.UP, yaw) * Vector3(1.6, 0, 0), Vector3(1.6, hgt + 0.9, 1.3), cols[(k + 1) % 3], yaw, true, st)
+	# columns: some standing, some snapped, some fallen
+	for i in 8:
+		var a := TAU * (i + 0.5) / 8.0
+		var p := Vector3(cc.x + cos(a) * 5.6, y, cc.y + sin(a) * 5.6)
+		var hh: float = [4.4, 1.8, 3.2, 4.4, 2.4, 1.2, 4.0, 2.8][i]
+		lv.cl(p, 0.5, 0.55, hh, cols[i % 3], true, st, 10)
+		lv.cl(p, 0.7, 0.7, 0.3, Color("cbbfa8"), false, st, 10)
+		if hh > 3.5:
+			lv.cl(p + Vector3(0, hh, 0), 0.75, 0.6, 0.35, Color("cbbfa8"), false, st, 10)
+	for fp in [[Vector3(-3.0, 0.5, 3.2), 0.5], [Vector3(2.8, 0.5, -2.0), 1.9]]:                  # fallen drums lying on the floor
+		var yaw: float = fp[1]
+		lv.cyl(Vector3(cc.x + fp[0].x, y + 0.5, cc.y + fp[0].z), 0.5, 0.5, 2.6, Color("d4c9b6"), true, st, 10, Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, PI * 0.5))
+	# the old tower: a stump with a jagged top and a stair of blocks winding up round it to the view
+	lv.cl(Vector3(cc.x, 0, cc.y - 1.0), 3.3, 3.5, 7.0, Color("e0d6c2"), true, st, 14)
+	for i in 9:
+		var a := TAU * i / 9.0
+		var tp := Vector3(cc.x + cos(a) * 3.1, y + 7.0, cc.y - 1.0 + sin(a) * 3.1)
+		lv.bx(tp, Vector3(1.5, [0.9, 0.4, 1.4, 0.7, 0.2, 1.1, 0.5, 1.3, 0.8][i], 1.0), cols[i % 3], -a + PI * 0.5, false, st, false)
+	for i in 15:
+		var a := PI * 0.1 + i * 0.36
+		var sp := Vector3(cc.x + cos(a) * 4.9, 0, cc.y - 1.0 + sin(a) * 4.9)
+		var top := 0.5 + i * 0.5
+		lv.bx(Vector3(sp.x, y - 0.3, sp.z), Vector3(1.7, top + 0.6, 1.5), cols[i % 3], -a + PI * 0.5, true, st, false)
+	# the gateway at the south: two pillars and a cracked lintel
+	for sx in [-1.0, 1.0]:
+		lv.bx(Vector3(cc.x + sx * 2.5, 0, cc.y + 9.5), Vector3(1.1, 4.6, 1.1), cols[0], 0.0, true, st)
+	lv.box(Vector3(cc.x + 0.8, y + 4.6 + 0.4, cc.y + 9.5), Vector3(4.0, 0.8, 1.3), cols[1], Basis(Vector3.UP, 0.0), true, st)
+	lv.bx(Vector3(cc.x + 3.0, 0, cc.y + 11.0), Vector3(1.8, 0.9, 1.0), cols[2], 0.4, true, st)
+	# an altar, the flagged floor and rubble
+	lv.bx(Vector3(cc.x - 3.5, 0, cc.y - 6.5), Vector3(2.2, 1.1, 1.1), Color("d8cfc0"), 0.3, true, st)
+	lv.cyl(Vector3(cc.x, y + 0.05, cc.y), 8.2, 8.2, 0.12, Color("cfc4b0"), false, {"use_tri": true, "tri_tex": lv.COBBLE_TEX, "tri_scale": 0.5, "outline": false, "nomap": true})
+	for i in 26:
+		var a := rng.randf() * TAU
+		var rr := rng.randf_range(2.0, 12.0)
+		var p := Vector3(cc.x + cos(a) * rr, 0, cc.y + sin(a) * rr)
+		var s := rng.randf_range(0.35, 1.1)
+		lv.bx(p, Vector3(s * 1.2, s * 0.7, s), cols[i % 3], rng.randf() * TAU, s > 0.8, {"width": 1.5, "nomap": true})
+	lv.keep_clear.append(Rect2(cc.x - 14.0, cc.y - 14.0, 28.0, 28.0))
+	lv.map_circles.append([cc, 1.0, "hill"])
+
+# ---------------- the cave ----------------
+
+func _cave() -> void:
+	var c := World.CAVE
+	var y := World.height(c.x, c.y)
+	var rock := Color("8f8478")
+	for sz in [-1.0, 1.0]:                                      # a timber-and-stone frame cut into the slope
+		lv.bx(Vector3(c.x - 0.3, 0, c.y + sz * 2.7), Vector3(1.6, 5.2, 1.8), rock, 0.0, true, lv.STONE_OPTS)
+	lv.box(Vector3(c.x - 0.3, y + 5.8, c.y), Vector3(1.8, 1.5, 7.2), rock, Basis(), true, lv.STONE_OPTS)
+	lv.box(Vector3(c.x + 0.6, y + 2.1, c.y), Vector3(0.5, 4.2, 4.0), Color("08060a"), Basis(), false, {"outline": false, "rim": 0.0})   # the dark inside
+	# boarded shut: planks across, braces, a rope and a warning
+	for i in 5:
+		lv.box(Vector3(c.x - 0.75, y + 0.8 + i * 0.75, c.y), Vector3(0.16, 0.34, 3.9), PLANK if i % 2 == 0 else WOOD, Basis(), false)
+	for sz in [-1.0, 1.0]:
+		lv.box(Vector3(c.x - 0.9, y + 2.3, c.y + sz * 1.0), Vector3(0.14, 4.6, 0.3), WOOD2, Basis(Vector3.RIGHT, sz * 0.25), false)
+	lv.collider(Vector3(c.x - 0.6, y, c.y), Vector3(1.2, 4.5, 4.0))
+	var lab := Label3D.new()
+	lab.text = "CLOSED"
+	lab.font_size = 60
+	lab.pixel_size = 0.005
+	lab.modulate = Color(0.95, 0.3, 0.2)
+	lab.outline_size = 10
+	lab.outline_modulate = Color(0.1, 0.03, 0.02)
+	lab.position = Vector3(c.x - 0.9, y + 3.0, c.y)
+	lab.rotation.y = -PI * 0.5
+	lv.add_child(lab)
+	# boulders and lanterns at the mouth
+	for p in [Vector3(c.x - 3.0, 0, c.y - 6.0), Vector3(c.x - 2.5, 0, c.y + 6.5), Vector3(c.x + 1.0, 0, c.y - 8.5), Vector3(c.x + 1.0, 0, c.y + 9.0)]:
+		lv._rock(p, rng.randf_range(1.8, 2.6))
+	for sz in [-1.0, 1.0]:
+		var lp := Vector3(c.x - 3.2, World.height(c.x - 3.2, c.y + sz * 3.6), c.y + sz * 3.6)
+		lv.box(lp + Vector3(0, 0.9, 0), Vector3(0.12, 1.8, 0.12), IRON, Basis(), false, {"outline": false})
+		lv.box(lp + Vector3(0, 2.0, 0), Vector3(0.28, 0.38, 0.28), Color("ffd98a"), Basis(), false, {"emission": 0.9, "outline": false, "rim": 0.0, "noshadow": true})
+	lv.keep_clear.append(Rect2(c.x - 10.0, c.y - 10.0, 14.0, 20.0))
+	lv.map_circles.append([c, 1.0, "hill"])
+
+# ---------------- the forest edge ----------------
+
+func _forest_edge() -> void:
+	var z := -134.0
+	var y := World.height(0.0, z)
+	# the barrier: a faint curtain of light between two rune stones across the road, closed for now
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(0.55, 0.8, 1.0, 0.3)
+	m.emission_enabled = true
+	m.emission = Color(0.4, 0.7, 1.0)
+	m.emission_energy_multiplier = 0.6
+	var qm := QuadMesh.new()
+	qm.size = Vector2(30, 11)
+	var mi := MeshInstance3D.new()
+	mi.mesh = qm
+	mi.material_override = m
+	mi.position = Vector3(0, y + 5.0, z)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lv.add_child(mi)
+	var glow := Toon.mat(Color("bfe4ff"), true, {"emission": 0.9, "outline": false, "rim": 0.0})
+	for sx in [-1.0, 1.0]:
+		lv.bx(Vector3(sx * 15.5, 0, z), Vector3(2.0, 8.5, 2.0), Color("9a9ea8"), 0.0, true, lv.STONE_OPTS)
+		lv.box(Vector3(sx * 15.5, y + 6.0, z + 1.03), Vector3(0.5, 2.2, 0.05), Color("bfe4ff"), Basis(), false, {"emission": 0.9, "outline": false, "rim": 0.0, "noshadow": true})
+		lv.box(Vector3(sx * 15.5, y + 3.2, z + 1.03), Vector3(1.0, 0.18, 0.05), Color("bfe4ff"), Basis(), false, {"emission": 0.9, "outline": false, "rim": 0.0, "noshadow": true})
+	# an invisible wall right across the forest so the sealed way cannot be walked round
+	var wall := BoxShape3D.new()
+	wall.size = Vector3(460.0, 40.0, 1.0)
+	var cs := CollisionShape3D.new()
+	cs.shape = wall
+	cs.position = Vector3(0, 14.0, z - 0.5)
+	lv.solid_body.add_child(cs)
+	lv.keep_clear.append(Rect2(-18.0, z - 4.0, 36.0, 10.0))
+	var lab := Label3D.new()
+	lab.text = "The Whisperwood is sealed"
+	lab.font_size = 40
+	lab.pixel_size = 0.006
+	lab.modulate = Color(0.8, 0.93, 1.0)
+	lab.outline_size = 8
+	lab.outline_modulate = Color(0.05, 0.1, 0.2)
+	lab.position = Vector3(0, y + 8.6, z + 0.1)
+	lab.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	lv.add_child(lab)
+
+# ---------------- the coast ----------------
+
+func _coast() -> void:
+	var y := 0.55
+	for k in 8:                                                  # the pier: planks on posts running out over the water
+		var x := -178.0 - k * 2.4
+		lv.box(Vector3(x, y, 76.5), Vector3(2.5, 0.16, 3.0), PLANK if k % 2 == 0 else Color("94673f"), Basis(), false)
+	lv.box(Vector3(-188.0, y - 0.08, 76.5), Vector3(20.0, 0.1, 3.0), WOOD2, Basis(), true, {"nomap": true})
+	for k in 8:
+		for sz in [-1.0, 1.0]:
+			lv.box(Vector3(-178.0 - k * 2.4, y - 1.1, 76.5 + sz * 1.4), Vector3(0.25, 2.4, 0.25), WOOD2, Basis(), false)
+	lv.cyl(Vector3(-197.0, y + 0.8, 75.2), 0.18, 0.18, 1.6, WOOD2, false, {}, 6)
+	lv.box(Vector3(-197.0, y + 0.8, 77.8), Vector3(0.3, 1.6, 0.3), WOOD2, Basis(), false)
+	# a rowing boat tied up on the north side, nets drying on a rack, barrels and crates
+	var bp := Vector3(-191.0, -0.35, 79.6)
+	lv.box(bp, Vector3(3.6, 0.5, 1.4), Color("8a5a3a"), Basis(Vector3.UP, 0.1), false)
+	lv.box(bp + Vector3(0, 0.3, 0), Vector3(3.2, 0.1, 1.0), Color("c9a070"), Basis(Vector3.UP, 0.1), false)
+	lv.box(bp + Vector3(1.9, 0.15, 0.1), Vector3(0.7, 0.4, 0.8), Color("8a5a3a"), Basis(Vector3.UP, 0.4), false)
+	lv.box(bp + Vector3(0, 0.45, 0.8), Vector3(0.1, 0.1, 1.8), WOOD2, Basis(Vector3.UP, 0.1) * Basis(Vector3.RIGHT, 0.3), false)
+	for sx in [-1.0, 1.0]:
+		lv.bx(Vector3(-170.0 + sx * 2.5, 0, 69.0), Vector3(0.14, 2.2, 0.14), WOOD2, 0.0, false)
+	lv.bx(Vector3(-170.0, 0, 69.0), Vector3(5.2, 0.1, 0.1), WOOD2, 0.0, false, {}, true)
+	var net := Toon.mat(Color("8ea6a0"), true)
+	_mesh(lv, Vector3(-170.0, World.height(-170.0, 69.0) + 1.1, 69.0), Vector3(4.6, 1.8, 0.04), net)
+	for p in [Vector3(-181.0, y + 0.08, 75.4), Vector3(-181.6, y + 0.08, 78.0), Vector3(-184.5, y + 0.08, 78.0)]:
+		lv.cl(p, 0.4, 0.4, 0.9, WOOD, false, {}, 10, false)
+	lv.bx(Vector3(-186.0, y + 0.08, 75.3), Vector3(0.8, 0.8, 0.8), Color("b98a58"), 0.2, false, {}, false)
+	lv.kit_house("house_small", Vector3(-160, 0, 62), PI * 0.5 + 0.35)
+	lv.keep_clear.append(Rect2(-170.0, 55.0, 22.0, 30.0))
+
+# ---------------- cliffs and boulders round the rim ----------------
+
+func _edge_rocks() -> void:
+	for i in 90:
+		var a := rng.randf() * TAU
+		if cos(a) < -0.55:                                      # not on the beach
+			continue
+		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(186.0, 214.0)
+		if World.height(p.x, p.z) < 2.0 or World.on_road(p.x, p.z, true):
+			continue
+		lv._rock(p, rng.randf_range(2.2, 4.2), -0.5)
+	for i in 14:                                                # rocks on the beach and in the shallows
+		var p := Vector3(-rng.randf_range(168.0, 190.0), 0, rng.randf_range(30.0, 120.0))
+		if World.height(p.x, p.z) > 0.0 and not World.on_road(p.x, p.z, true) and Vector2(p.x, p.z).distance_to(Vector2(-186, 76)) > 14.0:
+			lv._rock(p, rng.randf_range(0.8, 1.6))

@@ -2,11 +2,12 @@ extends SceneTree
 # Windowed: each spell shot at a dummy target from a side camera: cast build-up, mid-flight, impact, ~1.5 s after; the crosshair over
 # grass and sky; fps with several effects alive. Run: godot --path godot -s res://tests/spellshots.gd -- <dir>
 const Monster := preload("res://scripts/monster.gd")
+const World := preload("res://scripts/world.gd")
 var out := "user://spells"
 var main: Node
 var p
 var cam: Camera3D
-var base := Vector3(0, 0.3, 95)
+var base := Vector3(World.BASE.x, World.height(World.BASE.x, World.BASE.y) + 0.3, World.BASE.y)
 var side: Camera3D
 var game_cam: Camera3D
 

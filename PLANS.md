@@ -52,11 +52,12 @@ Today's map is the old movement test course: a flat round island, a plaza with 8
   - A full-screen map on M uses the same drawing, with fog that clears where you have been (see "World and progression").
 - **Performance (web):** merged meshes per area, MultiMesh for repeats (fences, crops, trees), no extra lights, distance culling, and the same fps checks as now (envshots).
 - **Build order:**
-  1. Terrain, layout and roads (test course removed).
-  2. Aldwick's wall, gate, square and streets with the MegaKit.
-  3. Farms, river, ruins and other destinations.
-  4. Minimap and full map.
-  5. Monster areas placed along the roads.
+  1. ~~Terrain, layout and roads (test course removed).~~ Done 2026-12-11.
+  2. ~~Aldwick's wall, gate, square and streets with the MegaKit.~~ Done 2026-12-11.
+  3. ~~Farms, river, ruins and other destinations.~~ Done 2026-12-11.
+  4. Minimap and full map. Queued after the staff/bow, magic tiers and goblin steps.
+  5. ~~Monster areas placed along the roads.~~ Done 2026-12-11.
+  - Left over: a town frame-rate pass (physics, monster wake range, collider resolution), less boxy stalls.
 
 ## Settlements and services
 

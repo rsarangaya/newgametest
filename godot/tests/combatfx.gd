@@ -4,6 +4,7 @@ extends SceneTree
 # blow lands) and perfect dodge (R as it lands). Checks each worked and saves screenshots mid-action.
 # Run: godot --path godot -s res://tests/combatfx.gd -- <dir>
 const Monster := preload("res://scripts/monster.gd")
+const World := preload("res://scripts/world.gd")
 var out := "user://combatfx"
 var fails := 0
 var main: Node
@@ -74,7 +75,7 @@ func _run() -> void:
 	main.hud_node.hint_t = 0.0
 	p = main.player
 	p.stats.base.STR = 30                                   # hit hard enough to see the knockback numbers
-	var base := Vector3(0, 0.3, 95)
+	var base := Vector3(World.BASE.x, World.height(World.BASE.x, World.BASE.y) + 0.3, World.BASE.y)
 	await clear()
 	# 1. mash: a 4-hit combo, the finisher launches
 	p.global_position = base

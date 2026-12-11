@@ -3,6 +3,7 @@ extends SceneTree
 # (2) getting hit shows: flinch clip, red flash and vignette, a short stun; (3) an enemy's health bar shrinks when hit.
 # Run: godot --path godot -s res://tests/bugfixes.gd -- <dir>
 const Monster := preload("res://scripts/monster.gd")
+const World := preload("res://scripts/world.gd")
 var out := "user://bugfixes"
 var fails := 0
 var main: Node
@@ -61,7 +62,7 @@ func _run() -> void:
 	main.hud_node.playing = true
 	main.hud_node.hint_t = 0.0
 	p = main.player
-	var base := Vector3(0, 0.3, 95)
+	var base := Vector3(World.BASE.x, World.height(World.BASE.x, World.BASE.y) + 0.3, World.BASE.y)
 	p.global_position = base
 	p.yaw = 0.0
 	await wait(1.0)

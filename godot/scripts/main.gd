@@ -23,6 +23,7 @@ const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Menu := preload("res://scripts/menu.gd")
 const Interior := preload("res://scripts/interior.gd")
+const World := preload("res://scripts/world.gd")
 
 var player: CharacterBody3D
 var rig_node: Node3D
@@ -132,7 +133,7 @@ func title_orbit(dt: float) -> void:
 		add_child(title_cam)
 	title_t += dt * 0.05
 	var a := title_t + 0.6
-	title_cam.position = Vector3(cos(a) * 46.0, 15.0, sin(a) * 46.0)
+	title_cam.position = Vector3(cos(a) * 44.0, 16.0, sin(a) * 44.0)
 	title_cam.look_at(Vector3(0, 3.0, 0))
 	if not title_cam.current:
 		title_cam.make_current()
@@ -267,28 +268,29 @@ var fps_low := 0
 var fps_high := 0
 
 const Monster := preload("res://scripts/monster.gd")
-# monster camps on the island: kind, centre, count (the yeti roams the southern meadow alone)
-const CAMPS := [["slime", Vector3(70, 0, -70), 5], ["slime", Vector3(-40, 0, 95), 4], ["wolf", Vector3(-110, 0, -95), 3], ["goblin", Vector3(110, 0, 60), 4],
-	["skeleton", Vector3(-30, 0, -140), 3], ["bat", Vector3(85, 0, -25), 3], ["yeti", Vector3(0, 0, 150), 1]]
+# monster camps (world.gd CAMPS): slimes by the fields, wolves at the forest edge, goblins, skeletons and bats round the ruins and the
+# cave, the yeti alone in the southern meadow. None inside the town wall.
 var camps: Array = []
 var camp_t := 0.0
 var was_captured := false
 func _spawn_monsters() -> void:
-	for i in CAMPS.size():
-		camps.append({"def": CAMPS[i], "alive": []})
+	for i in World.CAMPS.size():
+		camps.append({"def": World.CAMPS[i], "alive": []})
 		_fill_camp(i, true)
 
 func _fill_camp(i: int, initial: bool) -> void:
 	var c: Dictionary = camps[i]
 	var def: Array = c.def
 	c.alive = c.alive.filter(func(m): return is_instance_valid(m) and m.alive())
-	if not initial and player.global_position.distance_to(def[1]) < 35.0:
+	var cc: Vector2 = def[1]
+	if not initial and Vector2(player.global_position.x, player.global_position.z).distance_to(cc) < 35.0:
 		return                                             # never respawn in plain sight
 	while c.alive.size() < def[2]:
 		var m: CharacterBody3D = Monster.new()
 		add_child(m)
 		var a := randf() * TAU
-		m.setup(def[0], def[1] + Vector3(cos(a), 0.0, sin(a)) * randf_range(0.0, 6.0) + Vector3.UP * 0.2, randi())
+		var q := cc + Vector2(cos(a), sin(a)) * randf_range(0.0, 6.0)
+		m.setup(def[0], Vector3(q.x, World.height(q.x, q.y) + 0.2, q.y), randi())
 		m.player = player
 		c.alive.append(m)
 

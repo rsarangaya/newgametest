@@ -216,7 +216,7 @@ func _run() -> void:
 	check(not hud.status_box.visible, "clicking it again closes it")
 	# ---- target frame: shown when locked on, hidden when not ----
 	await clear()
-	var sl := spawn("slime", p.global_position + Vector3(0, 0, -6))
+	var sl := spawn("slime", p.global_position + Vector3(9, 0, -3))
 	await wait(0.3)
 	check(not hud.target_shown, "no target frame with nothing locked")
 	p.lock_target = sl

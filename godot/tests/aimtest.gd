@@ -5,6 +5,7 @@ extends SceneTree
 # combat, not for a Swordsman; lock-on beats the crosshair unless the crosshair is on another monster.
 # Run: godot --path godot -s res://tests/aimtest.gd -- <dir>
 const Monster := preload("res://scripts/monster.gd")
+const World := preload("res://scripts/world.gd")
 var out := "user://aim"
 var fails := 0
 var main: Node
@@ -76,7 +77,7 @@ func ready_up(cls: String) -> void:
 	p.equip_class()
 	p.stats.full()
 	p.lock_target = null
-	p.global_position = Vector3(0, 0.3, 95)
+	p.global_position = Vector3(World.BASE.x, World.height(World.BASE.x, World.BASE.y) + 0.3, World.BASE.y)
 	p.velocity = Vector3.ZERO
 	p.art_cd.clear()
 	await wait(0.4)
@@ -90,7 +91,7 @@ func _run() -> void:
 	hud.playing = true
 	hud.hint_t = 0.0
 	p = main.player
-	var base := Vector3(0, 0.3, 95)
+	var base := Vector3(World.BASE.x, World.height(World.BASE.x, World.BASE.y) + 0.3, World.BASE.y)
 	# ---- (a) small slime, camera pitched down at it, no lock-on ----
 	await ready_up("mage")
 	var sl := spawn("slime", base + Vector3(1.6, 0, -6.0), 400)
@@ -169,7 +170,7 @@ func _run() -> void:
 	lb.state = "idle"
 	p.lock_target = la
 	await look(la.global_position + Vector3.UP * 0.6)
-	await look(Vector3(0, 0.3, 95 - 30))                    # looking at empty ground: the lock-on target is still shot
+	await look((base + Vector3(0, 0, -30)))                    # looking at empty ground: the lock-on target is still shot
 	var ha: float = la.stats.hp
 	await tap(KEY_1)
 	await wait(1.2)

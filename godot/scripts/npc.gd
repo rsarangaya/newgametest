@@ -3,6 +3,7 @@ extends CharacterBody3D
 # player. It drives a character.gd with the same fields the player offers. The jogger runs laps round the plaza instead.
 
 const Character := preload("res://scripts/character.gd")
+const World := preload("res://scripts/world.gd")
 
 var st := 0                         # always GROUND
 var crouch_amt := 0.0
@@ -46,6 +47,9 @@ func setup(model: PackedScene, role_name: String, height: float, g: String, spee
 	body.driver = self
 	body.gait = g
 	body.speed_ref = 8.8
+	for mi in body.find_children("*", "MeshInstance3D", true, false):       # townsfolk far away are not drawn: each costs a dozen draw calls
+		(mi as GeometryInstance3D).visibility_range_end = 70.0
+		(mi as GeometryInstance3D).visibility_range_end_margin = 5.0
 	position = _random_point()
 	lap_a = rng.randf() * TAU
 	target = _random_point()
@@ -55,18 +59,9 @@ func vis_pos() -> Vector3:
 	return global_position
 
 func _random_point() -> Vector3:
-	if rng.randf() < 0.55:                          # somewhere on the plaza
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(4.6, 15.0)
-		return Vector3(cos(a) * r, 0, sin(a) * r)
-	var d := rng.randi() % 4                        # or along one of the paths
-	var along := rng.randf_range(17.0, 70.0)
-	var off := rng.randf_range(-1.8, 1.8)
-	match d:
-		0: return Vector3(off, 0, along)
-		1: return Vector3(off, 0, -along)
-		2: return Vector3(along, 0, off)
-		_: return Vector3(-along, 0, off)
+	var spots: Array = World.npc_spots()              # the market square and the cobbled streets inside the wall (world.gd)
+	var p: Vector3 = spots[rng.randi() % spots.size()]
+	return p + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
 
 func _physics_process(dt: float) -> void:
 	var pos := global_position

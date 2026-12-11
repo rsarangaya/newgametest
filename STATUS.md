@@ -20,6 +20,66 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-11: Environment redo: Aldwick, terrain, roads that go somewhere (deployed `docs/index-1cd379d.pck`) (owner: "I dont like the random ramps and things that lead to nowhere ... the whole environment needs a redo")
+
+Built by the Sonnet builder over several passes (one hung test window, one usage-limit stop), reviewed here.
+
+**World**
+- The test course is gone: sky deck, slide ramp, spire, climbing wall, floating islands, jump pads, and dead-end roads.
+- New `scripts/world.gd`:
+  - rolling heightmap terrain, with a `HeightMapShape3D` collider (not one big convex shape);
+  - `World.height(x, z)` and `World.BASE` = (-64, 114), the open test ground;
+  - a river, a lake at (118, 44), and a beach and sea to the west;
+  - roads painted onto the ground;
+  - the monster camps.
+- Falling into the river (y below -1.6) respawns the player.
+
+**Aldwick** (new `scripts/town.gd`; flat, radius about 72; +z is south)
+- A stone wall with a south gatehouse at (0, 55) and a north gate at (0, -63), and an "ALDWICK" signpost.
+- The market square (radius 16.5) has a fountain, 4 stalls and a notice board.
+- The enterable buildings face the square or the main street:
+  - guild (0, -22), shop (24, -1), inn (-24, 1), smithy (11, 26);
+  - `interior.gd` takes their doors from `Level.SPOTS`.
+- A church on a mound at (32, -42).
+- Homes with gardens, fences and lamps; the townsfolk walk the new streets.
+
+**Outside the walls** (new `scripts/outskirts.gd`)
+- A stone bridge at (0, 82).
+- Farms around (26, 106): 5 fields, a barn and a cottage, with a windmill at (-34, 128).
+- Ruins on a hill at (158, -60).
+- A cave at (187, -26).
+- The forest edge at z ≈ -134, with a glowing barrier on the road.
+- The coast, rocks at the map edge, and signposts at the forks.
+- Monster camps along the roads: slimes by the fields, wolves at the forest, goblins at (138, -24) by the ruins, skeletons, bats and a yeti further out. None are inside the walls.
+
+**Assets**
+- MegaKit pieces made in Blender (`tools/blender/make_town.py`) go to `godot/assets/town/`: house_balcony, house_manor, house_cottage2, church, barn, tower_roof and fence_wood (about 3.0 MB with textures).
+- The CC0 licence is in `LICENSE-quaternius-medieval-village.txt`.
+
+**Performance**
+- Townsfolk are not drawn beyond 70 m, houses cast no shadows, tower roofs are decimated, the iron fence is boxes, and the sea is coarser.
+- Fix for the shredded trees: scenery is drawn in MultiMesh cells of 64–128 m, and visibility is measured from the cell centre. The near ranges must therefore stay above half a cell diagonal; there is a comment above `VIS` in `level.gd`.
+- Grass and flower counts were raised for the bigger map.
+- **Not met: the town frame-rate target.** The machine throttled during testing.
+  - Back to back under the same conditions, the new town is 0–15% slower than the old one.
+  - The best clean pass was 97–115 fps against 113–121 before.
+  - What remains is mostly CPU and physics, such as monster camps within 90 m of the bridge, rather than triangles.
+  - Next ideas: a lower-resolution collider, and waking monsters at a shorter range.
+- The web pck is 40.7 MB, up 2.5 MB (+6.7%).
+
+**Tests**
+- All pass: classtest, hudtest (27), interiortest, guildtest, aimtest, artstest, combatfx, bugfixes, menutest; spellshots runs clean.
+- The tests that used fixed positions now start from `World.BASE`.
+- envshots has 15 views: overview, town_top, gate, out_gate, square, main_street, church, farms, bridge, ruins, ruins_top, forest_edge, cave, coast, meadow. Extra arguments pick the views.
+
+**Not done**
+- The minimap still draws the old round island under the new roads; it is rebuilt in a later step.
+- The stalls look boxy.
+- The ruins and cave camps sit close to those views.
+- There's a small bare patch of grass just outside the wall.
+
+**Next** (in order): the staff casts the magic and archers use the bow, then magic tiers, the goblin model, the parchment minimap and full map, and the bag and Item Box.
+
 ## 2026-12-11: One fireball with a trail, smoother movement, arrows head first (deployed `docs/index-a74c163.pck`) (owner: "Fireball should look like a ball of fire with trail, not like separate fires stuck together" (with a reference image); "make the movement smoother please ... just feels stiff"; "arrows look like are backwards")
 
 Built by the Sonnet builder (stopped once by a usage limit, then resumed), reviewed here.

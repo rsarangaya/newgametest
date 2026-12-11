@@ -813,6 +813,11 @@ func _draw_map() -> void:
 	map_view.draw_circle(-me, 238.0, C_BEACH)
 	map_view.draw_circle(-me, 232.0, C_LAND)
 	if level:
+		for rd in level.map_roads:
+			var rq := PackedVector2Array()
+			for v in rd[0]:
+				rq.append(v - me)
+			map_view.draw_polyline(rq, C_ROAD, rd[1])
 		for kind in ["hill", "road", "building"]:
 			var col: Color = {"hill": C_HILL, "road": C_ROAD, "building": C_BUILD}[kind]
 			for c in level.map_circles:

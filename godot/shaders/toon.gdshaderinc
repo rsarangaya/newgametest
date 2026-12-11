@@ -33,6 +33,12 @@ uniform float pattern_soft = 0.0;         // > 0: soft painted edges on the patt
 uniform bool use_tri = false;              // a texture mapped in world space (cobbles, stone blocks) on any shape
 uniform sampler2D tri_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform float tri_scale = 0.5;
+uniform bool use_splat = false;            // the ground: roads, cobbles and ploughed soil painted from a texture over the world, plus a soft light/dark patchwork
+uniform sampler2D splat : filter_linear, repeat_disable;         // r dirt road, g cobbles, b ploughed field; 0.5 is the edge
+uniform sampler2D cobble_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec3 splat_rect = vec3(-240.0, -240.0, 480.0);           // x0, z0, size
+uniform vec4 dirt_color : source_color = vec4(0.79, 0.66, 0.45, 1.0);
+uniform vec4 soil_color : source_color = vec4(0.45, 0.31, 0.2, 1.0);
 uniform float tex_gray = 0.0;              // 1: the texture gives only light and dark, the colour comes from albedo (pink blossom)
 
 varying vec3 wpos;
@@ -62,6 +68,16 @@ void fragment() {
 #ifdef BLEND
 	ALPHA = tx.a * albedo.a;
 #endif
+	if (use_splat) {
+		vec3 sp = texture(splat, (wpos.xz - splat_rect.xy) / splat_rect.z).rgb;
+		float pn = vnoise(wpos.xz * 0.16) * 0.55 + vnoise(wpos.xz * 0.9) * 0.3 + vnoise(wpos.xz * 3.1) * 0.15;
+		c *= 0.86 + 0.28 * pn;
+		float rut = 0.93 + 0.07 * sin(wpos.x * 2.3 + wpos.z * 1.7) * sin(wpos.z * 0.9 - wpos.x * 1.9);
+		c = mix(c, dirt_color.rgb * (0.88 + 0.24 * pn) * rut, smoothstep(0.43, 0.57, sp.r));
+		vec3 cob = texture(cobble_tex, wpos.xz * 0.4).rgb * vec3(1.0, 0.95, 0.84);
+		c = mix(c, cob, smoothstep(0.43, 0.57, sp.g));
+		c = mix(c, soil_color.rgb * (0.85 + 0.3 * pn), smoothstep(0.43, 0.57, sp.b));
+	}
 	if (pattern > 0.0) {
 		vec2 q = wpos.xz + wpos.y * 0.5;
 		float n = vnoise(q * pattern_scale) * 0.65 + vnoise(q * pattern_scale * 3.7) * 0.35;

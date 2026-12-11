@@ -11,13 +11,12 @@ const Guild := preload("res://scripts/guild.gd")
 const Standee := preload("res://scripts/standee.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const TEX := "res://assets/village/tex/"
-const RING := 27.5                # the plaza houses' distance from the fountain (level.gd)
-const HOUSES := {"house_timber": [6, 8], "house_long": [6, 10], "house_hall": [8, 12], "house_shop": [8, 10]}   # level.gd: width, length
+const Level := preload("res://scripts/level.gd")           # where each building stands (Level.SPOTS) and its size (Level.HOUSES)
 const BUILDINGS := [
-	{"id": "guild", "name": "Adventurer's Guild", "angle": 300.0, "kit": "house_hall", "room": Vector3(15, 5.4, 13)},
-	{"id": "shop", "name": "Aldwick Goods", "angle": 150.0, "kit": "house_shop", "room": Vector3(11, 4.2, 9)},
-	{"id": "inn", "name": "The Sleeping Slime", "angle": 210.0, "kit": "house_long", "room": Vector3(13, 4.4, 11)},
-	{"id": "smithy", "name": "Ironhand Smithy", "angle": 30.0, "kit": "house_timber", "room": Vector3(10, 4.4, 9)},
+	{"id": "guild", "name": "Adventurer's Guild", "kit": "house_hall", "room": Vector3(15, 5.4, 13)},
+	{"id": "shop", "name": "Aldwick Goods", "kit": "house_shop", "room": Vector3(11, 4.2, 9)},
+	{"id": "inn", "name": "The Sleeping Slime", "kit": "house_long", "room": Vector3(13, 4.4, 11)},
+	{"id": "smithy", "name": "Ironhand Smithy", "kit": "house_timber", "room": Vector3(10, 4.4, 9)},
 ]
 const REST_COST := 5
 
@@ -58,11 +57,10 @@ func setup(m: Node) -> void:
 # ---------- outside: a door and a sign on each building ----------
 
 func _front_door(b: Dictionary) -> void:
-	var a := deg_to_rad(float(b.angle))
-	var out := Vector3(cos(a), 0, sin(a))
-	var c := out * RING
-	var f := -out                                                     # the front faces the fountain
-	var l: float = HOUSES[b.kit][1]
+	var sp: Dictionary = Level.SPOTS[b.id]
+	var c: Vector3 = sp.pos
+	var f := Vector3(sin(float(sp.yaw)), 0, cos(float(sp.yaw)))      # the front faces the square (or the main street)
+	var l: float = Level.HOUSES[b.kit][1]
 	var face := Basis.looking_at(-f, Vector3.UP)                      # +Z out of the front wall
 	var door := c + f * (l * 0.5 + 0.06)
 	b["door_out"] = door
@@ -75,11 +73,11 @@ func _front_door(b: Dictionary) -> void:
 		_box(n, door + face.x * s * 0.84 + Vector3.UP * 1.18, Vector3(0.16, 2.36, 0.2), face, _mat("wood"), null)
 	_box(n, door + face.x * 0.5 + face.z * 0.08 + Vector3.UP * 1.1, Vector3(0.08, 0.08, 0.06), face, _mat("gold"), null)   # handle
 	# a hanging sign on a bracket beside the door, and a lantern
-	var sp := door + face.x * 1.6 + face.z * 0.55 + Vector3.UP * 2.75
+	var sign_at := door + face.x * 1.6 + face.z * 0.55 + Vector3.UP * 2.75
 	_box(n, door + face.x * 1.6 + face.z * 0.3 + Vector3.UP * 3.1, Vector3(0.08, 0.08, 0.65), face, _mat("iron"), null)
-	_box(n, sp, Vector3(0.06, 0.62, 1.15), face, _mat("wood"), null)
+	_box(n, sign_at, Vector3(0.06, 0.62, 1.15), face, _mat("wood"), null)
 	for s in [-1.0, 1.0]:
-		var lab := _label(n, b.name, sp + face.x * s * 0.04, 30, Color(1.0, 0.86, 0.5))
+		var lab := _label(n, b.name, sign_at + face.x * s * 0.04, 30, Color(1.0, 0.86, 0.5))
 		lab.basis = Basis.looking_at(face.x * -s, Vector3.UP)
 		lab.width = 260
 		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
