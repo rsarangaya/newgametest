@@ -195,6 +195,12 @@ Isekai anime grade spells in ranks: the bigger the spell, the longer the chant a
   - **V** is a melee bow strike (a blunt swing with the bow) for enemies in your face; Camera view moves from V to B.
   - The skills (Charged Shot, Multishot, Trap) stay on 1-3.
 - **Weapons:** one-handed sword, greatsword, katana, rapier, dagger and dual daggers, axe, battle axe, mace, war hammer, spear and halberd, bow, crossbow, staff and wand, shield, plus magic tomes as off-hand.
+- **A real goblin** (owner 2026-12-11: "goblin doesnt look like a goblin"; today it uses Quaternius's green demon model). No verified CC0 animated goblin turned up, so we build our own from what is already in the game:
+  - the Quaternius Universal Base Character (CC0, on the same humanoid rig as the townsfolk, so every existing clip works), scaled to about 0.75;
+  - green skin, long pointed ears and a hooked nose added in Blender (`tools/blender`), and yellow eyes;
+  - a ragged loincloth and leather scraps, a crude club or rusty knife;
+  - a hunched walk, achieved by slowing and lowering the clip.
+  - Goblin variants later: archer, shaman (a staff and a tier-1 spell), and a bigger chief.
 - Monster AI: patrol, notice (by sight and sound), chase, attack patterns, flee at low HP (wolves), call for help (goblins). Big monsters have phases and breakable parts.
 - Loot: materials, money, gear with rarity (common to legendary) and random bonus stats on rarer drops.
 
