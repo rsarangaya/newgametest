@@ -159,6 +159,32 @@ Every registered adventurer has a rank on their guild card. Rank is earned, not 
 - **Isekai unique skills** (rare, from story or hidden quests): Appraisal (see enemy stats and weaknesses), Item Box (a bigger inventory, kept on death), Mana Sense (shows hidden things), Language Comprehension (a story flavour).
 - Hotbar of 4 active skills plus 2 spells, swapped from the skill menu.
 
+### Magic tiers (owner 2026-12-11: "the higher tier the magic, the more magic circles. (reference isekai anime on this) Create a tier system for magic. like maybe 6 tier max")
+Isekai anime grade spells in ranks: the bigger the spell, the longer the chant and the more circles stack up around the caster and over the target. Our own version has 6 tiers. **The number of magic circles equals the tier**, so a player can read a spell's power from across the field.
+
+| Tier | Name | Circles (where) | Cast | Power and reach | Unlocked |
+|---|---|---|---|---|---|
+| 1 | Initiate | 1: at the staff head | Instant to 0.3 s, can move | A single target, short reach | First caster class, Lv 1–10 |
+| 2 | Adept | 2: staff head + under the feet | 0.4–0.6 s, can walk | A single target or a small area | First class, Lv 10–20 |
+| 3 | Expert | 3: staff, feet, one over the target | 0.8–1.0 s, slowed | An area (about 5 m), or a chain | Upgrade class (Wizard, Sage, Priest...), class Lv 20 |
+| 4 | Master | 4: + a second, larger ring at the feet; layers counter-rotate | 1.2–1.5 s, rooted | A large area (about 8 m), status effects | Upgrade class, class Lv 30 |
+| 5 | Grand | 5: + a huge circle in the sky over the target | 2.0 s, rooted, chant on screen | A field-wide area (about 12 m); the sky darkens | Master class (Archmage, Elder Sage, Oracle...), class Lv 40 |
+| 6 | Mythic | 6: + a vast circle across the ground, the stack rising into the sky; the screen dims, rune text streams | 3.0 s, rooted, interruptible; one per long rest or a long cooldown | Ruinous; one per master line, its signature | Master class Lv 60 plus a trial quest |
+
+- **Chants:** tier 3 and up shows a short chant in the system-message style as the circles form (a line per circle). Being hit hard while chanting (above a poise threshold) breaks the spell and refunds half its MP. Barrier, Mana Shield and armour that adds poise protect a chant.
+- **Chant Omission:** a passive skill from the upgrade classes, and a classic isekai trope. It cuts cast times by 25% (tier 1–3) and 10% (tier 4–5); it never applies to tier 6.
+- **Circles:** each tier adds a ring layer with its own runes and colour by element: fire orange-red, ice pale blue, lightning violet-white, earth amber, wind green, light gold, dark purple-black. The layers draw on one after another (the cast build-up), counter-rotate, and flare on release. This uses the existing magic-circle shader (`magic_circle.gdshader`), with one more layer per tier.
+- **Mapping the current spells:**
+  - Mage: Fire Bolt, Ice Lance and Thunder are tiers 1–2.
+  - Wizard: Blizzard and Chain Lightning are tier 3; Meteor is tier 4.
+  - Sage: Earth Spike, Dispel and Mana Shield are tier 2–3.
+  - Archmage and Elder Sage: Starfall and Absolute Zero are tier 5; Mana Burst, Spell Echo and Arcane Ward are tier 4; Gravity Well is tier 5.
+  - Each master line gets one tier-6 signature.
+  - Acolyte, Priest and Oracle holy magic and Bard songs use the same tiers.
+  - Weapon arts (sword, bow, fists) are not magic tiers.
+- **Data:** each art in `arts.gd` gets a `tier` (1–6). The cast time, circle count and chant come from the tier, not hand-set per spell.
+- **Spell scrolls and tomes** in shops are graded by tier, so a tier-4 tome needs a tier-4-capable class.
+
 ### Combat
 - Light and heavy attacks, combos, a charged attack, dodge roll with brief invulnerability, block and parry with a shield, lock-on, and stamina for dodging, sprinting and heavy attacks.
 - **In since 2026-12-09 (owner: "make combat more dynamic"):** a 4-hit combo with buffered presses (mashing flows; the 4th hit launches), attack magnetism and lunge onto the enemy in front, a sprint dash slash, hold attack for a charged spin (360°), a plunge from the air with a shockwave, a slide kick that launches, air attacks that keep a launched enemy up (juggles), parry (block as the blow lands) and perfect dodge (roll as it lands: slow motion), both opening a counter (next hit crits ×1.5); hit-stop, screen shake, slash arcs, sparks, shockwave rings, knockback, a hit counter, and a red "!" tell before every monster attack. Since 2026-12-10 (later): magic circles under every spell (drawn on, turning layers, element colours), soft glows, embers, flashes and beams instead of plain shapes, jelly slimes, the wolf bites. Since 2026-12-10: a guard pose when blocking (it turns you to the nearest threat and covers the front half), a flinch with poise (one per 1.2 s), a red flash and vignette when hit, enemy health bars with a damage chip, and a hit flash on enemies. Still to come: per-class movesets and weapon arts (Phase 2), heavy attack on its own button, enemy attack patterns.
