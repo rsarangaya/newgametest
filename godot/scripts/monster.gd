@@ -1,19 +1,26 @@
 extends CharacterBody3D
 # A monster: a solid capsule on the characters layer with RPG stats and a simple AI: wander near home, notice the player, chase,
 # attack with a telegraphed wind-up, stagger when hit (big monsters shrug it off), die, drop XP and money. Models are Quaternius
-# CC0 packs converted by tools/blender/convert_fbx.py; clips are found by keyword so any of those models works.
+# CC0 packs converted by tools/blender/convert_fbx.py; clips are found by keyword so any of those models works. The goblin is our own
+# model (tools/blender/make_goblin.py) on the townsfolk's humanoid rig: it plays the humanoid clips of assets/anim ("rig" kinds, see
+# _rig_clips) with a hunched posture laid over them every frame (in _process).
 
 const Stats := preload("res://scripts/stats.gd")
 const FX := preload("res://scripts/fx.gd")
+const Character := preload("res://scripts/character.gd")
+const UAL := preload("res://assets/anim/ual_standard.glb")
+const UAL2 := preload("res://assets/anim/ual2_standard.glb")
 
-# kind -> model, height (m), level, stats, walk/run speed, sight, attack range, attack power, xp, money, resistances, extras
+# kind -> model, height (m; "model_h" if the model is taller than it stands), level, stats, walk/run speed, sight, attack range, attack power, xp, money, resistances, extras
 const KINDS := {
 	"slime": {"model": "slime", "h": 0.75, "lv": 1, "st": {"STR": 4, "VIT": 2}, "walk": 1.2, "run": 2.6, "sight": 7.0, "range": 1.3, "mult": 1.0,
 		"xp": 12, "money": 3, "res": {"blunt": 0.5, "slash": -0.15, "fire": -0.3}, "shy": true, "hue": 0.57, "jelly": true},
 	"wolf": {"model": "wolf", "h": 0.95, "lv": 3, "st": {"STR": 7, "VIT": 4, "AGI": 10}, "walk": 1.8, "run": 7.0, "sight": 16.0, "range": 1.7, "mult": 1.0,
 		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true, "color": Color(0.46, 0.43, 0.47), "turn": -PI * 0.5},
-	"goblin": {"model": "greendemon", "h": 1.15, "lv": 4, "st": {"STR": 8, "VIT": 6, "DEX": 8}, "walk": 1.6, "run": 4.6, "sight": 14.0, "range": 1.5, "mult": 1.1,
-		"xp": 34, "money": 9, "res": {"dark": 0.3, "light": -0.3}},
+	"goblin": {"model": "goblin", "h": 1.0, "model_h": 1.3, "lv": 4, "st": {"STR": 8, "VIT": 6, "DEX": 8}, "walk": 1.6, "run": 4.6, "sight": 14.0, "range": 1.5, "mult": 1.1,
+		"xp": 34, "money": 9, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.3, "hunch": 1.0,
+		"weapons": ["Goblin_Club", "Goblin_Knife"], "atk_speed": 1.0,                  # Sword_Attack lands its blow 0.40 s in, the strike moment below (45% of 0.9 s)
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
 	"skeleton": {"model": "skeleton", "h": 1.8, "lv": 5, "st": {"STR": 10, "VIT": 6}, "walk": 1.4, "run": 3.8, "sight": 13.0, "range": 1.8, "mult": 1.2,
 		"xp": 44, "money": 6, "res": {"pierce": 0.4, "slash": 0.15, "blunt": -0.4, "light": -0.5, "dark": 0.5}},
 	"bat": {"model": "bat", "h": 0.55, "lv": 2, "st": {"STR": 5, "VIT": 2, "AGI": 12}, "walk": 2.5, "run": 5.0, "sight": 12.0, "range": 1.4, "mult": 0.8,
@@ -59,6 +66,15 @@ var bite_tw: Tween
 var jelly_t := 0.0                  # the slime's hop cycle
 var radius := 0.3
 var rng := RandomNumberGenerator.new()
+var skel: Skeleton3D                   # rigged kinds (the goblin): the skeleton the hunch is laid over
+var hunch_w := 1.0                     # 0..1: how much of the hunch is applied (faded out in death)
+var hunch_idx: Array = []              # [bone index, pitch (rad, forward +)] parents first
+var hips_i := -1
+var hips_rest := Vector3.ZERO
+var leg_drop := 0.0                    # how far the bent knees lower the hips (metres, skeleton space)
+
+# the humanoid clips each rigged kind uses, built once per kind against its own skeleton (the pack's posture corrected for it)
+static var rig_libs := {}
 
 func setup(k: String, at: Vector3, seed: int) -> void:
 	kind = k
@@ -77,8 +93,13 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	model = _jelly() if spec.has("jelly") else (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
 	pivot.add_child(model)
 	model.rotation.y = float(spec.get("turn", 0.0))       # models that face +X (the wolf) turned to face +Z like the rest
+	var vary := 1.0
+	if spec.has("rig"):
+		vary = 1.0 + rng.randf_range(-0.08, 0.08)           # each goblin a little taller or shorter
+		size_var = vary
+		_rig(model)
 	var aabb := _aabb(model)
-	var s: float = spec.h / maxf(aabb.size.y, 0.01)
+	var s: float = float(spec.get("model_h", spec.h)) / maxf(aabb.size.y, 0.01) * vary     # "model_h": the standing height of a model that hunches (h is how tall it stands in play: aim, bar, capsule)
 	model.scale = Vector3.ONE * s
 	base_scale = model.scale
 	# hit flash: an additive overlay on every mesh of the model, faded out after each hit
@@ -90,7 +111,7 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	flash_meshes = model.find_children("*", "GeometryInstance3D", true, false)    # the overlay goes on only while flashing (it costs a draw per mesh)
 	model.position.y = -aabb.position.y * s
 	# the body is as wide as the model (long wolves, the round yeti), so nothing walks through its silhouette
-	radius = clampf(maxf(aabb.size.x, aabb.size.z) * s * 0.42, 0.25, 2.0)
+	radius = float(spec.r) if spec.has("r") else clampf(maxf(aabb.size.x, aabb.size.z) * s * 0.42, 0.25, 2.0)   # (a T-posed model is as wide as its arms: those give "r")
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = radius
@@ -103,6 +124,9 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 		var names := ap.get_animation_list()
 		var roles := {"idle": ["Idle", "Flying"], "walk": ["Walk", "Flying", "Running"], "run": ["Run", "Running", "Walk", "Flying"],
 				"attack": ["Attack", "Bite_Front", "Punch", "Headbutt"], "hit": ["Hit"], "death": ["Death"]}
+		if spec.has("clips"):
+			clips = spec.clips.duplicate()
+			roles = {}
 		for role in roles:
 			for key in roles[role]:
 				var found := ""
@@ -121,9 +145,92 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 				a.loop_mode = Animation.LOOP_LINEAR
 	if not spec.has("jelly"):
 		_toon(model)
+	set_process(spec.has("rig"))
 	_make_bar()
 	_anim("idle")
 	target = _wander_point()
+
+# a rigged kind (the goblin): keep one of its two meshes (the same goblin with a club, or with a knife), give it the humanoid clips, and work out its hunch
+func _rig(m: Node3D) -> void:
+	var keep := str(spec.weapons[0 if rng.randf() < 0.6 else 1])       # a club most of the time, else the rusty knife
+	for w in spec.weapons:
+		if w != keep:
+			var mi := m.find_child(w, true, false)
+			if mi:
+				mi.get_parent().remove_child(mi)
+				mi.queue_free()
+	skel = m.find_child("GeneralSkeleton", true, false) as Skeleton3D
+	if skel == null:
+		return
+	if not rig_libs.has(kind):
+		rig_libs[kind] = _rig_clips(skel, spec.clips.values())
+	var a := AnimationPlayer.new()
+	a.name = "AnimationPlayer"
+	m.add_child(a)
+	a.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL   # advanced in _process, then the hunch is laid over it
+	a.add_animation_library("", rig_libs[kind])
+	# skin shade (the vertex alpha marks skin; clothes keep their colour)
+	var tints := [Vector3(1, 1, 1), Vector3(0.84, 0.95, 0.80), Vector3(1.14, 1.08, 0.82), Vector3(0.74, 0.88, 0.80), Vector3(1.06, 0.95, 1.10)]
+	skin_tint = tints[rng.randi() % tints.size()]
+	# the hunch: bent spine, head pushed forward (the head is turned back to look ahead), bent knees; the hips drop to keep the feet down
+	for e in [["Spine", 0.17], ["Chest", 0.20], ["UpperChest", 0.18], ["Neck", 0.12], ["Head", -0.42],
+			["LeftUpperLeg", 0.42], ["RightUpperLeg", 0.42], ["LeftLowerLeg", -0.74], ["RightLowerLeg", -0.74], ["LeftFoot", 0.32], ["RightFoot", 0.32]]:
+		var bi := skel.find_bone(e[0])
+		if bi >= 0:
+			hunch_idx.append([bi, float(e[1])])
+	hunch_idx.sort_custom(func(x, y): return x[0] < y[0])
+	hips_i = skel.find_bone("Hips")
+	hips_rest = skel.get_bone_rest(hips_i).origin
+	var l1 := skel.get_bone_rest(skel.find_bone("LeftLowerLeg")).origin.length()
+	var l2 := skel.get_bone_rest(skel.find_bone("LeftFoot")).origin.length()
+	leg_drop = (l1 + l2) - (l1 * cos(0.42) + l2 * cos(0.42 - 0.74))
+	leg_drop = maxf(leg_drop, 0.0)
+
+var skin_tint := Vector3.ONE
+var size_var := 1.0                    # this goblin's size relative to the kind's height
+
+# the clips a rigged kind needs, from the humanoid packs, copied (the packs are shared) and corrected for this skeleton's posture
+static func _rig_clips(tsk: Skeleton3D, want: Array) -> AnimationLibrary:
+	var lib := AnimationLibrary.new()
+	for scene in [UAL, UAL2]:
+		var src: Node = scene.instantiate()
+		var sap: AnimationPlayer = src.find_children("*", "AnimationPlayer", true, false)[0]
+		var orig: AnimationLibrary = sap.get_animation_library("")
+		var part := AnimationLibrary.new()
+		for an in orig.get_animation_list():
+			if not want.has(an) or lib.has_animation(an):
+				continue
+			var a: Animation = orig.get_animation(an).duplicate(true)
+			for ti in range(a.get_track_count() - 1, -1, -1):       # no root motion: the movement code moves us
+				if str(a.track_get_path(ti)).ends_with(":Root"):
+					a.remove_track(ti)
+			part.add_animation(an, a)
+		Character._posture_fix(part, src.find_child("GeneralSkeleton", true, false), tsk)
+		for an in part.get_animation_list():
+			lib.add_animation(an, part.get_animation(an))
+		src.free()
+	return lib
+
+# every frame: advance the clip, then lay the hunch over it (a rotation about the skeleton's side axis on each bone, in skeleton space)
+func _process(dt: float) -> void:
+	if ap == null or not ap.active or skel == null:
+		return
+	for h in hunch_idx:                                         # back to rest first, so a clip without a track for a bone can't pile the hunch up
+		skel.set_bone_pose_rotation(h[0], skel.get_bone_rest(h[0]).basis.get_rotation_quaternion())
+	skel.set_bone_pose_position(hips_i, hips_rest)
+	ap.advance(dt)
+	hunch_w = move_toward(hunch_w, 1.0 if alive() else 0.0, dt * 4.0)
+	var k := float(spec.get("hunch", 1.0)) * hunch_w
+	if k <= 0.001:
+		return
+	for h in hunch_idx:
+		var bi: int = h[0]
+		var par := skel.get_bone_parent(bi)
+		var g := skel.get_bone_global_pose(bi).basis
+		var fixed := Basis(Vector3.RIGHT, float(h[1]) * k) * g
+		var local := skel.get_bone_global_pose(par).basis.inverse() * fixed
+		skel.set_bone_pose_rotation(bi, local.get_rotation_quaternion())
+	skel.set_bone_pose_position(hips_i, skel.get_bone_pose_position(hips_i) - Vector3(0, leg_drop * k, 0))
 
 # a slime: a translucent, wobbling jelly dome (shaders/jelly.gdshader) with a couple of bubbles inside; no face, no horns
 const JELLY := preload("res://shaders/jelly.gdshader")
@@ -183,6 +290,9 @@ func _toon(n: Node) -> void:
 	for mi in n.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		for s in m.mesh.get_surface_count():
+			if spec.has("vcol"):                       # colours painted in the vertices; a few shared materials differing in skin shade
+				m.set_surface_override_material(s, Toon.mat(Color.WHITE, false, {"use_vcol": true, "vcol_tint": skin_tint, "width": 1.6, "rim": 0.4}))
+				continue
 			var src = m.mesh.surface_get_material(s)
 			var col: Color = src.albedo_color if src is StandardMaterial3D else Color(0.7, 0.7, 0.7)
 			var tex: Texture2D = src.albedo_texture if src is StandardMaterial3D else null
@@ -432,7 +542,7 @@ func _physics_process(dt: float) -> void:
 			atk_hit = false
 			atk_cd = 1.4 + rng.randf() * 0.8
 			if clips.has("attack"):
-				_anim("attack", 1.0, true)
+				_anim("attack", float(spec.get("atk_speed", 1.0)), true)
 			else:
 				_bite()
 			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.35), "!", Color(1.0, 0.3, 0.2), 1.4)   # the tell: block or dodge now

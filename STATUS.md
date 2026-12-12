@@ -20,6 +20,36 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
 
+## 2026-12-12: A real goblin (deployed `docs/index-a437260.pck`) (owner: "goblin doesnt look like a goblin")
+
+Built by the Sonnet builder, reviewed here.
+
+**Model**
+- `tools/blender/make_goblin.py` builds `godot/assets/monsters/goblin.glb` (385 KB).
+- The rig comes from `folk_labourer.glb` (CC0, 65 bones), with the bones moved to goblin proportions. The body is generated in Blender, our own design:
+  - big head, long pointed ears, hooked nose, heavy brow, yellow slit eyes, tusks;
+  - thin clawed arms, short legs;
+  - ragged tunic and loincloth, leather scraps.
+- The file holds two goblins, one with a spiked club and one with a rusty knife. Each is one mesh with one surface, about 5.4k triangles, coloured per vertex.
+- Keep `goblin.glb.import`: the clips depend on its bone map.
+
+**In game** (`scripts/monster.gd`)
+- `_rig` and `_rig_clips` use the humanoid clips for idle, walk, run, attack, hit and death, with a hunch laid over them (bent spine, head forward, bent knees).
+- The blow lands 0.40 s into the attack clip, matching the damage moment after the red "!" tell.
+- Stats, XP and money are unchanged.
+- New `KINDS` fields: `model_h` (1.3, the model's rest height) is separate from `h` (1.0, the hunched height used for the capsule, lock-on and health bar), and `r` is the body radius.
+- Each goblin varies: size ±8%, five shared skin shades, club 60% or knife 40%.
+- `toon.gdshaderinc` gains `vcol_tint`: vertex alpha marks the skin that takes the tint.
+
+**Tests and cost**
+- New `tests/goblintest.gd`, 31 checks, 0 failed.
+- combatfx, aimtest, artstest, tiertest, hudtest and classtest pass. bugfixes failed one wolf-flinch check on the first run (known to be timing-flaky) and passed on the rerun.
+- A camp of 5: 298 draws before and after, +42k triangles, 120 fps (capped) both times.
+
+**Later:** goblin archer, shaman and chief variants. `greendemon.glb` is no longer used by any monster.
+
+**Next:** the parchment minimap and full map (M), then the bag and Item Box, then the town frame-rate pass.
+
 ## 2026-12-11: Magic tiers: one circle per tier, chants, rooted big casts (deployed `docs/index-fb32e7b.pck`) (owner: "the higher tier the magic, the more magic circles ... 6 tier max")
 
 Built by the Sonnet builder, reviewed here.

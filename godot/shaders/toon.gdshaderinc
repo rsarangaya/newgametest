@@ -14,6 +14,7 @@ uniform vec4 pattern_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission = 0.0;
 uniform float ripple = 0.0;            // rings spreading from the origin (the fountain), from the original game
 uniform bool use_vcol = false;
+uniform vec3 vcol_tint = vec3(1.0);            // vertex colours: the skin (vertex alpha 1) is multiplied by this, so one mesh gives goblins of several shades
 uniform float soft_shade = 0.0;          // skin: a soft fall-off into the shadow colour toward the edges, for roundness          // merged scenery carries its colour in the vertices
 
 // characters: an anime face painted on the head, and up to two flat panels in object space (a shirt under an open jacket, a back patch)
@@ -58,7 +59,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = use_vcol ? COLOR.rgb : albedo.rgb;
+	vec3 c = use_vcol ? COLOR.rgb * mix(vec3(1.0), vcol_tint, COLOR.a) : albedo.rgb;
 	vec4 tx = use_tex ? texture(albedo_tex, UV) : vec4(1.0);
 	c *= mix(tx.rgb, vec3(dot(tx.rgb, vec3(0.333)) * 1.8), tex_gray);
 #ifdef CUTOUT
