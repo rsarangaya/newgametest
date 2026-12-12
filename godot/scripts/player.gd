@@ -81,6 +81,7 @@ var last_cast_from := Vector3.INF      # where the last spell bolt left from (te
 var weapon_model := "sword_2"          # what character.gd puts in the hands (assets/weapons), from the class (equip_class)
 var offhand_model := ""
 var player_name := ""                  # set at the guild registration
+var fog := PackedByteArray()          # the map fog (mapdraw.gd): one byte per 8 m cell, 255 where the player has been; empty until the HUD makes it
 var guild := {}                        # the guild card once registered: name, rank, points, grade, registered, branch; "apt" = crystal grades
 var ui_lock := false                   # a window (the guild desk) has the controls: no moving, jumping or fighting
 var outside_spot = null                # inside a building (interior.gd): where to stand when leaving; saves use it

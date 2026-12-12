@@ -60,6 +60,7 @@ var map_polys: Array = []
 var map_circles: Array = []
 var map_roads: Array = []
 var blips: Array = []
+var map_trees: Array = []                           # [position (x, z), scale, kind] of every tree placed, for the parchment map
 var rng := RandomNumberGenerator.new()
 var keep_clear: Array[Rect2] = []                   # ground reserved for buildings, gardens and fields: no scattered nature
 var spots := {}                                     # the town's enterable buildings: id -> {"pos", "yaw", "kit"} (interior.gd)
@@ -622,6 +623,7 @@ func tree(p: Vector3, s: float, kind: int, dense := false) -> void:
 	var f: String = ("pine_%d" % (rng.randi() % 2 + 1)) if kind == 1 else ("commontree_%d" % [1, 3, 5][rng.randi() % 3])     # few models: fewer batches
 	var swap := {"Leaves_NormalTree": "Blossom"} if kind == 2 else {}
 	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p)
+	map_trees.append([Vector2(p.x, p.z), s, kind])
 	_add_scatter(NAT + f + ".glb", "tree_dense" if dense else "tree", swap, xf)           # in thick woods the full model only shows nearby
 	_add_scatter(NAT + f + "_far.glb", "tree_dfar" if dense else "tree_far", swap, xf)
 	var cs := CollisionShape3D.new()

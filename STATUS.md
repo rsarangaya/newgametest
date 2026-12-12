@@ -4,17 +4,13 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-12): the parchment minimap and full map (M).** The Sonnet builder is on it; nothing of it is committed or deployed. Uncommitted changes in `godot/` (map shaders, `level.gd`, `main.gd`, `menu.gd`, `player.gd`, `savegame.gd`, `settings.gd`) belong to this step.
-- **Design:**
-  - One map texture made from the real world data (`World.grid`, `World.lines()`, `World.WALL`, `level.map_polys`, `Outskirts.FIELDS`). It is drawn at load, or baked to a file if drawing adds more than about 150 ms.
-  - The minimap is a shader quad with a round mask and icon markers.
-  - The full map has place names, zoom, drag, and fog on a 60×60 grid of 8 m cells, saved with the game (save version 5; version 4 saves must still load).
-- **Baseline before the change** (HUD on / HUD off): square 111 / 121 fps, gate 114 / 121, bridge 102 / 121, meadow 121 / 121 (capped). The HUD costs about 330 draw calls in every view; the target is under 200. Scene load is 570 ms.
-- **Delay:** a throwaway script hung a headless Godot, and it was stopped with the owner's OK. `builder.md` now requires `--quit-after N` on every Godot launch.
+**IN PROGRESS (2026-12-12): the bag (20 slots) and the unlimited Item Box, with loot drops.** This wires up the Bag (I) button. Spec: PLANS "Item Box" and the inventory notes.
 
-**Queue after the map, in order:**
-1. The bag (20 slots) and the unlimited Item Box, with loot drops; this wires up the Bag (I) button.
-2. A town frame-rate pass: physics, monster wake range, collider resolution.
+**DEPLOY PENDING (2026-12-12):** the map's web build (`docs/index-037d3c2.pck`, 41 MB) is committed separately, because the owner's upload was too slow (about 59 KB/s) and GitHub timed out (HTTP 408). Until that commit is pushed, the live web page still has the goblin build (`index-a437260.pck`). Remove this line once it is live.
+
+**Queue after it, in order:**
+1. A frame-rate pass. Start with the HUD: it still costs 13–23 fps in town although its draw calls fell from about 330 to under 100, so the cost is elsewhere (suspects, not measured: `ui` and `lock_ui` redraw every frame, and script time). Then physics, monster wake range and collider resolution.
+2. A bow follow-up: arrows leave from the bow, and a string pull.
 3. The Tamer, equipment slots and class outfits (Phase 2 list below).
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes.
@@ -32,6 +28,40 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-12: Parchment minimap and full map on M (deployed `docs/index-037d3c2.pck`) (owner: "Minimap too is weird, the circle markers are not accurate and does not fit the aesthetic of the game")
+
+Built by the Sonnet builder, reviewed here, and checked in a browser (WebGL 2): minimap, M and a fresh game's fog all work.
+
+**The map** (new `scripts/mapdraw.gd`, `shaders/map_ground.gdshader`, `shaders/map_view.gdshader`)
+- Drawn once on the GPU from the real world data: height field, water, roads, town wall, building footprints, fields, trees, bridge, windmill, ruins, cave and barrier. It is 1536 px (3.2 px per metre), with a half-size copy for the minimap.
+- All its icons are drawn in code, so there are no new credits.
+- Scene load went from 570 to 707 ms. Headless runs skip the map.
+
+**Minimap** (`hud.gd`)
+- A round leather frame that turns with the camera, with a wax N.
+- Icon badges sit at exact world positions. Guild, ruins, cave, forest and coast pin dimly to the rim when out of range.
+- Red claws mark monsters that are chasing or within 40 m.
+- `quest_target` is a hook for later; nothing sets it yet.
+
+**Full map** (new `scripts/mapview.gd`, M or the new Map button)
+- Place names, legend, compass, wheel zoom and drag. M or Esc closes it, and the player can't attack while it is open.
+- Fog: a 60×60 grid of 8 m cells that clears 44 m around the player outdoors. Aldwick starts revealed.
+- Saves are version 5 (`fog`). Version 4 saves load with the fog reset.
+- M can be rebound. Old settings files that already use M get the map on a free key.
+- Indoors the minimap stays hidden, and M shows the spot outside the door.
+
+**Performance**
+- The HUD's draw calls fell from about 330 to 86–94.
+- **The frame rate did not improve** (before / after): square 111 / 108, gate 114 / 108, bridge 102 / 98, meadow 121 / 120. With the HUD off it is 121 everywhere, so the HUD's cost is not its draw calls. This is first in the frame-rate pass.
+
+**Tests**
+- New `tests/maptest.gd`, all pass: places within 1 m, map pixels against the world, badge positions at six camera angles, the arrow, claws, keys, zoom and pan, fog, saves and settings migration.
+- hudtest, menutest, interiortest, staffbowtest, bugfixes and classtest pass.
+
+**Notes**
+- "Brookwater", "Whisper Lake" and "Stone Bridge" are new names made up for the map.
+- The minimap is a little crowded in the market square.
 
 ## 2026-12-12: A real goblin (deployed `docs/index-a437260.pck`) (owner: "goblin doesnt look like a goblin")
 

@@ -11,7 +11,7 @@ const ACTIONS := [
 	["lockon", "Lock on", KEY_Q], ["status", "Status window", KEY_TAB], ["view", "Camera view", KEY_B], ["bow_strike", "Bow strike (archers)", KEY_V],
 	["interact", "Talk / use", KEY_E], ["art1", "Art 1", KEY_1], ["art2", "Art 2", KEY_2], ["art3", "Art 3", KEY_3],
 	["art4", "Art 4", KEY_4], ["art5", "Art 5", KEY_5], ["art6", "Art 6", KEY_6], ["art7", "Art 7", KEY_7], ["art8", "Art 8", KEY_8], ["art9", "Art 9", KEY_9],
-	["respawn", "Respawn", KEY_F9],
+	["respawn", "Respawn", KEY_F9], ["map", "Map", KEY_M],
 ]
 const QUALITY := ["Low", "Medium", "High"]
 
@@ -48,6 +48,7 @@ static func load_file() -> void:
 	for a in ACTIONS:
 		keys[a[0]] = int(cf.get_value("keys", a[0], a[2]))
 	_migrate_v(cf)
+	_migrate_map(cf)
 	sens = float(cf.get_value("controls", "sens", sens))
 	master = float(cf.get_value("sound", "master", master))
 	effects = float(cf.get_value("sound", "effects", effects))
@@ -78,6 +79,15 @@ static func _migrate_v(cf: ConfigFile) -> void:
 			if clash("view", k) == "":
 				keys["view"] = k
 				break
+
+# The map key (M) is new: a settings file from before has no "map" entry. If the player had put another action on M, the map takes a free key.
+static func _migrate_map(cf: ConfigFile) -> void:
+	if cf.has_section_key("keys", "map") or clash("map", keys["map"]) == "":
+		return
+	for k in [KEY_N, KEY_K, KEY_L, KEY_Z, KEY_X, KEY_COMMA, KEY_PERIOD]:
+		if clash("map", k) == "":
+			keys["map"] = k
+			return
 
 static func save_file() -> void:
 	var cf := ConfigFile.new()

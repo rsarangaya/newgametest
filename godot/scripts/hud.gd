@@ -1,7 +1,8 @@
 extends CanvasLayer
 # Action-RPG HUD. The centre stays clear for combat; the important things sit near the character.
 #   top left: the quest tracker (empty for now); top centre: the target frame, with the system messages under it;
-#   top right: a round minimap (the player in the middle, N on the ring) with the gold under it;
+#   top right: a round minimap (the parchment map turning with the camera, badges at their places, a compass ring) with the gold under it;
+#   M: the full-screen map (mapview.gd);
 #   bottom left: the player frame (portrait, name, class, level, HP / MP / stamina, XP); bottom centre: round skill buttons with the
 #   basic actions beside them; bottom right: menu buttons (Status, Bag). Hints: "E Talk to..." as a key cap, a first-run hint,
 #   subtitles for moves, a big red WASTED, and a click-to-play box while the mouse is free. The controls list is in the Esc menu.
@@ -12,6 +13,10 @@ const Icons := preload("res://scripts/icons.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Magic := preload("res://scripts/magic.gd")
 const CINZEL := preload("res://assets/fonts/Cinzel.ttf")
+const MapDraw := preload("res://scripts/mapdraw.gd")
+const MapView := preload("res://scripts/mapview.gd")
+const MAP_VIEW := preload("res://shaders/map_view.gdshader")
+const Settings := preload("res://scripts/settings.gd")
 
 const GOLD := Color(1.0, 0.84, 0.48)
 const RIM := Color(0.62, 0.8, 1.0)
@@ -27,9 +32,21 @@ var font_head: FontVariation
 var root: Control
 var ui: Control                           # one full-screen canvas for the frames, bars, skill circles and buttons
 var map: Control                          # the round minimap (ring included); interior.gd hides it indoors
-var map_clip: Control                     # masks the map to a circle
-var map_view: Control
-var map_ring: Control
+var map_view: ColorRect                   # the parchment texture through a circular shader (turned by the camera)
+var map_marks: Control                    # the badges and the player's arrow
+var map_ring: Control                     # the leather ring with the compass
+var map_mat: ShaderMaterial
+var md: Node                              # mapdraw.gd: the textures
+var mapview: Control                      # the full-screen map (M)
+var fog_tex: ImageTexture
+var fog_hash := 0
+var fog_t := 0.0
+var marks: Array = []                     # the minimap's badges as drawn: {id, world, at (in `map`), rim, name}; tests read it
+var map_scale := 1.0                      # minimap pixels per metre
+var map_arrow_angle := 0.0                # the player's arrow, turned from "up" on the minimap
+var map_open := false
+var quest_target = null                   # a tracked quest's place, a Vector2 (x, z): shown as a gold badge (nothing sets it yet)
+var map_places: Array = []
 var quest_box: VBoxContainer              # top left, for the quest tracker (hidden while empty)
 var sub_lbl: Label
 var wasted_lbl: Label
@@ -75,13 +92,6 @@ var sb_bar: StyleBoxFlat
 var sb_fill: StyleBoxFlat
 var sb_cap: StyleBoxFlat
 
-const C_SEA := Color("3a6488")
-const C_BEACH := Color("b9a877")
-const C_LAND := Color("5b7650")
-const C_HILL := Color("6d8a5e")
-const C_ROAD := Color("9c9c9c")
-const C_BUILD := Color("d9d9d9")
-
 const BASICS := {
 	"attack": {"name": "Attack", "col": Color("d9573a"), "desc": "Strike with your weapon. Keep pressing to chain a combo."},
 	"shoot": {"name": "Shoot", "col": Color("d9573a"), "desc": "A quick aimed arrow: no stamina. Hold to keep firing."},
@@ -108,23 +118,33 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	# the minimap: a ring on top of a circle-masked view
+	# the minimap: the parchment texture in a round shader view, the badges on it, the leather ring on top
 	map = Control.new()
 	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(map)
-	map_clip = Control.new()
-	map_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY          # its own drawing (a disc) is the mask for the map inside
-	map_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	map_clip.draw.connect(func() -> void: map_clip.draw_circle(map_clip.size * 0.5, map_clip.size.x * 0.5, Color.WHITE))
-	map.add_child(map_clip)
-	map_view = Control.new()
+	map_view = ColorRect.new()
 	map_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	map_view.draw.connect(_draw_map)
-	map_clip.add_child(map_view)
+	map_mat = ShaderMaterial.new()
+	map_mat.shader = MAP_VIEW
+	map_mat.set_shader_parameter("circle", true)
+	map_mat.set_shader_parameter("has_map", false)
+	map_view.material = map_mat
+	map.add_child(map_view)
+	map_marks = Control.new()
+	map_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_marks.draw.connect(_draw_marks)
+	map.add_child(map_marks)
 	map_ring = Control.new()
 	map_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_ring.draw.connect(_draw_ring)
 	map.add_child(map_ring)
+	map_places = MapDraw.places()
+	md = MapDraw.new()
+	add_child(md)
+	fog_tex = ImageTexture.create_from_image(MapDraw.fog_image(MapDraw.new_fog()))
+	mapview = MapView.new()
+	mapview.md = md
+	mapview.hud = self
 	ui = Control.new()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -162,6 +182,7 @@ func _ready() -> void:
 	hurt_vig.modulate.a = 0.0
 	root.add_child(hurt_vig)
 	root.move_child(hurt_vig, 0)
+	root.add_child(mapview)                           # last, so the map table covers the rest of the HUD while it is open
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	feed.add_theme_constant_override("separation", 6)
@@ -285,21 +306,7 @@ func _process(dt: float) -> void:
 	if status_box.visible:
 		_update_status()
 	quest_box.visible = quest_box.get_child_count() > 0
-	# the minimap: top right
-	var rw := 6.0 * u
-	var full := (map_r + rw) * 2.0
-	map.size = Vector2(full, full)
-	map.position = Vector2(vs.x - 24.0 * u - full, 18.0 * u)
-	map_clip.position = Vector2(rw, rw)
-	map_clip.size = Vector2(map_r * 2.0, map_r * 2.0)
-	map_view.size = map_clip.size
-	map_ring.size = map.size
-	map_t -= dt
-	if map_t <= 0.0:                            # the minimap redraws 30 times a second, not every frame
-		map_t = 1.0 / 30.0
-		map_clip.queue_redraw()
-		map_view.queue_redraw()
-		map_ring.queue_redraw()
+	_update_map(dt, vs)
 	# hint, ready flashes, the mouse
 	hint_t = maxf(hint_t - dt, 0.0)
 	if shot:
@@ -367,6 +374,15 @@ func _process(dt: float) -> void:
 	ui.queue_redraw()
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and playing and visible:
+		if map_open and e.physical_keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			toggle_map()
+			return
+		if e.physical_keycode == Settings.keys.get("map", KEY_M) and (map_open or _can_open_map()):
+			get_viewport().set_input_as_handled()
+			toggle_map()
+			return
 	if e is InputEventMouseMotion:
 		mouse_pos = e.position
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -381,6 +397,8 @@ func _input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if hover.id == "status":
 				toggle_status()
+			elif hover.id == "map":
+				toggle_map()
 
 func toggle_status() -> void:
 	status_box.visible = not status_box.visible
@@ -389,12 +407,30 @@ func toggle_status() -> void:
 	elif playing and not Engine.has_meta("no_capture"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+func _can_open_map() -> bool:
+	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open())) and player.dead_t < 0.0
+
+# the full map: the mouse is freed and the player stops (like the guild window); M or Esc closes it
+func toggle_map() -> void:
+	map_open = not map_open
+	if map_open:
+		_fog_tick(true)
+		mapview.open_map()
+		player.ui_lock = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		mapview.close_map()
+		player.ui_lock = false
+		if playing and not Engine.has_meta("no_capture"):
+			player.click_grace = 0.3
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 func offer(text: String) -> void:
 	if prompt_next == "":
 		prompt_next = text
 
 func ui_open() -> bool:
-	return (status_box != null and status_box.visible) or (modal != null and modal.is_open())
+	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open
 
 # ── drawing helpers ────────────────────────────────────────────────────────
 
@@ -684,19 +720,24 @@ func _draw_slot(c: Vector2, r: float, id: String, a: Dictionary, i: int) -> void
 func _draw_menu_buttons(vs: Vector2) -> void:
 	var r := 20.0 * u
 	var cy := vs.y - 24.0 * u - 28.0 * u
-	var defs := [["status", "Status", "status", true], ["bag", "Bag", "interact_bag", false]]
+	var defs := [["status", "Status", "status", true], ["map", "Map", "map", true], ["bag", "Bag", "interact_bag", false]]
 	var x := vs.x - 24.0 * u - r
 	for d in defs:
 		var c := Vector2(x, cy)
 		x -= r * 2.0 + 14.0 * u
 		var on: bool = d[3]
 		var hov: bool = hover.get("kind", "") == "menu" and hover.get("id", "") == d[0]
-		var open: bool = d[0] == "status" and status_box != null and status_box.visible
+		var open: bool = (d[0] == "status" and status_box != null and status_box.visible) or (d[0] == "map" and map_open)
 		var base := Color(0.1, 0.16, 0.32) if on else Color(0.14, 0.15, 0.2)
 		var ring := Color(GOLD.r, GOLD.g, GOLD.b, 0.95) if (hov or open) else (Color(0.6, 0.78, 1.0, 0.7) if on else Color(0.5, 0.52, 0.58, 0.4))
 		_disc(c, r, base.lightened(0.15 if hov else 0.0), ring, 2.0 * u, 1.0 if on else 0.6)
-		_icon(c, d[0], r * 1.15, 1.0 if on else 0.3)
-		var key: String = _key("status") if d[0] == "status" else "I"
+		if d[0] == "map":
+			if md != null and md.atlas != null:
+				var cr := MapDraw.cell_rect("map")
+				ui.draw_texture_rect_region(md.atlas, Rect2(c - Vector2(r, r) * 0.95, Vector2(r, r) * 1.9), cr)
+		else:
+			_icon(c, d[0], r * 1.15, 1.0 if on else 0.3)
+		var key: String = _key(str(d[0])) if d[0] != "bag" else "I"
 		_tc(c.x, c.y + r + 13.0 * u, key, 11.0 * u, Color(0.85, 0.92, 1.0) if on else Color(0.55, 0.58, 0.66))
 		hits.append({"kind": "menu", "id": d[0], "c": c, "r": r, "on": on, "name": d[1], "key": key})
 
@@ -772,7 +813,7 @@ func _update_tip(vs: Vector2) -> void:
 		"menu":
 			title = str(hover.name)
 			meta = "Key %s" % str(hover.key)
-			desc = "Your stats, class and guild card." if hover.on else "Your bag. Coming soon."
+			desc = {"status": "Your stats, class and guild card.", "map": "The Meadowlands, as far as you have walked."}.get(hover.id, "Your bag. Coming soon.")
 	tip_name.text = title
 	tip_meta.text = meta
 	tip_desc.text = desc
@@ -820,93 +861,139 @@ func _feed(dt: float, vs: Vector2) -> void:
 
 # ── minimap ────────────────────────────────────────────────────────────────
 
-func _draw_map() -> void:
-	var R := map_r
-	var sz := Vector2(R, R) * 2.0
-	var p: Vector3 = player.vis_pos()
-	var yaw: float = player.yaw
+func player_world() -> Vector2:                      # where the player is on the map (indoors: the spot outside the door)
+	var p: Vector3 = player.outside_spot if player.outside_spot != null else player.vis_pos()
+	return Vector2(p.x, p.z)
+
+func player_face() -> float:
+	return rig.face if rig else player.yaw
+
+# reveals the fog round the player (outside only) and refreshes the fog texture when the grid changed
+func _fog_tick(force := false) -> void:
+	if player.fog.size() != MapDraw.FOG_N * MapDraw.FOG_N:
+		player.fog = MapDraw.new_fog()
+	if player.outside_spot == null and player.dead_t < 0.0:
+		var p := player_world()
+		MapDraw.reveal(player.fog, p.x, p.y, 44.0)
+	var hh: int = hash(player.fog)
+	if hh != fog_hash or force:
+		fog_hash = hh
+		fog_tex.update(MapDraw.fog_image(player.fog))
+
+func _update_map(dt: float, vs: Vector2) -> void:
+	if level and md and not md.get_meta("started", false):
+		md.set_meta("started", true)
+		md.build(level)
+	fog_t -= dt
+	if fog_t <= 0.0:
+		fog_t = 0.3
+		_fog_tick()
+	var ring_r := map_r * (MapDraw.RING_PX * 0.5 / MapDraw.RING_HOLE)
+	var rw := ring_r - map_r
+	var full := ring_r * 2.0
+	map.size = Vector2(full, full)
+	map.position = Vector2(vs.x - 24.0 * u - full, 18.0 * u)
+	map_view.position = Vector2(rw, rw)
+	map_view.size = Vector2(map_r * 2.0, map_r * 2.0)
+	map_marks.size = map.size
+	map_ring.size = map.size
+	var me := player_world()
 	var hs: float = player.hspeed()
-	var s := lerpf(1.5, 0.8, clampf(hs / 22.0, 0.0, 1.0)) * u           # zooms out with speed, like the radar in a car
-	var centre := Vector2(R, R)
-	var me := Vector2(p.x, p.z)
-	map_view.draw_rect(Rect2(Vector2.ZERO, sz), C_SEA)
-	map_view.draw_set_transform(centre, yaw, Vector2(s, s))
-	map_view.draw_circle(-me, 238.0, C_BEACH)
-	map_view.draw_circle(-me, 232.0, C_LAND)
-	if level:
-		for rd in level.map_roads:
-			var rq := PackedVector2Array()
-			for v in rd[0]:
-				rq.append(v - me)
-			map_view.draw_polyline(rq, C_ROAD, rd[1])
-		for kind in ["hill", "road", "building"]:
-			var col: Color = {"hill": C_HILL, "road": C_ROAD, "building": C_BUILD}[kind]
-			for c in level.map_circles:
-				if c[2] == kind:
-					map_view.draw_circle(c[0] - me, c[1], col)
-			for poly in level.map_polys:
-				if poly[1] == kind:
-					var pts: PackedVector2Array = poly[0]
-					var q := PackedVector2Array()
-					for v in pts:
-						q.append(v - me)
-					map_view.draw_colored_polygon(q, col)
-					if kind == "building":
-						q.append(q[0])
-						map_view.draw_polyline(q, Color(0.55, 0.55, 0.55), 1.0 / s)
-	map_view.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# monsters: small red dots, only while on the map (bosses bigger)
+	map_scale = lerpf(1.35, 0.8, clampf(hs / 22.0, 0.0, 1.0)) * u           # zooms out with speed, like the radar in a car
+	var map_ok: bool = md != null and md.tex_hi != null and md.done
+	map_mat.set_shader_parameter("has_map", map_ok)
+	if map_ok:
+		map_mat.set_shader_parameter("map_hi", md.tex_hi)
+		map_mat.set_shader_parameter("map_lo", md.tex_lo)
+	map_mat.set_shader_parameter("center_w", me)
+	map_mat.set_shader_parameter("yaw", float(player.yaw))
+	map_mat.set_shader_parameter("scale", map_scale)
+	map_mat.set_shader_parameter("view_px", map_view.size)
+	map_mat.set_shader_parameter("use_lo", map_scale < 1.9)
+	if map.visible:
+		_collect_marks(me)
+	map_marks.queue_redraw()
+	map_ring.queue_redraw()
+
+# where a world point lands on the minimap, in the map control's own pixels (the disc's centre is the player)
+func map_to_local(w: Vector2, me: Vector2) -> Vector2:
+	return map.size * 0.5 + (w - me).rotated(float(player.yaw)) * map_scale
+
+func _collect_marks(me: Vector2) -> void:
+	marks.clear()
+	var c := map.size * 0.5
+	var lim := map_r - 11.0 * u
+	for p in map_places:
+		var at := map_to_local(p.pos, me)
+		var off := at.distance_to(c) > lim
+		if off:
+			if not p.far:
+				continue
+			at = c + (at - c).normalized() * lim
+		marks.append({"id": p.icon, "world": p.pos, "at": at, "rim": off, "name": p.name})
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if not m.alive():
 			continue
 		var mp: Vector3 = m.global_position
-		var mr: Vector2 = (Vector2(mp.x, mp.z) - me).rotated(yaw) * s
-		if mr.length() < R - 5.0 * u:
-			var big: bool = m.spec.get("big", false)
-			map_view.draw_circle(centre + mr, (4.5 if big else 3.3) * u, Color(0, 0, 0, 0.8))
-			map_view.draw_circle(centre + mr, (3.3 if big else 2.2) * u, Color(0.95, 0.2, 0.2))
-	# blips: on the map, or pinned to its edge in their direction
-	if level:
-		for b in level.blips:
-			var rel: Vector2 = (b[0] - me).rotated(yaw) * s
-			var at := _edge(centre, rel, 8.0 * u)
-			map_view.draw_circle(at, 5.5 * u, Color(0, 0, 0, 0.85))
-			map_view.draw_circle(at, 4.0 * u, b[1])
+		var w := Vector2(mp.x, mp.z)
+		var near := w.distance_to(me) < 40.0
+		if not (near or m.state == "chase" or m.state == "return"):
+			continue
+		var at := map_to_local(w, me)
+		if at.distance_to(c) > lim:
+			continue
+		marks.append({"id": "claw_big" if m.spec.get("big", false) else "claw", "world": w, "at": at, "rim": false, "name": "monster"})
+	if quest_target != null:
+		var at := map_to_local(quest_target, me)
+		var off := at.distance_to(c) > lim
+		if off:
+			at = c + (at - c).normalized() * lim
+		marks.append({"id": "quest", "world": quest_target, "at": at, "rim": off, "name": "quest"})
+
+func _draw_marks() -> void:
+	if md == null or md.atlas == null or not md.done or not map.visible:
+		return
+	var c := map.size * 0.5
+	var d := 22.0 * u
+	for m in marks:
+		var rim: bool = m.rim
+		var dd := d * (0.74 if rim else (0.82 if m.id == "claw" or m.id == "claw_big" else 1.0))
+		var cr := MapDraw.cell_rect(m.id)
+		var k := dd / 36.0
+		var sz := cr.size * k
+		map_marks.draw_texture_rect_region(md.atlas, Rect2(m.at - sz * 0.5, sz), cr, Color(1, 1, 1, 0.62) if rim else Color.WHITE)
 	# the player: an arrow in the middle pointing where the character faces
-	var face: float = rig.face if rig else yaw
-	var a := yaw - face
-	var tri := PackedVector2Array([Vector2(0, -10), Vector2(7, 7), Vector2(0, 3), Vector2(-7, 7)])
-	var out := PackedVector2Array()
-	for v in tri:
-		out.append(centre + (v * u * 0.95).rotated(a))
-	var edge := out.duplicate()
-	edge.append(out[0])
-	map_view.draw_colored_polygon(out, Color.WHITE)
-	map_view.draw_polyline(edge, Color(0, 0, 0), 1.5)
+	map_arrow_angle = float(player.yaw) - player_face()
+	map_marks.draw_set_transform(c, map_arrow_angle, Vector2.ONE)
+	var cr2 := MapDraw.cell_rect("arrow")
+	var sz2 := cr2.size * (28.0 * u / 40.0)
+	map_marks.draw_texture_rect_region(md.atlas, Rect2(-sz2 * 0.5, sz2), cr2)
+	map_marks.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-func _edge(centre: Vector2, rel: Vector2, inset: float) -> Vector2:
-	var lim := map_r - inset
-	return centre + (rel if rel.length() <= lim else rel.normalized() * lim)
-
-# the ring: a dark band with thin gold and light lines, a dot at each compass point and an N that turns with the camera
+# the ring: the leather band baked into the atlas, a wax seal with N that turns with the camera, a brass diamond at E, S and W
 func _draw_ring() -> void:
-	var rw := 6.0 * u
 	var c := map_ring.size * 0.5
-	var R := map_r
-	map_ring.draw_circle(c + Vector2(0, 2.5 * u), R + rw + 1.0 * u, Color(0, 0, 0, 0.35))
-	map_ring.draw_arc(c, R + rw * 0.5, 0.0, TAU, 96, Color(0.04, 0.06, 0.13, 0.92), rw + 0.5, true)
-	map_ring.draw_arc(c, R + 0.5, 0.0, TAU, 96, Color(GOLD.r, GOLD.g, GOLD.b, 0.9), 1.4 * u, true)
-	map_ring.draw_arc(c, R + rw - 0.5, 0.0, TAU, 96, Color(0.72, 0.86, 1.0, 0.55), 1.0 * u, true)
+	var ring_r := map_r * (MapDraw.RING_PX * 0.5 / MapDraw.RING_HOLE)
+	var rw := ring_r - map_r
+	if md != null and md.atlas != null and md.done:
+		map_ring.draw_texture_rect_region(md.atlas, Rect2(c - Vector2(ring_r, ring_r), Vector2(ring_r, ring_r) * 2.0), Rect2(MapDraw.RING_AT, Vector2(MapDraw.RING_PX, MapDraw.RING_PX)))
+	else:
+		map_ring.draw_arc(c, map_r + rw * 0.5, 0.0, TAU, 96, Color(0.27, 0.17, 0.10), rw, true)
 	var yaw: float = player.yaw
 	for k in 4:
-		var d := Vector2(0, -1).rotated(yaw + k * PI * 0.5)
-		var pos := c + d * (R + rw * 0.5)
+		var dir := Vector2(0, -1).rotated(yaw + k * PI * 0.5)
+		var pos := c + dir * (map_r + rw * 0.5)
+		if md == null or md.atlas == null:
+			continue
 		if k == 0:
-			map_ring.draw_circle(pos, 10.0 * u, Color(0.04, 0.06, 0.13, 0.95))
-			map_ring.draw_arc(pos, 9.5 * u, 0.0, TAU, 28, Color(GOLD.r, GOLD.g, GOLD.b, 0.95), 1.5 * u, true)
-			map_ring.draw_string(font, pos + Vector2(-20, 4.6 * u), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, int(round(13.0 * u)), Color(1.0, 0.45, 0.4))
+			var cr := MapDraw.cell_rect("seal")
+			var sz := cr.size * (24.0 * u / 36.0)
+			map_ring.draw_texture_rect_region(md.atlas, Rect2(pos - sz * 0.5, sz), cr)
+			map_ring.draw_string(font_head, pos + Vector2(-20, 5.0 * u), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, int(round(14.0 * u)), Color(0.99, 0.93, 0.7))
 		else:
-			map_ring.draw_circle(pos, 2.4 * u, Color(GOLD.r, GOLD.g, GOLD.b, 0.9))
+			var cr := MapDraw.cell_rect("tick")
+			var sz := cr.size * (16.0 * u / 36.0)
+			map_ring.draw_texture_rect_region(md.atlas, Rect2(pos - sz * 0.5, sz), cr)
 
 # A soft aiming reticle for classes with bolts, arrows or ground spells: at the screen centre (at the cursor when the mouse is free),
 # shown in combat or while an art key is held. Warm gold when the aim assist has a monster.

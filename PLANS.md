@@ -45,7 +45,7 @@ Today's map is the old movement test course: a flat round island, a plaza with 8
   - the coast.
 - **Monster areas** sit along those roads at distances that match their levels: slimes near the fields, wolves at the forest edge, goblins at the ruins.
 - **Assets:** the Quaternius **Medieval Village MegaKit** (CC0, free Standard tier, glTF; same artist and style as the village pieces and townsfolk already in use): walls, gates, modular houses, market stalls, props. Only the pieces used are imported. Plus the Kenney and Quaternius nature pieces already in the game.
-- **Minimap (rebuilt):** drawn from the real level data, so it is accurate.
+- **Minimap (rebuilt, done 2026-12-12):** drawn from the real level data, so it is accurate.
   - The terrain, water, roads, walls and building footprints are rendered once into a texture, in an old-map style: parchment ground, ink outlines, painted water and soft forest tint.
   - It rotates with the camera inside the round frame, with a fantasy compass.
   - Markers are small icons, not plain circles: the guild crest, an anvil, a bag of goods, a bed for the inn, the gate, the quest target, a red claw for monsters nearby. Each is placed exactly at its world position.
@@ -55,9 +55,9 @@ Today's map is the old movement test course: a flat round island, a plaza with 8
   1. ~~Terrain, layout and roads (test course removed).~~ Done 2026-12-11.
   2. ~~Aldwick's wall, gate, square and streets with the MegaKit.~~ Done 2026-12-11.
   3. ~~Farms, river, ruins and other destinations.~~ Done 2026-12-11.
-  4. Minimap and full map (M). In progress since 2026-12-12; the bag and Item Box come next.
+  4. ~~Minimap and full map (M).~~ Done 2026-12-12. The quest-target marker has a hook and waits for quests.
   5. ~~Monster areas placed along the roads.~~ Done 2026-12-11.
-  - Left over: a town frame-rate pass (physics, monster wake range, collider resolution), less boxy stalls.
+  - Left over: a frame-rate pass (the HUD's 13–23 fps cost first, then physics, monster wake range, collider resolution), less boxy stalls.
 
 ## Settlements and services
 
