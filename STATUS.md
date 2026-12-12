@@ -6,8 +6,6 @@ Where the game stands. Newest first; update with every change. The long log from
 
 **IN PROGRESS (2026-12-12): the bag (20 slots) and the unlimited Item Box, with loot drops.** This wires up the Bag (I) button. Spec: PLANS "Item Box" and the inventory notes.
 
-**DEPLOY PENDING (2026-12-12):** the map's web build (`docs/index-037d3c2.pck`, 41 MB) is committed separately, because the owner's upload was too slow (about 59 KB/s) and GitHub timed out (HTTP 408). Until that commit is pushed, the live web page still has the goblin build (`index-a437260.pck`). Remove this line once it is live.
-
 **Queue after it, in order:**
 1. A frame-rate pass. Start with the HUD: it still costs 13–23 fps in town although its draw calls fell from about 330 to under 100, so the cost is elsewhere (suspects, not measured: `ui` and `lock_ui` redraw every frame, and script time). Then physics, monster wake range and collider resolution.
 2. A bow follow-up: arrows leave from the bow, and a string pull.
