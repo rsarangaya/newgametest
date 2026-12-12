@@ -13,6 +13,7 @@ How to work here:
 - Run Godot one instance at a time, in the foreground, and let each test finish. Never run two Godot instances at once and never force-kill Godot (`taskkill`, `timeout -s KILL`): on 2026-12-10 that wiped the owner's real save.
 - Write Godot output to a log file and read it; never pipe it into `tail`/`head` (a script error makes a test wait forever, and a pipe hides it). Grep the log for `SCRIPT ERROR|Parse Error` after every edit. Long runs go in the background; wait for the completion notice.
 - Before launching any test after an edit, parse-check the scripts you touched: `"$G" --headless --path godot --check-only -s res://scripts/<file>.gd` (or `--import` once), so a parse error can't hang a test. Never stop a running Godot with TaskStop or kill commands, never close its window. If one hangs, stop and report it to the main session.  
+- Every Godot launch (tests and throwaway scripts alike) gets `--quit-after N`, with N well above the expected frame count, so a script error can't leave it running forever (2026-12-12: a headless one hung and only the owner could approve stopping it).
 - GDScript: `var x := <Variant-typed expression>` is a parse error; write the type (`var x: bool = ...`).
 - Do not commit, push, deploy, or edit STATUS.md / PLANS.md: the main session does that after review.
 

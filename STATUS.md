@@ -4,6 +4,19 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
+**IN PROGRESS (2026-12-12): the parchment minimap and full map (M).** The Sonnet builder is on it; nothing of it is committed or deployed. Uncommitted changes in `godot/` (map shaders, `level.gd`, `main.gd`, `menu.gd`, `player.gd`, `savegame.gd`, `settings.gd`) belong to this step.
+- **Design:**
+  - One map texture made from the real world data (`World.grid`, `World.lines()`, `World.WALL`, `level.map_polys`, `Outskirts.FIELDS`). It is drawn at load, or baked to a file if drawing adds more than about 150 ms.
+  - The minimap is a shader quad with a round mask and icon markers.
+  - The full map has place names, zoom, drag, and fog on a 60×60 grid of 8 m cells, saved with the game (save version 5; version 4 saves must still load).
+- **Baseline before the change** (HUD on / HUD off): square 111 / 121 fps, gate 114 / 121, bridge 102 / 121, meadow 121 / 121 (capped). The HUD costs about 330 draw calls in every view; the target is under 200. Scene load is 570 ms.
+- **Delay:** a throwaway script hung a headless Godot, and it was stopped with the owner's OK. `builder.md` now requires `--quit-after N` on every Godot launch.
+
+**Queue after the map, in order:**
+1. The bag (20 slots) and the unlimited Item Box, with loot drops; this wires up the Bag (I) button.
+2. A town frame-rate pass: physics, monster wake range, collider resolution.
+3. The Tamer, equipment slots and class outfits (Phase 2 list below).
+
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes.
 
 **Open with the owner (2026-12-09):** the owner reported the **web version "very laggy and buggy"**. Lag: the web build now starts on Medium (Low on integrated graphics) instead of High, see below; not measured in a visible browser yet (the app's browser pane is throttled when hidden). **Bugs reported 2026-12-10 and fixed** (see the newest entry): lean after sliding, no hit reaction, enemy health bars not moving, blocking. Ask whether anything else on the web still feels wrong. A **Windows .exe** is now an export preset (`build/win/Isekai.exe`, not committed); offer it as the main way to play.
@@ -18,7 +31,7 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
-Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; the open fields are still flat (rolling hills planned for Phase 6); the parkour slopes (grass wedges) are still plain primitives; web frame rate still not measured in a visible browser.
+Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
 
 ## 2026-12-12: A real goblin (deployed `docs/index-a437260.pck`) (owner: "goblin doesnt look like a goblin")
 
