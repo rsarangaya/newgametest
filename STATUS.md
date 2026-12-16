@@ -4,13 +4,12 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**NEXT UP: a frame-rate pass.** Nothing is in progress or uncommitted.
+**NEXT UP: the bow follow-up.** Nothing else is in progress.
 
 **Queue, in order:**
-1. The frame-rate pass. Start with the HUD: it costs 13–23 fps in town although its draw calls are under 100, so the cost is elsewhere (suspects, not measured: `ui` and `lock_ui` redraw every frame, and script time). Then physics, monster wake range and collider resolution. The open bag window costs 25–30% fps while open. `tests/bagperf.gd` measures the square with vsync off.
-2. A bow follow-up: arrows leave from the bow, and a string pull.
-3. Trace the heavy and finisher swings: by the numbers their clip (1.17 s) outlasts the lockout (0.72 s), so they may slide like the roll did. Not confirmed.
-4. Equipment slots, the Tamer and class outfits (Phase 2 list below). Selling loot comes with the shops (Phase 3).
+1. The bow: arrows leave from the bow, and the string pulls back with the hand.
+2. Equipment slots, the Tamer and class outfits (Phase 2 list below). Selling loot comes with the shops (Phase 3).
+3. More frame rate if it is still needed: the graphics card is now the limit, mostly shadows (1.2 ms in the square, 3.2 ms at the forest edge), and the 10 townspeople near the player cost 1.8 ms per physics step. Measure the web build in a visible browser first.
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes.
 
@@ -27,6 +26,36 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-16: Frame-rate pass, and no more slide after the finisher (deployed `docs/index-fc81c00.pck`)
+
+Built by the Sonnet builder, reviewed here.
+
+**Median frame time**, before → after (desktop, 1280x720, High, vsync off; runs vary 5–10%):
+
+| Spot | Before | After |
+|---|---|---|
+| Town square | 10.3 ms | 5.7 ms |
+| Gate | 10.0 | 5.0 |
+| Bridge | 11.6 | 4.7 |
+| Meadow | 7.5 | 3.1 |
+| Forest edge | 9.8 | 6.5 |
+| 5-goblin fight | 12.9 | 7.9 |
+| Tier-2 spell | 11.6 | 8.2 |
+
+**Not measured on the web.** The savings are script and draw work, so they should carry over.
+
+- **HUD** (`hud.gd`): the skill circles, buttons and text were redrawn every frame although nothing had changed (about 4.2 ms). It is now four layers, each redrawn only when what it shows changes, and at least every 0.5 s. About 0.2 ms now. Screenshots before and after are pixel-identical (the aiming reticle was left out because it spins). **A new HUD element must add what it reads to the signature in `_refresh()`.**
+- **Bag window** (`bagview.gd`): the same approach, 4.1 → 0.2 ms.
+- **Townspeople** (`npc.gd`): stand still beyond 75 m, where they are already hidden; beyond 30 m they move at 30 steps a second.
+- **Monsters** (`monster.gd`): beyond 45 m and only wandering, they move at 20 steps a second. A hit, burn, chill or chase puts them back to normal. Not yet checked by eye at that distance.
+- **Presets:** Medium saves almost nothing in town (5.6 against 5.7 ms on High). Low saves a lot (4.3 ms, and 2.8 against 7.4 at the forest edge), because it turns shadows off.
+
+**Finisher slide fixed** (`character.gd`): with a move key held, the player slid 0.44 s in the swing pose after the finisher. The run now takes over as soon as the swing's lockout ends. Damage, reach and combo timing are unchanged. The charged spin uses the same fix but was not traced.
+
+**Tests**
+- New: `perfbench.gd` (the table above), `hudshots.gd`, `swingslide.gd`.
+- All 15 suites pass. `artstest.gd` failed at random: the goblins could kill the test mage, and every check after that failed. The test now keeps the mage alive and the archer's targets in line (4 clean runs).
 
 ## 2026-12-16: Bag, unlimited Item Box, loot drops; no more stall after a roll (deployed `docs/index-c1b61e6.pck`) (owner: "need inventory (small) itembox cheat skill is unlimited"; "after a roll the player stands still for 1/2 a second or something but still moving")
 

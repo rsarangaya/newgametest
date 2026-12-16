@@ -85,6 +85,10 @@ func open_bag() -> void:
 	msg = ""
 	search.release_focus()
 	_layout()
+	layout_sig = 0
+	win_sig = 0                                          # drawn afresh on opening
+	over_sig = 0
+	age = 0.0
 	if not _inv().box_seen:                              # the first time: the system voice announces the cheat skill
 		_inv().box_seen = true
 		hud.player.system("Unique Skill acquired: Item Box. It holds anything, without limit")
@@ -365,14 +369,46 @@ func _press_btn(id: String) -> void:
 
 # ---------- input ----------
 
+# The window is laid out and drawn again only when something it shows changed: a signature of the layout inputs, of the contents and
+# of what is highlighted or carried (the tooltip and the carried item follow the mouse, so the top layer includes it while they show).
+# A safety net draws it anyway every REDRAW_MAX seconds.
+const REDRAW_MAX := 0.25
+var layout_sig := 0
+var win_sig := 0
+var over_sig := 0
+var age := 0.0
+
 func _process(dt: float) -> void:
 	if not is_open:
 		return
 	msg_t = maxf(msg_t - dt, 0.0)
-	_layout()
-	queue_redraw()
-	gridc.queue_redraw()
-	over.queue_redraw()
+	age += dt
+	var inv = _inv()
+	var late: bool = age >= REDRAW_MAX
+	var ls := hash([get_viewport_rect().size, filter, query, scroll, inv.box_rev, confirm.is_empty()])
+	if ls != layout_sig:
+		layout_sig = ls
+		_layout()
+	var inv_sig: int = inv.box_rev
+	for sl in inv.slots:
+		inv_sig = hash([inv_sig, 0 if sl == null else sl.id, 0 if sl == null else sl.n])
+	var ws := hash([ls, inv_sig, str(hover.get("kind", "")), int(hover.get("idx", 0)), str(hover.get("id", "")), str(sel.src), int(sel.idx), str(sel.id), int(hud.player.money),
+			str(hud.player.quick), msg, int(minf(msg_t, 0.6) * 30.0) if msg_t > 0.0 else -1, not drag.is_empty(), confirm.is_empty(), sbar_drag])
+	if ws != win_sig:
+		win_sig = ws
+		queue_redraw()
+		gridc.queue_redraw()
+	var tip: bool = hover.get("kind", "") == "slot" or hover.get("kind", "") == "box"
+	var os := hash([ws, str(drag.get("id", "")), mouse if (not drag.is_empty() or tip) else Vector2.ZERO])
+	if os != over_sig:
+		over_sig = os
+		over.queue_redraw()
+	if late:
+		age = 0.0
+		_layout()
+		queue_redraw()
+		gridc.queue_redraw()
+		over.queue_redraw()
 
 func _gui_input(e: InputEvent) -> void:
 	if not is_open:

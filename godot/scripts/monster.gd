@@ -476,6 +476,11 @@ func _die() -> void:
 	if loot != null:
 		loot.drop(kind, global_position, int(stats.level), rng)
 
+const FAR_LOD := 45.0                    # beyond this a wandering monster steps every third physics tick (see _physics_process)
+var far_dt := 0.0
+var far_n := 0
+var far_step := false
+
 func _physics_process(dt: float) -> void:
 	if not alive():
 		dead_t += dt
@@ -494,6 +499,22 @@ func _physics_process(dt: float) -> void:
 		if dead_t > 6.0:
 			queue_free()
 		return
+	# far from the player and only wandering: one step in three, with the time of all three (at this range the motion is a pixel or two;
+	# each step is a collision sweep over the ground). Anything that touches the monster (a hit, burn, chill, a chase) makes it step normally.
+	far_step = false
+	if state == "wander" and player != null and stagger <= 0.0 and atk_t < 0.0 and burn_t <= 0.0 and slow_t <= 0.0 and not aggro:
+		if global_position.distance_squared_to(player.global_position) > FAR_LOD * FAR_LOD and is_on_floor():
+			far_dt += dt
+			far_n += 1
+			if far_n % 3 != 0:
+				return
+			dt = far_dt
+			far_dt = 0.0
+			far_step = true
+		else:
+			far_dt = 0.0
+	else:
+		far_dt = 0.0
 	atk_cd -= dt
 	stagger -= dt
 	if burn_t > 0.0:
@@ -603,7 +624,13 @@ func _physics_process(dt: float) -> void:
 		velocity.y = (gy - global_position.y) * 2.0
 	else:
 		velocity.y = -1.0 if is_on_floor() and velocity.y <= 0.0 else velocity.y - 19.0 * dt
-	move_and_slide()
+	if far_step:                                             # move_and_slide covers one physics tick: stretch the velocity over the three
+		var k := dt / get_physics_process_delta_time()
+		velocity *= k
+		move_and_slide()
+		velocity /= k
+	else:
+		move_and_slide()
 	if h.length() > 0.3 and atk_t < 0.0:
 		yaw = lerp_angle(yaw, atan2(h.x, h.z), 1.0 - exp(-dt * 10.0))
 	rotation.y = yaw

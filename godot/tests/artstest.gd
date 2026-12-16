@@ -188,7 +188,9 @@ func _run() -> void:
 	await shot("08_fire_bolt")
 	await wait(0.5)
 	check(t1.stats.hp < h1 and t1.burn_t > 0.0, "Fire Bolt flies, hits and sets the goblin burning")
+	p.stats.hp = p.stats.max_hp()                         # three goblins can kill the mage here, and every check after it would fail
 	await wait(1.4)
+	p.stats.hp = p.stats.max_hp()
 	var h1b: float = t1.stats.hp
 	await tap(KEY_2)
 	await wait(0.6)
@@ -248,6 +250,8 @@ func _run() -> void:
 	p.global_position = base
 	var r1 := spawn("goblin", base + Vector3(0, 0, -5.0))
 	var r2 := spawn("goblin", base + Vector3(0, 0, -8.0))
+	r1.stagger = 3.0                                      # they stand still, in line
+	r2.stagger = 3.0
 	face(r1.global_position)
 	await wait(0.6)
 	var rh := [r1.stats.hp, r2.stats.hp]

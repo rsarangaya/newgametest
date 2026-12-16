@@ -95,6 +95,9 @@ var action_left := 0.0
 var holding := false
 var roll_tail := false              # the roll's travel is over but the get-up is still playing (no key held): it plays out, a key breaks into the run
 var post_roll := false              # the next locomotion clip fades in quickly (the hand-over from a roll)
+var cur_act := ""                   # the action whose clip is playing (see ACTIONS)
+# swings whose clip outlasts the driver's lockout (the finisher and the spin: 1.17 s of clip against 0.72 s / 0.55 s)
+const SWINGS := ["finisher", "heavy", "attack", "attack2", "attack3", "dash"]
 var air_t := 0.0
 var was_air := false
 var was_proc := false               # last frame was a procedural pose (slide, climb, mantle)
@@ -499,6 +502,7 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 		action_left = 0.0
 		roll_tail = act == "roll"
 		post_roll = act == "roll"
+		cur_act = act
 		if ACTIONS.has(act):
 			var A: Array = ACTIONS[act]
 			ap.active = true
@@ -507,6 +511,9 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 			ap.speed_scale = A[1]
 			action_left = lib.get_animation(A[0]).length / A[1] * A[2]
 			holding = act == "death"
+	if action_left > 0.0 and not holding and cur_act in SWINGS and stn == P.GROUND and float(driver.get("atk_t")) < 0.0 and float(driver.get("roll_t")) <= 0.0 \
+			and float(driver.get("hurt_stun")) <= 0.0 and driver.get("plunging") != true and driver.get("wish") is Vector3 and (driver.get("wish") as Vector3).length() > 0.1:
+		action_left = 0.0                                      # the lockout is over and a move key is held: the legs take over from the swing, as after a roll
 	if holding or action_left > 0.0:
 		action_left -= dt
 		return true

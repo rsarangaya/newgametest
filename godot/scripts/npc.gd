@@ -63,7 +63,29 @@ func _random_point() -> Vector3:
 	var p: Vector3 = spots[rng.randi() % spots.size()]
 	return p + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
 
+const FAR := 75.0                                   # the townsfolk's meshes hide at 70 m (setup): beyond it nobody sees them, so the town stands still
+
+const HALF := 30.0                                  # beyond this a walker steps every other physics tick (a few centimetres a step, a pixel or two on screen)
+var half_dt := 0.0
+var half_n := 0
+var half_step := false
+
 func _physics_process(dt: float) -> void:
+	half_step = false
+	if player != null:
+		var d2 := global_position.distance_squared_to(player.global_position)
+		if d2 > FAR * FAR:
+			return                                  # each step of an NPC is a capsule sweep over the ground collider: about 0.2 ms
+		if d2 > HALF * HALF and gait != "jog":
+			half_dt += dt
+			half_n += 1
+			if half_n % 2 != 0:
+				return
+			dt = half_dt
+			half_dt = 0.0
+			half_step = true
+		else:
+			half_dt = 0.0
 	var pos := global_position
 	var want := Vector3.ZERO
 	if gait == "jog":                               # laps of the plaza
@@ -111,7 +133,13 @@ func _physics_process(dt: float) -> void:
 	velocity.x = h.x
 	velocity.z = h.z
 	velocity.y = -1.0 if is_on_floor() else velocity.y - 19.0 * dt
-	move_and_slide()
+	if half_step:                                   # move_and_slide covers one physics tick: stretch the velocity over the two
+		var k := dt / get_physics_process_delta_time()
+		velocity *= k
+		move_and_slide()
+		velocity /= k
+	else:
+		move_and_slide()
 	if global_position.y < -5.0:
 		global_position = _random_point() + Vector3.UP
 	if Vector2(velocity.x, velocity.z).length() > 0.2:
