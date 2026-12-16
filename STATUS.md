@@ -4,7 +4,7 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**NEXT UP: the bow.** Nothing else is in progress.
+**IN PROGRESS (2026-12-16): the bow** (item 1), with the builder.
 
 **Queue, in order:**
 1. The bow: arrows leave from the bow, and the string pulls back with the hand.
@@ -43,7 +43,7 @@ Built by the Sonnet builder, reviewed here. Measured in the app's browser on the
 
 **Taken out in review**
 - Swapping trees to their simple models closer on Low and Medium, and halving the far trees: big trees next to the player vanished or became bare trunks. Tree distances count from the centre of a 128 m group.
-- Shrinking the whole page canvas: it blurred the HUD and moved the title menu off-centre for about 3 fps.
+- Shrinking the whole page canvas: it blurred the HUD for about 3 fps.
 
 **Desktop:** no spot slower (old and new code run in turn, three times each).
 
