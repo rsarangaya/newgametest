@@ -76,7 +76,7 @@ body {
 	z-index: 1;
 }
 		</style>
-		<style>body{background:#151320}</style><script>/* ask the browser for the high-performance GPU (Godot 4.3 creates its WebGL context without powerPreference), unless the player turned it off in Options (localStorage isekai_gpu = default) */(function(){var p=null;try{p=localStorage.getItem('isekai_gpu');}catch(e){}if(p==='default')return;var g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,a){if(t==='webgl2'||t==='webgl'){a=Object.assign({},a||{},{powerPreference:'high-performance'});}return g.call(this,t,a);};})();</script>
+		<style>body{background:#151320}</style><script>/* ask the browser for the high-performance GPU (Godot 4.3 creates its WebGL context without powerPreference), unless the player turned it off in Options (localStorage isekai_gpu = default) */(function(){var p=null;try{p=localStorage.getItem('isekai_gpu');}catch(e){}if(p==='default')return;var g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,a){if(t==='webgl2'||t==='webgl'){a=Object.assign({},a||{},{powerPreference:'high-performance'});}return g.call(this,t,a);};})();</script><script>/* Godot asks getParameter(SCISSOR_TEST) once a frame: in Chrome that is a round trip that waits for the card to finish the whole frame, so the processor and the card can never work at the same time (measured 2026-12-16: 12.5 to 19 fps on Intel UHD). The answer is always known here, so track enable/disable per context and answer without asking the card. */(function(){var P=window.WebGL2RenderingContext&&WebGL2RenderingContext.prototype;if(!P)return;var gp=P.getParameter,en=P.enable,di=P.disable,st=new WeakMap();P.enable=function(c){if(c===3089)st.set(this,true);return en.call(this,c);};P.disable=function(c){if(c===3089)st.set(this,false);return di.call(this,c);};P.getParameter=function(p){if(p===3089){var v=st.get(this);return v===undefined?false:v;}return gp.call(this,p);};})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -95,7 +95,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index-fc81c00.pck","experimentalVK":false,"fileSizes":{"index-fc81c00.pck":41177056,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index-bb2d983.pck","experimentalVK":false,"fileSizes":{"index-bb2d983.pck":41195920,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
