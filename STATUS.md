@@ -4,11 +4,11 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-16): the bow** (item 1), with the builder.
+**IN PROGRESS (2026-12-16): equipment slots** (item 1), with the builder.
 
 **Queue, in order:**
-1. The bow: arrows leave from the bow, and the string pulls back with the hand.
-2. Equipment slots, the Tamer and class outfits (Phase 2 list below). Selling loot comes with the shops (Phase 3).
+1. Equipment slots: weapons and armour as items, an equipment panel beside the bag, stats from gear, weapons that show in the hands, gear in the drops.
+2. Class outfits and visible armour; then the Tamer. Selling loot comes with the shops (Phase 3).
 3. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
 4. The bridge's road surface sometimes does not show from its south end (seen in old and new builds). Cause not looked into.
 
@@ -27,6 +27,18 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-16: The archer draws the bow (deployed `docs/index-385c706.pck`)
+
+Built by the Sonnet builder, reviewed here.
+
+- **The draw** (`character.gd` `_bow_pose`): the archer stands side-on, holds the bow out along the aim (up and down too), pulls the string to the cheek and looks at the target. On the release the string snaps straight and quivers. Used for LMB, Charged Shot (a longer pull, held) and Multishot, also while walking. The V strike and the guard still take over the arms.
+- **String and arrow:** the string follows the hand and an arrow sits on it until the release. The limbs do not bend.
+- **Arrows leave from the bow** (`player.gd` `_bow_from`, `bow_dir`), aimed from there at what the crosshair or lock-on is on. They start from the chest as before when the bow is in a wall, an enemy is right in front, or in first person (no bow is shown there).
+- Damage, stamina, range, cooldowns and timing are unchanged.
+- **Fixed in review:** the light streak behind an arrow grows as it flies. It used to appear at full length and stick out behind the archer.
+- **Cost:** 19 more draw calls while a shot is drawn. Not measured on the web.
+- **Tests:** new `bowtest.gd` (slimes at 1 to 20 m, above and below; walls; interruptions; other classes), `bowshots.gd` (contact sheets) and `bowcost.gd`. All pass, with the other suites.
 
 ## 2026-12-16: Web version, 13.5 to about 20 fps (deployed `docs/index-bb2d983.pck`) (owner: "very laggy")
 

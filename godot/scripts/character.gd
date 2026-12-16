@@ -452,6 +452,282 @@ func _bow_swing() -> Basis:
 	_arm_ik("R", sh_r + rb * Vector3(-0.15, -0.3, -0.2), rb * Vector3(0.5, -1.0, 0.2), bow_w)
 	return Basis(Basis(Vector3.UP, face).x, -tilt * bow_w)
 
+# ── the draw: a bow used as one ─────────────────────────────────────────────────────────────────────────────────────
+# For the archer line (the driver keeps bow_draws, bow_loosed, bow_rel, bow_full and answers bow_dir, player.gd): while a shot or an art
+# that fires an arrow runs, the left arm holds the bow out along the aim, the right hand takes the string and pulls it back to the
+# cheek (elbow high), the body stands a little side-on and the head looks along the aim. The string is a thin ribbon from the top
+# limb tip to the hand (or to its straight rest place) to the bottom tip, drawn in place of the model's own string; an arrow sits on
+# it while it is drawn. On the release the hand springs back and the string snaps straight and quivers. Nothing here for anyone else.
+const ARROW := preload("res://assets/weapons/arrow.glb")
+const ARROW_LEN := 1.5                 # as projectile.gd: the arrow stretched along its shaft
+const DRAW_SIDE := 1.0                 # rad: how far the body turns side-on to the aim
+const DRAW_PULL := 0.46                # m the hand goes back from the string's rest place at a full draw
+const HAND_LEN := 0.03                 # m from the wrist to the fingers that hold the string
+const STRING_W := 0.0045               # m, half the ribbon's width
+const BOW_SLOT_POS := Vector3(0.0, 0.05, 0.02)    # where _gear puts the slot in the hand
+var dw := 0.0                          # 0..1: the draw pose blended over the clip
+var dpull := 0.0                       # the string's pull now (1 = a full draw)
+var drel := 9.0                        # seconds since the release (9: long ago); < 0 while a draw is on
+var d_seen := 0
+var l_seen := 0
+var aim_v := Vector3.ZERO              # the way the bow points (world)
+var grip_w := Vector3.ZERO             # the bow's grip (world)
+var arm_len := 0.6
+var bow_m: Node3D = null               # the bow model the parts below belong to
+var str_mi: MeshInstance3D = null
+var str_im: ImmediateMesh = null
+var str_top := Vector3.ZERO            # the limb tips the string ends on, and where it runs, in the model's space
+var str_bot := Vector3.ZERO
+var str_x := 0.0
+var str_mid_l := Vector3.ZERO          # where the string's middle is now, in the model's space
+var str_still := false                 # the string is drawn straight and has not moved since
+var nock: Node3D = null                # the arrow on the string
+var nock_tip_w := Vector3.INF          # its head (world), INF when no arrow is on the string
+var bow_moved := false                 # the slot is placed by hand (not by the bone)
+var head_dirty := false
+
+# where an arrow leaves the bow: the head of the arrow on the string
+func nock_tip() -> Vector3:
+	return nock_tip_w
+
+# the string's top tip, middle and bottom tip (world), and the string hand (tests/bowtest.gd); empty without a bow of ours
+func string_points() -> PackedVector3Array:
+	if bow_m == null or not is_instance_valid(bow_m) or str_mi == null:
+		return PackedVector3Array()
+	var g := bow_m.global_transform
+	return PackedVector3Array([g * str_top, g * str_mid_l, g * str_bot])
+
+func string_hand() -> Vector3:
+	return skel.global_transform * skel.get_bone_global_pose(idx["hand.R"]).origin
+
+func _bow_make(m: Node3D) -> void:
+	bow_m = m
+	d_seen = int(driver.get("bow_draws"))
+	l_seen = int(driver.get("bow_loosed"))
+	drel = 9.0
+	dpull = 0.0
+	str_still = false
+	var mi: MeshInstance3D = null
+	for c in m.find_children("*", "MeshInstance3D", true, false):
+		mi = c as MeshInstance3D
+		break
+	var si := -1
+	var full_y := 0.0
+	if mi != null and mi.mesh != null:
+		var mesh: Mesh = mi.mesh
+		for sf in mesh.get_surface_count():                      # the string is the thin, tall surface
+			var v: PackedVector3Array = mesh.surface_get_arrays(sf)[Mesh.ARRAY_VERTEX]
+			var bb := AABB(v[0], Vector3.ZERO)
+			for pt in v:
+				bb = bb.expand(pt)
+			full_y = maxf(full_y, bb.size.y)
+			if bb.size.x < 0.02 and bb.size.y > 0.5 and bb.size.y > full_y * 0.85:
+				si = sf
+				str_x = bb.get_center().x
+				str_top = Vector3(str_x, bb.end.y, bb.get_center().z)
+				str_bot = Vector3(str_x, bb.position.y, bb.get_center().z)
+		if si >= 0:
+			var nm := ArrayMesh.new()                             # the same bow without its own string
+			for sf in mesh.get_surface_count():
+				if sf != si:
+					nm.add_surface_from_arrays(mesh.surface_get_primitive_type(sf), mesh.surface_get_arrays(sf))
+					nm.surface_set_material(nm.get_surface_count() - 1, mesh.surface_get_material(sf))
+			mi.mesh = nm
+	if si < 0:
+		return                                                    # an unknown bow model: it keeps its own string and no draw
+	str_im = ImmediateMesh.new()
+	str_mi = MeshInstance3D.new()
+	str_mi.mesh = str_im
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_color = Color(0.93, 0.9, 0.8)
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	str_mi.material_override = sm
+	str_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.add_child(str_mi)
+	nock = Node3D.new()
+	nock.top_level = true
+	nock.visible = false
+	var ar: Node3D = ARROW.instantiate()
+	ar.scale.z = ARROW_LEN
+	nock.add_child(ar)
+	for a in ar.find_children("*", "MeshInstance3D", true, false):
+		(a as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.add_child(nock)
+	var p0 := skel.get_bone_global_pose(idx["upperarm.L"]).origin
+	var p1 := skel.get_bone_global_pose(idx["forearm.L"]).origin
+	var p2 := skel.get_bone_global_pose(idx["hand.L"]).origin
+	arm_len = (p0.distance_to(p1) + p1.distance_to(p2)) * skel.global_transform.basis.get_scale().x
+
+# the class changed (or the bow was taken away): the bow comes back as the model has it
+func _bow_drop() -> void:
+	bow_m = null
+	str_mi = null
+	str_im = null
+	nock = null
+	nock_tip_w = Vector3.INF
+	dw = 0.0
+	dpull = 0.0
+	offhand_now = "-"                                              # _gear loads the model again
+	if bow_moved:
+		offhand.position = BOW_SLOT_POS
+		bow_moved = false
+
+# turn bone `b` about a world axis by `ang`
+func _turn_bone(b: int, axis: Vector3, ang: float) -> void:
+	var par := skel.get_bone_parent(b)
+	if par < 0:
+		return
+	var gb := skel.get_bone_global_pose(b)
+	var pb := skel.get_bone_global_pose(par).basis.orthonormalized()
+	var ax := (skel.global_transform.basis.inverse() * axis).normalized()
+	var ng := Basis(ax, ang) * gb.basis.orthonormalized()
+	skel.set_bone_pose_rotation(b, (pb.inverse() * ng).get_rotation_quaternion())
+
+func _bow_pose(dt: float) -> void:
+	var m := offhand.get_child(0) as Node3D
+	var archer: bool = driver.get("bow_draws") != null and driver.has_method("_bow") and driver._bow()
+	if archer and bow_m != m:
+		_bow_make(m)
+	elif not archer and bow_m != null:
+		_bow_drop()
+	var bsc := offhand.global_basis.get_scale()
+	var old := (_bow_swing() * Basis(Vector3.UP, face + PI) * Basis(Vector3.RIGHT, 0.15) * Basis(Vector3.UP, PI * 0.5)).orthonormalized()
+	if not archer or str_mi == null or not is_instance_valid(str_mi):
+		offhand.global_basis = old.scaled(bsc)
+		return
+	if bow_moved:
+		offhand.position = BOW_SLOT_POS
+		bow_moved = false
+	var kind := str(driver.get("atk_kind"))
+	var at := float(driver.get("atk_t"))
+	var on: bool = is_visible_in_tree() and at >= 0.0 and (kind == "shot" or kind == "aim")
+	dw = move_toward(dw, 1.0 if on else 0.0, dt * (14.0 if on else 6.0))
+	var draws := int(driver.get("bow_draws"))
+	var loosed := int(driver.get("bow_loosed"))
+	if loosed != l_seen:
+		l_seen = loosed
+		drel = 0.0                                                 # the arrow is gone: the hand springs back, the string snaps
+	if draws != d_seen:
+		d_seen = draws
+		drel = -1.0                                                # a new draw
+	if drel >= 0.0:
+		drel = minf(drel + dt, 9.0)
+	if dw <= 0.001 and dpull <= 0.001 and drel >= 0.6:
+		# at rest: the bow as it was held, the string straight (drawn once)
+		offhand.global_basis = old.scaled(bsc)
+		nock.visible = false
+		nock_tip_w = Vector3.INF
+		if head_dirty:
+			head_dirty = false
+			for k in ["neck", "head"]:
+				skel.set_bone_pose_rotation(idx[k], ref_local[idx[k]])
+		if not str_still:
+			str_still = true
+			_string_draw(Vector3(str_x, 0, 0))
+		return
+	str_still = false
+	var bw := dw * (1.0 - bow_w) * (1.0 - guard)                   # the V strike and the guard have the arms first
+	# how far the string is pulled: from the press to the release, then nothing
+	var rel := maxf(float(driver.get("bow_rel")), 0.05)
+	var full := float(driver.get("bow_full"))
+	var tgt := 0.0
+	if on and drel < 0.0:
+		var sn := minf(at / rel, 1.0)
+		tgt = full * smoothstep(0.1, 0.9, sn) * smoothstep(0.5, 0.95, dw)
+		if full > 1.0 and sn > 0.7:
+			tgt += sin(t * 45.0) * 0.012 * smoothstep(0.7, 1.0, sn)       # a held draw trembles
+	elif drel < 0.0 and dpull > 0.05:
+		drel = 0.0                                                 # cut short (a death, a swing): the string lets go
+	dpull = tgt
+	var rb := global_basis.orthonormalized()
+	var skt := skel.global_transform
+	var shL := skt * skel.get_bone_global_pose(idx["upperarm.L"]).origin
+	var shR := skt * skel.get_bone_global_pose(idx["upperarm.R"]).origin
+	# the aim
+	var a: Vector3 = driver.bow_dir(grip_w if grip_w != Vector3.ZERO else shL)
+	if a.length() < 0.5:
+		a = aim_v if aim_v != Vector3.ZERO else -rb.z
+	if aim_v == Vector3.ZERO or dw < 0.05:
+		aim_v = a
+	elif a.dot(aim_v) < 0.999:
+		aim_v = aim_v.slerp(a, 1.0 - exp(-dt * 30.0))
+	var bx := -aim_v                                                # the string side faces the archer
+	var by := Vector3.UP - bx * bx.dot(Vector3.UP)
+	by = by.normalized() if by.length() > 0.05 else rb.y
+	var drawn := Basis(bx, by, bx.cross(by))
+	var bas := Basis(old.get_rotation_quaternion().slerp(drawn.get_rotation_quaternion(), bw)).scaled(bsc)
+	offhand.global_basis = bas
+	if bw > 0.001:
+		# the arms
+		_arm_ik("L", shL + aim_v * (arm_len * 0.97) + Vector3.UP * 0.02, rb * Vector3(-0.4, -1.0, 0.25), bw)
+		var wl := skt * skel.get_bone_global_pose(idx["hand.L"]).origin
+		var el := skt * skel.get_bone_global_pose(idx["forearm.L"]).origin
+		var gp := wl + (wl - el).normalized() * 0.045
+		var slot := offhand.global_position
+		var sx := bsc.x
+		grip_w = slot.lerp(gp, bw)
+		offhand.global_position = grip_w
+		bow_moved = true
+		var rest_mid := grip_w + bx * (str_x * sx)
+		var recoil := 0.0
+		if drel >= 0.0 and drel < 0.6:
+			recoil = 0.16 * (1.0 - exp(-drel * 40.0)) * exp(-drel * 9.0)
+		var anchor := rest_mid + bx * (DRAW_PULL * dpull + recoil)
+		var u := (anchor - shR).normalized()
+		_arm_ik("R", anchor - u * HAND_LEN, aim_v.cross(Vector3.UP).normalized() * 1.0 + Vector3.UP * 0.25 - aim_v * 0.2, bw)
+		var wr := skt * skel.get_bone_global_pose(idx["hand.R"]).origin
+		var er := skt * skel.get_bone_global_pose(idx["forearm.R"]).origin
+		var hand_pt := wr + (wr - er).normalized() * HAND_LEN
+		# the head follows the aim
+		var yaw_a := atan2(-aim_v.x, -aim_v.z)
+		for hk in [["neck", 0.4], ["head", 0.8]]:
+			var hb: Basis = skt.basis * skel.get_bone_global_pose(idx[hk[0]]).basis
+			var dy := clampf(angle_difference(atan2(-hb.z.x, -hb.z.z), yaw_a), -1.2, 1.2)
+			_turn_bone(idx[hk[0]], Vector3.UP, dy * float(hk[1]) * bw)
+		head_dirty = true
+		# the string and the arrow on it
+		var T := m.global_transform.affine_inverse()
+		var mid := Vector3(str_x, 0, 0)
+		mid = mid.lerp(T * hand_pt, smoothstep(0.0, 0.15, dpull))
+		if drel >= 0.0 and drel < 0.5:
+			mid.x += 0.05 / sx * exp(-drel * 14.0) * cos(drel * 75.0)       # the snap and a short quiver
+		_string_draw(mid)
+		var show := on and drel < 0.0 and bw > 0.5
+		nock.visible = show
+		if show:
+			var nend := m.global_transform * mid
+			var dirn := (grip_w + aim_v * 0.06 - nend).normalized()
+			nock.global_transform = Transform3D(Basis.looking_at(-dirn, Vector3.UP), nend)
+			nock_tip_w = nend + dirn * (0.47 * ARROW_LEN)
+		else:
+			nock_tip_w = Vector3.INF
+	else:
+		nock.visible = false
+		nock_tip_w = Vector3.INF
+		_string_draw(Vector3(str_x, 0, 0))
+
+# the string as two crossed ribbons per half (so it shows from any side), from the top tip through `mid` to the bottom tip (the model's space)
+func _string_draw(mid: Vector3) -> void:
+	var th := STRING_W / maxf(offhand.global_basis.get_scale().x, 0.01)
+	str_mid_l = mid
+	str_im.clear_surfaces()
+	str_im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	_ribbon(str_top, mid, th)
+	_ribbon(mid, str_bot, th)
+	str_im.surface_end()
+
+func _ribbon(a: Vector3, b: Vector3, th: float) -> void:
+	var ox := Vector3(th, 0, 0)
+	var oz := Vector3(0, 0, th)
+	for o in [ox, oz]:
+		str_im.surface_add_vertex(a - o)
+		str_im.surface_add_vertex(a + o)
+		str_im.surface_add_vertex(b + o)
+		str_im.surface_add_vertex(a - o)
+		str_im.surface_add_vertex(b + o)
+		str_im.surface_add_vertex(b - o)
+
 # Two-bone arm IK: the hand to `hand` (world) with the elbow bent toward `pole` (a world direction), blended in by `w`
 func _arm_ik(side: String, hand: Vector3, pole: Vector3, w: float) -> void:
 	var iu: int = idx["upperarm." + side]
@@ -672,6 +948,8 @@ func _process(dt: float) -> void:
 		var fd: Vector3 = driver.get("face_dir")
 		want = atan2(-fd.x, -fd.z)
 		fast = true
+		if dw > 0.01:                                          # drawing a bow: side-on to the aim, less so while moving (the legs run the other way)
+			want -= DRAW_SIDE * dw * (1.0 - 0.6 * clampf(hs / 4.0, 0.0, 1.0))
 	elif stn == P.GROUND and driver.get("wish") is Vector3 and (driver.get("wish") as Vector3).length() > 0.1 and float(driver.get("roll_t")) <= 0.0:
 		var wv: Vector3 = driver.get("wish")                   # turn toward where the keys point, not where the body has got to
 		want = atan2(-wv.x, -wv.z)
@@ -750,8 +1028,7 @@ func _process(dt: float) -> void:
 		if offhand_now.begins_with("bow") and offhand.get_child_count() > 0:
 			# a bow is held by its middle with the limbs upright (the clip would lay it along the arm); its string side (+X) faces
 			# the archer, its belly forward, the top leaning a little forward
-			var bsc := offhand.global_basis.get_scale()
-			offhand.global_basis = (_bow_swing() * Basis(Vector3.UP, face + PI) * Basis(Vector3.RIGHT, 0.15) * Basis(Vector3.UP, PI * 0.5)).scaled(bsc)
+			_bow_pose(dt)
 		_cast_pose(dt)
 		if guard > 0.01 and not offhand_now.begins_with("shield"):    # sword-only guard (Sword_Block is a quick low deflection, not a held guard)
 			var jolt := float(driver.get("block_flash")) if driver.get("block_flash") != null else 0.0

@@ -126,6 +126,12 @@ var aim_ray := Vector3.FORWARD
 var aim_mon: Node3D = null              # the monster the aim assist snapped to (set by _aim_point)
 const AIMED_ARTS := ["fire_bolt", "ice_lance", "thunder", "holy_smite", "charged_shot", "multishot", "ki_blast"]
 var atk_target: Node3D = null          # who this swing goes for (lock-on or the one in front)
+var bow_draws := 0                     # counts draws begun and arrows loosed (character.gd pulls the string and shows the release by them)
+var bow_loosed := 0
+var bow_rel := 0.28                    # this draw: seconds from the press to the release, how far the string goes (1 = usual), flat arrow
+var bow_full := 1.0
+var bow_flat := true
+var bow_live := false                  # a plain shot's draw: the aim follows the crosshair until the release
 var charge_t := -1.0                   # >= 0: charging a spin
 var charge_k := -1
 var plunging := false
@@ -806,6 +812,8 @@ func _combat(dt: float) -> void:
 		return                                             # lands in _after_move
 	if atk_t >= 0.0:
 		atk_t += dt
+		if bow_live and atk_kind == "shot" and not atk_hit:
+			_aim_art()                                  # the bow follows the crosshair through the draw (the release takes it again)
 		if strike_pressed and atk_kind == "shot" and stats.sp >= 5.0:      # an enemy in your face: the draw is dropped for a swing of the bow
 			_start_bowstrike()
 			return
@@ -926,6 +934,7 @@ func _use_art(slot: int) -> void:
 			FX.ring(get_parent(), global_position, Color(0.45, 0.75, 1.0), 5.0, 0.5)
 			_snd("parry", -4.0, 0.7)
 		"charged_shot":
+			_bow_draw(0.5, 1.2, true)
 			_art_swing("aim", 0.0, 0.85, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
 			FX.ring(get_parent(), global_position, Color(1.0, 0.9, 0.6), 1.6, 0.5)
 			FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.6, 0.45)
@@ -933,21 +942,22 @@ func _use_art(slot: int) -> void:
 			_snd("parry", -9.0, 1.5)
 			_after(0.5, func():
 				_act("shoot")
-				var aim := _aim_at(atk_target, 1.35)
-				if atk_target == null:
-					aim.y *= 0.3                                        # nobody picked out: fly flat, on through the line
-				else:
-					aim.y *= 0.7                                        # mostly flat, but still down onto a low target (a slime)
-				_arrow(aim.normalized(), 3.0, atk_target, 0.25, true, 55.0, 6.0)
-				FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.8, Color(1.0, 0.9, 0.6), 1.2, 0.15)
+				var from := _bow_from(_attack_dir())
+				var aim := bow_dir(from)                                # flat when nobody is picked out, mostly flat onto a low target (see bow_dir)
+				_arrow(aim, 3.0, atk_target, 0.25, true, 55.0, 6.0, from)
+				bow_loosed += 1
+				FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.9, 0.6), 1.2, 0.15)
 				shake = maxf(shake, 0.2))
 		"multishot":
+			_bow_draw(0.15, 0.85, false)
 			_art_swing("shot", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
 			_after(0.15, func():
 				_act("shoot")
-				var mid := _aim_at(atk_target, 1.35)
+				var from := _bow_from(_attack_dir())
+				var mid := bow_dir(from)
 				for k in 5:
-					_arrow(Basis(Vector3.UP, (k - 2) * deg_to_rad(9.0)) * mid, 1.1, atk_target if k == 2 else null))
+					_arrow(Basis(Vector3.UP, (k - 2) * deg_to_rad(9.0)) * mid, 1.1, atk_target if k == 2 else null, 0.0, false, 42.0, 2.5, from)
+				bow_loosed += 1)
 		"trap":
 			_art_swing("cast", 0.0, 0.45, 99.0, 0.0, 0.0, 0.0, "interact", 0.0)
 			_set_trap(global_position + _attack_dir() * 0.9)
@@ -1267,7 +1277,7 @@ func _aim_art() -> void:
 	aim_hold = 0.8                                      # the body turns through _attack_dir; the camera stays where the player put it
 
 # an arrow from the bow toward `dir` (homing a little on `t`): pierce damage, a slight drop; `pierce` flies through them all
-func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := false, speed := 42.0, push := 2.5) -> void:
+func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := false, speed := 42.0, push := 2.5, from := Vector3.INF) -> void:
 	var pr: Node3D = Projectile.new()
 	get_parent().add_child(pr)
 	pr.caster = self
@@ -1280,7 +1290,7 @@ func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := f
 	pr.life = 1.1
 	pr.target = t
 	pr.crit_bonus = crit_bonus
-	pr.launch(global_position + Vector3.UP * 1.35 + Vector3(dir.x, 0, dir.z).normalized() * 0.6, dir)
+	pr.launch(from if from != Vector3.INF else global_position + Vector3.UP * 1.35 + Vector3(dir.x, 0, dir.z).normalized() * 0.6, dir)
 	_snd("swing", -6.0, 1.9)
 
 # Rush Combo: one punch of the flurry (alternating fists); the last is a heavy blow that launches
@@ -1519,16 +1529,58 @@ func _start_shot() -> void:
 	sprint = false
 	atk_target = _pick_target()
 	_aim_art()
+	_bow_draw(SHOT_LOOSE, 1.0, true)
+	bow_live = true
 	_act("draw")
 
 # the arrow leaves (the aim is taken again: the camera may have moved while the string was drawn)
 func _loose() -> void:
 	_aim_art()
 	_act("shoot")
-	var aim := _aim_at(atk_target, 1.35)
-	aim.y *= 0.3 if atk_target == null else 0.7            # as Charged Shot: flat when nobody is picked out, mostly flat onto a low target
-	_arrow(aim.normalized(), atk_mult, atk_target, 0.0, false, 46.0, atk_push)
-	FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.8, Color(1.0, 0.95, 0.8), 0.5, 0.1)
+	var from := _bow_from(_attack_dir())
+	var aim := bow_dir(from)
+	_arrow(aim, atk_mult, atk_target, 0.0, false, 46.0, atk_push, from)
+	bow_loosed += 1
+	FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.95, 0.8), 0.5, 0.1)
+
+# a draw begins (character.gd pulls the string by these): the arrow goes `rel` s after the press, the string is pulled `full`
+# times the usual way back, `flat` = the arrow flies flatter than the line to the target (as the shots always did)
+func _bow_draw(rel: float, full: float, flat: bool) -> void:
+	bow_draws += 1
+	bow_rel = rel
+	bow_full = full
+	bow_flat = flat
+	bow_live = false
+
+# which way an arrow loosed from `from` flies (and so the way the bow points): at what the shot is aimed at; Charged Shot and the plain
+# shot fly flatter than that line (flat when nobody is picked out, mostly flat onto a low target); Multishot straight
+func bow_dir(from: Vector3) -> Vector3:
+	if not is_instance_valid(atk_target):
+		atk_target = null                                  # freed since the press
+	var aim := _aim_at(atk_target, 1.35, from)
+	if bow_flat:
+		aim.y *= 0.3 if atk_target == null else 0.7
+	return aim.normalized()
+
+# where an arrow leaves the bow: the head of the arrow on the string (character.gd), or, with no bow in view (first person, a swing
+# in the way), a wall or an enemy between the chest and that point, the chest as it always was
+func _bow_from(dir: Vector3) -> Vector3:
+	var chest := global_position + Vector3.UP * 1.35
+	var old := chest + Vector3(dir.x, 0, dir.z).normalized() * 0.6
+	if rig == null or not is_instance_valid(rig) or not rig.has_method("nock_tip"):
+		return old
+	var tip: Vector3 = rig.nock_tip()
+	if tip == Vector3.INF:
+		return old
+	var q := PhysicsRayQueryParameters3D.create(chest, tip, 1)
+	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		return old                                          # the bow is in a wall
+	for m in _monsters_near(4.0):
+		var c: Vector3 = m.global_position + Vector3.UP * float(m.spec.h) * 0.5
+		var p := Geometry3D.get_closest_point_to_segment(c, chest, tip)
+		if c.distance_to(p) < float(m.radius) + 0.45:
+			return old                                      # someone is right there: start where the old shot did
+	return tip
 
 # a blunt swing with the bow for an enemy in your face: short reach, a shove (the hit is _strike on the attack timer)
 func _start_bowstrike() -> void:

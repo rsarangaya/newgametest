@@ -10,6 +10,7 @@ const FX := preload("res://scripts/fx.gd")
 const SFX := preload("res://scripts/spellfx.gd")
 const COLORS := {"fire": Color(1.0, 0.45, 0.12), "ice": Color(0.55, 0.85, 1.0), "ki": Color(0.75, 0.55, 1.0), "arrow": Color(1.0, 0.95, 0.85)}
 const ARROW := preload("res://assets/weapons/arrow.glb")
+const ARROW_LEN := 1.5                                 # the arrow model is stretched this much along its shaft: it spans a drawn bow
 
 var caster: Node3D
 var target: Node3D
@@ -28,6 +29,9 @@ var crit_bonus := 0.0
 var _spin: Node3D                                       # turns about the flight line (flames, the ice shard)
 var _pulse: Array = []                                  # [node, base scale, amount, speed]: things that throb
 var _age := 0.0
+var _streak: MeshInstance3D                             # an arrow's light streak; it grows with the flight, so it never reaches back past the bow
+var _streak_len := 1.0
+var _from := Vector3.ZERO
 var _ripple_t := 0.0
 
 func launch(from: Vector3, dir: Vector3) -> void:
@@ -37,15 +41,20 @@ func launch(from: Vector3, dir: Vector3) -> void:
 	if kind == "arrow":                                    # the real arrow, head first (turned round and moved so the tip sits at the origin, shaft trailing along +Z)
 		var ar: Node3D = ARROW.instantiate()
 		ar.rotation.y = PI                                     # the glb has the head at +Z (0.48 m out) and the fletching at the origin: turn it round so the head leads
-		ar.position.z = 0.48
+		ar.scale.z = ARROW_LEN                                 # as long as the one on the string (character.gd)
+		ar.position.z = 0.48 * ARROW_LEN
 		add_child(ar)
 		var charged := pierce and speed >= 50.0            # Charged Shot: a brighter, longer streak
 		var sk := MeshInstance3D.new()
-		sk.mesh = SFX.streak(3.6 if charged else 1.5, 0.11 if charged else 0.04,
+		_streak_len = 3.6 if charged else 1.5
+		sk.mesh = SFX.streak(_streak_len, 0.11 if charged else 0.04,
 			Color(1.0, 0.9, 0.55, 0.95) if charged else Color(1.0, 0.97, 0.88, 0.6))
 		sk.material_override = SFX.vcol_mat(true)
 		sk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(sk)
+		_streak = sk
+		_from = from
+		sk.scale.z = 0.02
 		_trail(col, 0.08, 14)
 		look_at(global_position + vel, Vector3.UP)
 		return
@@ -137,6 +146,8 @@ func _trail(col: Color, size: float, n: int) -> void:
 
 func _process(dt: float) -> void:
 	_age += dt
+	if _streak:
+		_streak.scale.z = clampf(global_position.distance_to(_from) / _streak_len, 0.02, 1.0)
 	if _spin:
 		_spin.rotation.z += dt * 10.0
 	for e in _pulse:
