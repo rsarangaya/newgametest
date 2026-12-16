@@ -15,6 +15,8 @@ const Magic := preload("res://scripts/magic.gd")
 const CINZEL := preload("res://assets/fonts/Cinzel.ttf")
 const MapDraw := preload("res://scripts/mapdraw.gd")
 const MapView := preload("res://scripts/mapview.gd")
+const BagView := preload("res://scripts/bagview.gd")
+const Items := preload("res://scripts/items.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
 const Settings := preload("res://scripts/settings.gd")
 
@@ -38,6 +40,10 @@ var map_ring: Control                     # the leather ring with the compass
 var map_mat: ShaderMaterial
 var md: Node                              # mapdraw.gd: the textures
 var mapview: Control                      # the full-screen map (M)
+var bagview: Control                      # the bag and Item Box window (I)
+var bag_open := false
+var quick_rev := -1                       # inventory.box_rev when quick_box was worked out
+var quick_box := false                    # the Item Box holds something usable
 var fog_tex: ImageTexture
 var fog_hash := 0
 var fog_t := 0.0
@@ -183,6 +189,9 @@ func _ready() -> void:
 	root.add_child(hurt_vig)
 	root.move_child(hurt_vig, 0)
 	root.add_child(mapview)                           # last, so the map table covers the rest of the HUD while it is open
+	bagview = BagView.new()
+	bagview.hud = self
+	root.add_child(bagview)
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	feed.add_theme_constant_override("separation", 6)
@@ -301,11 +310,13 @@ func _process(dt: float) -> void:
 	var vs := root.get_viewport_rect().size
 	_set_scale(clampf(vs.y / 800.0, 0.9, 1.5))
 	lock_ui.queue_redraw()
-	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()):
+	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not bag_open and not map_open:
 		toggle_status()
 	if status_box.visible:
 		_update_status()
 	quest_box.visible = quest_box.get_child_count() > 0
+	if bag_open and player.dead_t >= 0.0:
+		toggle_bag()
 	_update_map(dt, vs)
 	# hint, ready flashes, the mouse
 	hint_t = maxf(hint_t - dt, 0.0)
@@ -383,6 +394,15 @@ func _input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			toggle_map()
 			return
+		if bag_open and e.physical_keycode == KEY_ESCAPE:               # Esc answers a question in the window first, else closes it
+			get_viewport().set_input_as_handled()
+			if not bagview.cancel_confirm():
+				toggle_bag()
+			return
+		if e.physical_keycode == Settings.keys.get("bag", KEY_I) and ((bag_open and not bagview.typing()) or (not bag_open and not map_open and _can_open_map())):
+			get_viewport().set_input_as_handled()
+			toggle_bag()
+			return
 	if e is InputEventMouseMotion:
 		mouse_pos = e.position
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -393,12 +413,19 @@ func _input(e: InputEvent) -> void:
 			hint_t = 0.0
 			get_viewport().set_input_as_handled()
 			return
-		if hover.get("kind", "") == "menu":
+		if bag_open:
+			return
+		if hover.get("kind", "") == "quick":
+			get_viewport().set_input_as_handled()
+			player.use_quick()
+		elif hover.get("kind", "") == "menu":
 			get_viewport().set_input_as_handled()
 			if hover.id == "status":
 				toggle_status()
 			elif hover.id == "map":
 				toggle_map()
+			elif hover.id == "bag" and _can_open_map() and not map_open:
+				toggle_bag()
 
 func toggle_status() -> void:
 	status_box.visible = not status_box.visible
@@ -408,7 +435,21 @@ func toggle_status() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _can_open_map() -> bool:
-	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open())) and player.dead_t < 0.0
+	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open) and player.dead_t < 0.0
+
+# the bag and Item Box window: like the map, the mouse is freed and the player stops; I or Esc closes it
+func toggle_bag() -> void:
+	bag_open = not bag_open
+	if bag_open:
+		bagview.open_bag()
+		player.ui_lock = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		bagview.close_bag()
+		player.ui_lock = false
+		if playing and not Engine.has_meta("no_capture"):
+			player.click_grace = 0.3
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 # the full map: the mouse is freed and the player stops (like the guild window); M or Esc closes it
 func toggle_map() -> void:
@@ -430,7 +471,7 @@ func offer(text: String) -> void:
 		prompt_next = text
 
 func ui_open() -> bool:
-	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open
+	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open
 
 # ── drawing helpers ────────────────────────────────────────────────────────
 
@@ -720,14 +761,14 @@ func _draw_slot(c: Vector2, r: float, id: String, a: Dictionary, i: int) -> void
 func _draw_menu_buttons(vs: Vector2) -> void:
 	var r := 20.0 * u
 	var cy := vs.y - 24.0 * u - 28.0 * u
-	var defs := [["status", "Status", "status", true], ["map", "Map", "map", true], ["bag", "Bag", "interact_bag", false]]
+	var defs := [["status", "Status", "status", true], ["map", "Map", "map", true], ["bag", "Bag", "bag", true]]
 	var x := vs.x - 24.0 * u - r
 	for d in defs:
 		var c := Vector2(x, cy)
 		x -= r * 2.0 + 14.0 * u
 		var on: bool = d[3]
 		var hov: bool = hover.get("kind", "") == "menu" and hover.get("id", "") == d[0]
-		var open: bool = (d[0] == "status" and status_box != null and status_box.visible) or (d[0] == "map" and map_open)
+		var open: bool = (d[0] == "status" and status_box != null and status_box.visible) or (d[0] == "map" and map_open) or (d[0] == "bag" and bag_open)
 		var base := Color(0.1, 0.16, 0.32) if on else Color(0.14, 0.15, 0.2)
 		var ring := Color(GOLD.r, GOLD.g, GOLD.b, 0.95) if (hov or open) else (Color(0.6, 0.78, 1.0, 0.7) if on else Color(0.5, 0.52, 0.58, 0.4))
 		_disc(c, r, base.lightened(0.15 if hov else 0.0), ring, 2.0 * u, 1.0 if on else 0.6)
@@ -737,9 +778,42 @@ func _draw_menu_buttons(vs: Vector2) -> void:
 				ui.draw_texture_rect_region(md.atlas, Rect2(c - Vector2(r, r) * 0.95, Vector2(r, r) * 1.9), cr)
 		else:
 			_icon(c, d[0], r * 1.15, 1.0 if on else 0.3)
-		var key: String = _key(str(d[0])) if d[0] != "bag" else "I"
+		var key: String = _key(str(d[0]))
 		_tc(c.x, c.y + r + 13.0 * u, key, 11.0 * u, Color(0.85, 0.92, 1.0) if on else Color(0.55, 0.58, 0.66))
 		hits.append({"kind": "menu", "id": d[0], "c": c, "r": r, "on": on, "name": d[1], "key": key})
+	_draw_quick(Vector2(x - 2.0 * u, cy))
+
+# the quick-use slot, left of the menu buttons: the consumable on its key with the count (bag and Item Box together). Faint while nothing is set.
+func _draw_quick(c: Vector2) -> void:
+	var q: String = player.quick
+	var r := 17.0 * u
+	if q == "":
+		if player.inv.box_rev != quick_rev:                                    # the Item Box can be huge: look in it only when it changed
+			quick_rev = player.inv.box_rev
+			quick_box = false
+			for id in player.inv.box.keys():
+				if Items.usable(id):
+					quick_box = true
+					break
+		var any := quick_box
+		for s in player.inv.slots:
+			any = any or (s != null and Items.usable(s.id))
+		if not any:
+			return
+		_disc(c, r * 0.9, Color(0.14, 0.15, 0.2), Color(0.5, 0.52, 0.58, 0.4), 1.6 * u, 0.5)
+		_tc(c.x, c.y + r + 13.0 * u, _key("quick"), 11.0 * u, Color(0.55, 0.58, 0.66))
+		return
+	var n: int = player.inv.count_all(q)
+	var ok: bool = n > 0 and Items.can_use(q, player) == ""
+	var hov: bool = hover.get("kind", "") == "quick"
+	var col: Color = Items.info(q).get("col", Color.WHITE)
+	_disc(c, r, Color(0.1, 0.16, 0.32).lerp(col, 0.22), Color(GOLD.r, GOLD.g, GOLD.b, 0.95) if hov else Color(col.r, col.g, col.b, 0.85).lightened(0.25), 2.0 * u, 1.0 if ok else 0.6)
+	Items.draw_icon(ui, q, c, r * 1.35, 1.0 if ok else 0.45)
+	var bc := c + Vector2(r * 0.72, r * 0.7)                                  # the count in a small badge
+	ui.draw_circle(bc, 8.0 * u, Color(0.04, 0.06, 0.14, 0.92))
+	_tc(bc.x, bc.y + 4.0 * u, str(mini(n, 99)), 11.0 * u, Color(1.0, 0.92, 0.65) if n > 0 else Color(1.0, 0.5, 0.45))
+	_tc(c.x, c.y + r + 13.0 * u, _key("quick"), 11.0 * u, Color(0.85, 0.92, 1.0))
+	hits.append({"kind": "quick", "id": q, "c": c, "r": r, "name": Items.item_name(q), "key": _key("quick"), "n": n})
 
 # above the skill bar: "E  Talk to the receptionist" as a key cap and text
 func _draw_prompt(vs: Vector2) -> void:
@@ -813,7 +887,11 @@ func _update_tip(vs: Vector2) -> void:
 		"menu":
 			title = str(hover.name)
 			meta = "Key %s" % str(hover.key)
-			desc = {"status": "Your stats, class and guild card.", "map": "The Meadowlands, as far as you have walked."}.get(hover.id, "Your bag. Coming soon.")
+			desc = {"status": "Your stats, class and guild card.", "map": "The Meadowlands, as far as you have walked."}.get(hover.id, "Your bag (20 slots) and the Item Box, which holds anything without limit.")
+		"quick":
+			title = str(hover.name)
+			meta = "Key %s  ·  you have %d" % [str(hover.key), int(hover.n)]
+			desc = str(Items.info(str(hover.id)).get("effect", "")) + "\nSet it in the bag window with Quick slot."
 	tip_name.text = title
 	tip_meta.text = meta
 	tip_desc.text = desc

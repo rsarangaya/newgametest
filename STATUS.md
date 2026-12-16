@@ -4,12 +4,13 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-12): the bag (20 slots) and the unlimited Item Box, with loot drops.** This wires up the Bag (I) button. Spec: PLANS "Item Box" and the inventory notes.
+**NEXT UP: a frame-rate pass.** Nothing is in progress or uncommitted.
 
-**Queue after it, in order:**
-1. A frame-rate pass. Start with the HUD: it still costs 13–23 fps in town although its draw calls fell from about 330 to under 100, so the cost is elsewhere (suspects, not measured: `ui` and `lock_ui` redraw every frame, and script time). Then physics, monster wake range and collider resolution.
+**Queue, in order:**
+1. The frame-rate pass. Start with the HUD: it costs 13–23 fps in town although its draw calls are under 100, so the cost is elsewhere (suspects, not measured: `ui` and `lock_ui` redraw every frame, and script time). Then physics, monster wake range and collider resolution. The open bag window costs 25–30% fps while open. `tests/bagperf.gd` measures the square with vsync off.
 2. A bow follow-up: arrows leave from the bow, and a string pull.
-3. The Tamer, equipment slots and class outfits (Phase 2 list below).
+3. Trace the heavy and finisher swings: by the numbers their clip (1.17 s) outlasts the lockout (0.72 s), so they may slide like the roll did. Not confirmed.
+4. Equipment slots, the Tamer and class outfits (Phase 2 list below). Selling loot comes with the shops (Phase 3).
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes.
 
@@ -26,6 +27,39 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-16: Bag, unlimited Item Box, loot drops; no more stall after a roll (deployed `docs/index-c1b61e6.pck`) (owner: "need inventory (small) itembox cheat skill is unlimited"; "after a roll the player stands still for 1/2 a second or something but still moving")
+
+Built by the Sonnet builder (stopped Dec 12–16 by the weekly usage limit), reviewed here with two fixes of my own.
+
+**Bag and Item Box** (I; new `scripts/inventory.gd`, `scripts/bagview.gd`)
+- The bag has 20 slots with stacking: materials to 99, consumables to 20.
+- The Item Box is unlimited, with search, filters and "Store all". Its first opening shows a system message.
+- Drag, double-click or shift-click moves items across. Right-click uses a potion. Split, Sort, and Discard (asks first).
+- I or Esc closes it; the player can't move or attack while it is open.
+- **Quick-use slot** (H) on the HUD, with the count from the bag and Item Box together. The first usable pickup fills it.
+- Saves are version 6. Older saves load with an empty bag. Dying keeps everything.
+- Both keys can be rebound, and old settings files that already use I or H get a free key.
+
+**Items and loot** (new `scripts/items.gd`, `scripts/loot.gd`)
+- 19 items: 12 monster materials, 3 magic stones, healing potion (+40% HP), mana potion (+40% MP), dried meat (+15% HP, 40 SP). Their icons are drawn in code.
+- Monsters drop glowing pickups, taken by walking over them or with E. A full bag leaves them on the ground. At most 40 at once; they last 4 minutes.
+- Stone size follows monster level: up to 4 small, up to 8 medium, above that large.
+- Sell values are set, but nothing can be sold until the shops exist. Potions have no cooldown.
+
+**Roll fix** (`character.gd`, `player.gd`)
+- **Cause:** the roll travels for 0.5 s, but its clip held the body for 0.92 s, so the player was already running during the get-up pose.
+- The tumble now fits the 0.5 s. With a key held, the run takes over at once (417 ms before, 0 ms now) with no dip in speed. With no key, the get-up plays out.
+- Distance, speed, invulnerability (0.38 s), the perfect-dodge window and the SP cost are unchanged.
+- Fixed in review: a jump pressed right as the roll ends was skipped by the new hand-over.
+
+**Also fixed in review:** E typed while the bag is open no longer talks to the receptionist (`guild.gd`).
+
+**Performance** (town square, vsync off): 116 fps before and 115 after with the window closed, within run-to-run noise of about 10%. Ten pickups add about 20 draw calls.
+
+**Tests**
+- New: `bagtest.gd` (148 checks), `rolltest.gd` (real key events at a fixed 120 fps), `bagperf.gd`. guildtest gained the bag-open check, and maptest now reads the save version from the game.
+- All pass: bagtest, rolltest, guildtest, hudtest, menutest, maptest, goblintest, combatfx, interiortest, staffbowtest, bugfixes, classtest.
 
 ## 2026-12-12: Parchment minimap and full map on M (deployed `docs/index-037d3c2.pck`) (owner: "Minimap too is weird, the circle markers are not accurate and does not fit the aesthetic of the game")
 

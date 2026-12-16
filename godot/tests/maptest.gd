@@ -413,7 +413,7 @@ func _run() -> void:
 	check(SaveGame.load_into(p), "loaded")
 	check(p.fog == saved_fog and MapDraw.seen(p.fog, 96, 20) and not MapDraw.seen(p.fog, 150, -40), "the fog came back from the save")
 	var js = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.PATH))
-	check(js is Dictionary and int(js.version) == 5 and str(js.fog).length() > 100, "the save is version 5 with the fog packed in it (%d characters)" % str(js.fog).length())
+	check(js is Dictionary and int(js.version) == SaveGame.VERSION and str(js.fog).length() > 100, "the save has the current version with the fog packed in it (%d characters)" % str(js.fog).length())
 	js.erase("fog")
 	js.version = 4
 	var f := FileAccess.open(SaveGame.PATH, FileAccess.WRITE)

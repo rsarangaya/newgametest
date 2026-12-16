@@ -472,6 +472,9 @@ func _die() -> void:
 	_anim("death", 1.0, true)
 	if player and player.has_method("gain_xp"):
 		player.gain_xp(spec.xp, spec.money, global_position + Vector3.UP * spec.h)
+	var loot = player.get("loot") if player else null          # what it carried lies on the ground (loot.gd)
+	if loot != null:
+		loot.drop(kind, global_position, int(stats.level), rng)
 
 func _physics_process(dt: float) -> void:
 	if not alive():

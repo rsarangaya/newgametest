@@ -3,9 +3,10 @@ extends RefCounted
 # money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date.
 
 static var PATH: String = _path("save.json")
-const VERSION := 5                    # 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog
+const VERSION := 6                    # 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog; 6: the bag, the Item Box and the quick-use item
 const Classes := preload("res://scripts/classes.gd")
 const MapDraw := preload("res://scripts/mapdraw.gd")
+const Items := preload("res://scripts/items.gd")
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -31,6 +32,7 @@ static func save(player) -> bool:
 		"hp": s.hp, "mp": s.mp, "sp": s.sp,
 		"class": s.cls, "class_levels": s.class_levels, "play": player.play,
 		"name": player.player_name, "guild": player.guild, "fog": MapDraw.fog_pack(player.fog),
+		"bag": player.inv.to_dict(), "quick": player.quick,
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
@@ -90,6 +92,10 @@ static func load_into(player) -> bool:
 		player.cur_pos = player.global_position
 		player.velocity = Vector3.ZERO
 	player.yaw = float(d.get("yaw", 0.0))
+	player.inv.from_dict(d.get("bag", {}))                          # a save from before version 6 has no bag: it starts empty
+	player.quick = str(d.get("quick", ""))
+	if player.quick != "" and not Items.usable(player.quick):
+		player.quick = ""
 	player.fog = MapDraw.fog_unpack(str(d.get("fog", "")))          # an older save has no fog: Aldwick revealed, the rest blank
 	return true
 

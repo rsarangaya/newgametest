@@ -24,6 +24,7 @@ const SaveGame := preload("res://scripts/savegame.gd")
 const Menu := preload("res://scripts/menu.gd")
 const Interior := preload("res://scripts/interior.gd")
 const World := preload("res://scripts/world.gd")
+const Loot := preload("res://scripts/loot.gd")
 
 var player: CharacterBody3D
 var rig_node: Node3D
@@ -97,6 +98,11 @@ func _ready() -> void:
 	hud.level = level
 	hud_node = hud
 	add_child(hud)
+	var loot: Node3D = Loot.new()                          # monsters' drops on the ground; a main child, so a room hides them like the rest of the outside
+	loot.player = player
+	loot.hud = hud
+	add_child(loot)
+	player.loot = loot
 	menu = Menu.new()
 	menu.main = self
 	add_child(menu)
@@ -343,7 +349,7 @@ func _inputs() -> void:
 	var map := {
 		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C], "view": [KEY_B], "bow_strike": [KEY_V], "respawn": [KEY_F9],
-		"attack": [KEY_F], "attack_m": [-MOUSE_BUTTON_LEFT], "block": [KEY_G], "block_m": [-MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB], "map": [KEY_M], "interact": [KEY_E], "art1": [KEY_1], "art2": [KEY_2], "art3": [KEY_3], "art4": [KEY_4], "art5": [KEY_5], "art6": [KEY_6], "art7": [KEY_7], "art8": [KEY_8], "art9": [KEY_9],
+		"attack": [KEY_F], "attack_m": [-MOUSE_BUTTON_LEFT], "block": [KEY_G], "block_m": [-MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB], "map": [KEY_M], "bag": [KEY_I], "quick": [KEY_H], "interact": [KEY_E], "art1": [KEY_1], "art2": [KEY_2], "art3": [KEY_3], "art4": [KEY_4], "art5": [KEY_5], "art6": [KEY_6], "art7": [KEY_7], "art8": [KEY_8], "art9": [KEY_9],
 	}
 	for action in map:
 		if not InputMap.has_action(action):

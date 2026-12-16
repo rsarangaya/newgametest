@@ -258,7 +258,7 @@ func _process(dt: float) -> void:
 	if hud:
 		if near and not open and reading < 0.0:
 			hud.offer("%s  %s" % [_key("interact"), "Guild card" if registered() else "Talk to the receptionist"])
-	if near and not open and reading < 0.0 and Input.is_action_just_pressed("interact") and player.dead_t < 0.0:
+	if near and not open and reading < 0.0 and Input.is_action_just_pressed("interact") and player.dead_t < 0.0 and not (hud and hud.ui_open()):
 		talk()
 	# a greeting from the onlookers when a newcomer walks up
 	var pd := Vector2(player.global_position.x - desk_spot.x, player.global_position.z - desk_spot.z).length()

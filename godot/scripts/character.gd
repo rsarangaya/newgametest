@@ -24,7 +24,7 @@ const ACTIONS := {
 	"finisher": ["Sword_Attack", 1.05, 0.8], "heavy": ["Sword_Attack", 1.05, 0.8], "dash": ["Sword_Dash_RM", 2.4, 0.95],
 	"bash": ["Shield_OneShot", 1.3, 0.9], "hit_big": ["Hit_Knockback", 1.2, 0.8], "drink": ["Consume", 1.2, 0.95],
 	"whirl": ["Sword_Regular_C", 2.0, 0.5], "cry": ["Idle_Rail_Call", 1.6, 0.55],
-	"roll": ["Roll", 1.35, 0.85], "hit": ["Hit_Chest", 1.4, 0.6], "spell": ["Spell_Simple_Shoot", 1.3, 0.8],
+	"roll": ["Roll", 2.5, 0.85], "hit": ["Hit_Chest", 1.4, 0.6], "spell": ["Spell_Simple_Shoot", 1.3, 0.8],
 	"aim": ["Pistol_Aim_Neutral", 1.0, 0.9], "draw": ["Pistol_Aim_Neutral", 2.0, 0.9], "cast": ["Sword_Idle", 1.0, 0.33], "bowhit": ["Sword_Idle", 1.0, 0.27], "shoot": ["Pistol_Shoot", 1.4, 0.7], "throw": ["Spell_Simple_Shoot", 1.6, 0.7],
 	"jab": ["Punch_Jab", 1.6, 0.75], "cross": ["Punch_Cross", 1.6, 0.75], "hook": ["Melee_Hook", 1.3, 0.8],
 	"death": ["Death01", 1.0, 99.0], "interact": ["Interact", 1.2, 0.8], "talk": ["Idle_Talking", 1.0, 0.0],
@@ -93,6 +93,8 @@ var ap: AnimationPlayer
 var last_aid := -1
 var action_left := 0.0
 var holding := false
+var roll_tail := false              # the roll's travel is over but the get-up is still playing (no key held): it plays out, a key breaks into the run
+var post_roll := false              # the next locomotion clip fades in quickly (the hand-over from a roll)
 var air_t := 0.0
 var was_air := false
 var was_proc := false               # last frame was a procedural pose (slide, climb, mantle)
@@ -495,6 +497,8 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 		var act: String = str(driver.get("action"))
 		holding = false                         # any new request (even "", e.g. on respawn) ends a held pose like death
 		action_left = 0.0
+		roll_tail = act == "roll"
+		post_roll = act == "roll"
 		if ACTIONS.has(act):
 			var A: Array = ACTIONS[act]
 			ap.active = true
@@ -506,6 +510,12 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 	if holding or action_left > 0.0:
 		action_left -= dt
 		return true
+	if roll_tail:
+		var w = driver.get("wish")
+		if stn != P.GROUND or (w is Vector3 and (w as Vector3).length() > 0.1) or ap.current_animation != "Roll" or not ap.is_playing():
+			roll_tail = false
+		else:
+			return true
 	var lc = driver.get("loop_clip")                    # people with a job: Sitting_Idle, Idle_Talking, Fixing_Kneeling... (interior.gd)
 	if lc != null and str(lc) != "" and hs < 0.3:
 		_play(str(lc), 0.3, 1.0)
@@ -515,6 +525,7 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 	var crouch: float = driver.crouch_amt
 	if stn == P.AIR:
 		air_t += dt
+		post_roll = false
 		_play("Jump_Start" if (air_t < 0.25 and v.y > 1.0) else "Jump", 0.12, 1.2)
 		was_air = true
 		return true
@@ -546,6 +557,7 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 		_play("Crouch_Fwd" if hs > 0.5 else "Crouch_Idle", 0.2, maxf(hs / 1.6, 0.7))
 	elif not keep and ref < 0.35:
 		loco = ""
+		post_roll = false
 		_play("Sword_Idle" if combat else "Idle", 0.25, 1.0)
 	else:
 		if not keep:
@@ -559,7 +571,12 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 			"Sprint":
 				nominal = SPRINT_V
 				fl = 4.0
-		_play(loco, 0.22 if loco != "Sprint" else 0.25, maxf(hs, fl) / nominal)
+		var bl := 0.22 if loco != "Sprint" else 0.25
+		if post_roll:
+			bl = 0.14                                          # up from the roll's get-up: a short fade
+			if ap.current_animation == loco or ap.current_animation != "Roll":
+				post_roll = false
+		_play(loco, bl, maxf(hs, fl) / nominal)
 	return true
 
 func _find(n: Node, cls: String) -> Node:

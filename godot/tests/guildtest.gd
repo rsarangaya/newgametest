@@ -107,6 +107,16 @@ func _run() -> void:
 	while not g._near() and Time.get_ticks_msec() - t0 < 6000:
 		await process_frame
 	key(KEY_W, false)
+	# E typed while the bag is open (its search box) must not talk to the receptionist
+	await wait(0.4)
+	await tap(KEY_I)
+	await wait(0.2)
+	check(main.hud_node.bag_open, "the bag opens at the desk")
+	await tap(KEY_E)
+	await wait(0.2)
+	check(not g.open, "E with the bag open does not start the registration")
+	await tap(KEY_I)
+	await wait(0.4)
 	await wait(0.6)
 	check(g._near(), "walked up to the desk")
 	check(main.hud_node.prompt.contains("Talk to the receptionist"), "prompt shown: '%s'" % main.hud_node.prompt)

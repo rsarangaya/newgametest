@@ -73,6 +73,8 @@ const Projectile := preload("res://scripts/projectile.gd")
 const FX := preload("res://scripts/fx.gd")
 const SFX := preload("res://scripts/spellfx.gd")
 const Magic := preload("res://scripts/magic.gd")
+const Inventory := preload("res://scripts/inventory.gd")
+const Items := preload("res://scripts/items.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
@@ -87,6 +89,9 @@ var ui_lock := false                   # a window (the guild desk) has the contr
 var outside_spot = null                # inside a building (interior.gd): where to stand when leaving; saves use it
 var outside_yaw := 0.0
 var sys_queue: Array = []              # system messages ("Class acquired: Warrior") for the HUD's feed
+var inv := Inventory.new()             # the bag and the Item Box (inventory.gd); saved
+var quick := ""                        # the consumable on the quick-use key (an item id)
+var loot: Node = null                  # the loot node (main.gd): drops on the ground
 var hp: float:                         # proxy for the HUD and fall damage
 	get: return stats.hp
 	set(v): stats.hp = v
@@ -103,6 +108,7 @@ var combo := 0
 var combo_t := 0.0
 var roll_t := 0.0
 var roll_dir := Vector3.ZERO
+var roll_exit := 0.0                  # seconds after a roll in which a held key is handed the run without a dip or a restart (see _ground)
 var iframe := 0.0
 var blocking := false
 var lock_target: Node3D = null
@@ -278,6 +284,8 @@ func _physics_process(dt: float) -> void:
 	if Input.is_action_just_pressed("respawn") and not ui_lock:
 		respawn()
 		return
+	if Input.is_action_just_pressed("quick") and not ui_lock and dead_t < 0.0:
+		use_quick()                                    # the potion or food on the quick-use key
 	if dead_t >= 0.0:                                   # down: wait, then wake up in town
 		dead_t += dt
 		velocity.x *= 0.9
@@ -339,9 +347,36 @@ func _ground(dt: float, ch: bool, ctap: bool) -> void:
 	if roll_t > 0.0:
 		velocity.x = roll_dir.x * 8.5
 		velocity.z = roll_dir.z * 8.5
+		roll_exit = 0.5
+		if wish.length() > 0.01:                       # what the keys ask for goes on being tracked, so the legs pick the run clip the moment the travel ends
+			move_t += dt
+			move_target = target * minf(wish.length(), 1.0)
+		else:
+			move_t = 0.0
+			move_target = 0.0
 		return
 	if atk_t >= 0.0:
 		target *= _cast_move() if not cast.is_empty() else 0.15
+	if roll_exit > 0.0:
+		roll_exit -= dt
+		if wish.length() > 0.01 and atk_t < 0.0 and jump_buf <= 0.0:          # a jump goes through the normal path below
+			# the hand-over from the roll to the run: the speed comes down (or up) to the run's by a fixed rate, with no friction pass
+			# that could undershoot and no EASE_IN restart, and the heading turns to the keys
+			move_t += dt
+			move_target = target * minf(wish.length(), 1.0)
+			var hv := Vector3(velocity.x, 0.0, velocity.z)
+			var sp0 := hv.length()
+			var dir := wish.normalized()
+			if sp0 > 0.05:
+				var mix := hv / sp0 * (1.0 - minf(1.0, 14.0 * dt)) + dir * minf(1.0, 14.0 * dt)
+				if mix.length() > 0.01:
+					dir = mix.normalized()
+			var sp1 := move_toward(sp0, move_target, 16.0 * dt)
+			velocity.x = dir.x * sp1
+			velocity.z = dir.z * sp1
+			if absf(sp1 - move_target) < 0.02:
+				roll_exit = 0.0
+			return
 	_friction(dt, FRICTION)
 	if wish.length() > 0.01:
 		move_t += dt
@@ -539,6 +574,33 @@ func equip_class() -> void:
 # the isekai "system voice": a message for the HUD's feed
 func system(text: String) -> void:
 	sys_queue.append(text)
+
+# uses one of an item (from the bag first, then the Item Box). Returns "" when it was used, else why not; nothing is taken then
+# (a potion at full HP is not wasted).
+func use_item(id: String, from_box := false) -> String:
+	if (inv.box_count(id) if from_box else inv.count_all(id)) <= 0:
+		return "You have none left."
+	var why := Items.can_use(id, self)
+	if why != "":
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.1, why, Color(0.8, 0.8, 0.85), 0.8)
+		return why
+	if from_box:
+		inv.box_remove(id, 1)
+	else:
+		inv.consume(id, 1)
+	var txt := Items.apply(id, self)
+	var col: Color = Items.info(id).get("col", Color.WHITE)
+	FX.popup(get_parent(), global_position + Vector3.UP * 2.1, "%s  %s" % [Items.item_name(id), txt], col.lightened(0.3), 1.0)
+	FX.burst(get_parent(), global_position + Vector3.UP * 1.0, col, 12, 2.0)
+	_snd("levelup", -8.0, 1.5)
+	if quick == id and inv.count_all(id) <= 0:
+		quick = ""
+	return ""
+
+func use_quick() -> String:
+	if quick == "":
+		return "No item on the quick-use key."
+	return use_item(quick)
 
 func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) -> void:
 	if dead_t >= 0.0:

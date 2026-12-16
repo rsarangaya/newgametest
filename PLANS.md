@@ -240,8 +240,9 @@ Isekai anime grade spells in ranks: the bigger the spell, the longer the chant a
 
 ### Inventory and equipment
 - Slots: main hand, off hand, head, body, hands, feet, cloak, two accessories.
-- **Bag:** small, 20 slots, items stack.
-- **Item Box** (the player's cheat skill, owner 2026-12-10: "itembox cheat skill is unlimited"): unlimited storage, its own tab in the inventory window, with "Store all". It is given to the player for now; picking a cheat skill at the start comes later.
+- **Bag (done 2026-12-16, key I):** small, 20 slots, items stack. A quick-use slot on H.
+- **Loot (done 2026-12-16):** monsters drop materials, magic stones and potions as pickups. Still to come: selling (with the shops), crafting uses, key items, a potion cooldown if needed.
+- **Item Box** (done 2026-12-16) (the player's cheat skill, owner 2026-12-10: "itembox cheat skill is unlimited"): unlimited storage, its own tab in the inventory window, with "Store all". It is given to the player for now; picking a cheat skill at the start comes later.
 - The armour look changes on the character: at least tinted pieces and attached items.
 
 ### HUD and UI (owner 2026-12-10: "remove the instructions top left, that's where the quests are going to go"; "icons for spells/skills need to be circle and have cool icons instead of square with names"; "UI in general needs to be better, more organized and more helpful")
