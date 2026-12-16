@@ -4,12 +4,12 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**NEXT UP: the bow follow-up.** Nothing else is in progress.
+**IN PROGRESS (2026-12-16): the web version's frame rate.** Measured for the first time on the live page: **about 13 fps in the town square**, in the app's browser on the laptop's Intel graphics (quality Low). The card needs 3 ms a frame; the processor needs 70 ms (script, physics, draw calls). The browser's processor speed was checked and is normal. This fits the owner's "very laggy". Measure with `tests/webbench.js`; counting frames in a hidden browser pane gives a false 1–2 fps.
 
-**Queue, in order:**
+**Queue after that, in order:**
 1. The bow: arrows leave from the bow, and the string pulls back with the hand.
 2. Equipment slots, the Tamer and class outfits (Phase 2 list below). Selling loot comes with the shops (Phase 3).
-3. More frame rate if it is still needed: the graphics card is now the limit, mostly shadows (1.2 ms in the square, 3.2 ms at the forest edge), and the 10 townspeople near the player cost 1.8 ms per physics step. Measure the web build in a visible browser first.
+3. More desktop frame rate if it is still needed: there the graphics card is now the limit, mostly shadows (1.2 ms in the square, 3.2 ms at the forest edge).
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes.
 
@@ -43,7 +43,7 @@ Built by the Sonnet builder, reviewed here.
 | 5-goblin fight | 12.9 | 7.9 |
 | Tier-2 spell | 11.6 | 8.2 |
 
-**Not measured on the web.** The savings are script and draw work, so they should carry over.
+**These are desktop numbers.** The web build was measured after this went live and is still slow (about 13 fps, see the top); it was not measured before, so the gain there is unknown.
 
 - **HUD** (`hud.gd`): the skill circles, buttons and text were redrawn every frame although nothing had changed (about 4.2 ms). It is now four layers, each redrawn only when what it shows changes, and at least every 0.5 s. About 0.2 ms now. Screenshots before and after are pixel-identical (the aiming reticle was left out because it spins). **A new HUD element must add what it reads to the signature in `_refresh()`.**
 - **Bag window** (`bagview.gd`): the same approach, 4.1 → 0.2 ms.
