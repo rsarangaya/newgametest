@@ -101,7 +101,8 @@ func _run() -> void:
 	while Time.get_ticks_msec() - t0 < 6000 and p.stats.hp >= hp0:
 		await process_frame
 	await process_frame
-	flinched = p.action == "hit"
+	flinched = p.action in ["hit", "hit_big"]                # a hard bite (over 15% of the health) knocks back
+	var bite: float = hp0 - p.stats.hp
 	flashed = p.hurt_flash > 0.5 and main.hud_node.hurt_vig.modulate.a > 0.3
 	stunned = p.hurt_stun > 0.0
 	await shot("03_hit")
@@ -124,9 +125,9 @@ func _run() -> void:
 			break
 	await shot("03b_block")
 	key(KEY_G, false)
-	print("block: hp %d -> %d" % [hpb, p.stats.hp])
+	print("bite: %.1f, block: hp %d -> %d" % [bite, hpb, p.stats.hp])
 	check(guard_up, "holding block raises the guard")
-	check(blocked and hpb - p.stats.hp < 6.0, "the bite is blocked (little damage, BLOCK feedback)")
+	check(blocked and hpb - p.stats.hp < bite * 0.6, "the bite is blocked (little damage, BLOCK feedback)")
 	# the enemy's health bar shrinks
 	var hpw: float = w.stats.hp
 	var d: Vector3 = w.global_position - p.global_position

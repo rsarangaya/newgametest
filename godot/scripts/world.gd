@@ -166,6 +166,23 @@ static func height(x: float, z: float) -> float:
 	var h11: float = grid[(j + 1) * N + i + 1]
 	return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
 
+# Where a townsperson (a 0.3 m capsule) cannot stand: a 0.4 m grid over the town, filled by level.gd from the static colliders (houses, stalls,
+# trees, the wall, the fountain rim) grown by the capsule radius. The townsfolk walk on the height field and ask this grid instead of
+# sweeping a capsule over the ground collider every physics step (that was 3.7 ms of the 4.2 ms step on the web).
+const BLOCK_R := 70.0
+const BLOCK_CELL := 0.4
+const BLOCK_N := 350                                  # BLOCK_R * 2 / BLOCK_CELL
+static var block := PackedByteArray()
+
+static func block_at(x: float, z: float) -> bool:
+	if block.is_empty():
+		return false
+	var i := int((x + BLOCK_R) / BLOCK_CELL)
+	var j := int((z + BLOCK_R) / BLOCK_CELL)
+	if i < 0 or j < 0 or i >= BLOCK_N or j >= BLOCK_N:
+		return false
+	return block[j * BLOCK_N + i] != 0
+
 static func ground(p: Vector3) -> Vector3:
 	return Vector3(p.x, height(p.x, p.z), p.z)
 

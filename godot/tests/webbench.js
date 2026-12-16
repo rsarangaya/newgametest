@@ -1,8 +1,10 @@
 // Frame cost of the web build. Paste into the page's console (or the Browser pane's javascript_tool) once the game is being played.
 // A hidden or covered page only gets about one animation frame a second, so counting frames there says nothing. This runs the game's
 // loop without waiting for the browser's frame signal for 25 s and times its work: cpu = Godot's whole frame (script, physics, draw
-// calls), gpu = the wait for the card to finish. It reports one row per 5 s; fps is what the work alone allows (no vsync cap).
-// 2026-12-16, live index-fc81c00.pck, town square, new game, Intel UHD (so Low): about 13 fps, cpu 70 ms, gpu 3 ms.
+// calls), gpu = the wait for the card to finish afterwards. One row per 5 s. Compare fps and cpu + gpu between builds.
+// CAREFUL: cpu also holds any wait for the card INSIDE the frame, so a big cpu does not prove the processor is the limit. Before the SCISSOR_TEST fix
+// (export_presets.cfg) it read cpu 70 / gpu 3 ms while the card was really busy for 55-60 ms (measured with timer queries, ?bench=1).
+// Town square, new game, Intel UHD (so Low), 2026-12-16: 13.5 fps before that build, about 20 after (cpu 14, gpu 35 ms).
 await new Promise(res => {
 	const gl = document.querySelector('canvas').getContext('webgl2'), px = new Uint8Array(4);
 	const orig = window.requestAnimationFrame.bind(window), ch = new MessageChannel();

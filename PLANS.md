@@ -51,6 +51,7 @@ Today's map is the old movement test course: a flat round island, a plaza with 8
   - Markers are small icons, not plain circles: the guild crest, an anvil, a bag of goods, a bed for the inn, the gate, the quest target, a red claw for monsters nearby. Each is placed exactly at its world position.
   - A full-screen map on M uses the same drawing, with fog that clears where you have been (see "World and progression").
 - **Performance (web):** merged meshes per area, MultiMesh for repeats (fences, crops, trees), no extra lights, distance culling, and the same fps checks as now (envshots).
+- **Web budget (2026-12-16):** about 20 fps in the town square on Intel UHD at Low. The card's time follows the triangles on screen (about 25–45 ns each), so new scenery needs simple far models and no outline on Low. Measure with `tests/webbench.js` before and after.
 - **Frame budget (2026-12-16, desktop, High):** the town square runs at 5.7 ms a frame. Run `tests/perfbench.gd` before and after any build that adds to the HUD, the town or the monsters, and don't let a spot get slower. HUD elements redraw only when they change (`_refresh()` in `hud.gd`). Monsters and townspeople far from the player move in fewer steps; keep that for the Tamer's beasts and party members only when they are far away.
 - **Build order:**
   1. ~~Terrain, layout and roads (test course removed).~~ Done 2026-12-11.

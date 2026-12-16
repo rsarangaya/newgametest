@@ -4,12 +4,13 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-16): the web version's frame rate.** Measured for the first time on the live page: **about 13 fps in the town square**, in the app's browser on the laptop's Intel graphics (quality Low). The card needs 3 ms a frame; the processor needs 70 ms (script, physics, draw calls). The browser's processor speed was checked and is normal. This fits the owner's "very laggy". Measure with `tests/webbench.js`; counting frames in a hidden browser pane gives a false 1–2 fps.
+**NEXT UP: the bow.** Nothing else is in progress.
 
-**Queue after that, in order:**
+**Queue, in order:**
 1. The bow: arrows leave from the bow, and the string pulls back with the hand.
 2. Equipment slots, the Tamer and class outfits (Phase 2 list below). Selling loot comes with the shops (Phase 3).
-3. More desktop frame rate if it is still needed: there the graphics card is now the limit, mostly shadows (1.2 ms in the square, 3.2 ms at the forest edge).
+3. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
+4. The bridge's road surface sometimes does not show from its south end (seen in old and new builds). Cause not looked into.
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes.
 
@@ -27,6 +28,27 @@ Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided 
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
 
+## 2026-12-16: Web version, 13.5 to about 20 fps (deployed `docs/index-bb2d983.pck`) (owner: "very laggy")
+
+Built by the Sonnet builder, reviewed here. Measured in the app's browser on the laptop's **Intel UHD**, town square, Low, 1280x960, the same method for both builds (`tests/webbench.js`). 60 fps is out of reach on that chip with this scene.
+
+**The limit is the graphics card, not the processor.** An earlier note here said the opposite. It was wrong: the first measurement counted time spent waiting for the card as processor time.
+
+- **No more waiting for the card every frame** (the page's head include in `export_presets.cfg`): Godot asks WebGL for `SCISSOR_TEST` once a frame, and in Chrome that answer waits until the card has finished. The page now answers it itself. The biggest gain (the builder measured 12 to 19 fps). **This lives in `index.html`, so a deploy must copy the page too, not only the pck.**
+- **Low:** no ink outlines on houses and scenery, far forest to 380 m. **Medium:** far forest to 520 m. High is unchanged.
+- **Townspeople** (`npc.gd` `_walk`, `World.block`): they walk on the height map and ask a grid of blocked cells instead of sweeping a capsule. Physics step in the square 2.9–3.9 to 0.9–1.4 ms on desktop.
+- **At most 4 catch-up physics steps a frame on the web** (`main.gd`): a very slow moment turns into slow motion instead of getting slower and slower.
+- **Automatic resolution** keeps a lower 3D resolution only if it brings at least 10% more frames. Low starts at full sharpness (it was 75%).
+- `?bench=1` in the page address loads a probe (`webbench.gd`); without it nothing runs.
+
+**Taken out in review**
+- Swapping trees to their simple models closer on Low and Medium, and halving the far trees: big trees next to the player vanished or became bare trunks. Tree distances count from the centre of a 128 m group.
+- Shrinking the whole page canvas: it blurred the HUD and moved the title menu off-centre for about 3 fps.
+
+**Desktop:** no spot slower (old and new code run in turn, three times each).
+
+**Tests:** new `npcwalk.gd` and `qshots.gd` (pictures of each preset). All 17 suites pass. `bugfixes.gd` failed about one run in six on old and new code because a hard bite broke two checks; the checks now allow for it.
+
 ## 2026-12-16: Frame-rate pass, and no more slide after the finisher (deployed `docs/index-fc81c00.pck`)
 
 Built by the Sonnet builder, reviewed here.
@@ -43,7 +65,7 @@ Built by the Sonnet builder, reviewed here.
 | 5-goblin fight | 12.9 | 7.9 |
 | Tier-2 spell | 11.6 | 8.2 |
 
-**These are desktop numbers.** The web build was measured after this went live and is still slow (about 13 fps, see the top); it was not measured before, so the gain there is unknown.
+**These are desktop numbers.** For the web see the entry above.
 
 - **HUD** (`hud.gd`): the skill circles, buttons and text were redrawn every frame although nothing had changed (about 4.2 ms). It is now four layers, each redrawn only when what it shows changes, and at least every 0.5 s. About 0.2 ms now. Screenshots before and after are pixel-identical (the aiming reticle was left out because it spins). **A new HUD element must add what it reads to the signature in `_refresh()`.**
 - **Bag window** (`bagview.gd`): the same approach, 4.1 → 0.2 ms.

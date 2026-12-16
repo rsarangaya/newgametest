@@ -50,6 +50,7 @@ const VIS := {"tree": [0.0, 115.0, true], "tree_far": [105.0, 700.0, false], "tr
 	"grass": [0.0, 48.0, false], "flower": [0.0, 62.0, false], "pebble": [0.0, 45.0, false]}
 var scatter := {}                                   # "file|kind|swap|cell" -> [file, kind, swap, transforms]
 var detail_nodes: Array = []                         # [MultiMeshInstance3D, kind], for the quality setting
+var outline_nodes: Array = []                        # the outline meshes of the merged boxes and cylinders (switched off on Low)
 
 var sea_near: MeshInstance3D
 var sea_far: MeshInstance3D
@@ -89,6 +90,72 @@ func _ready() -> void:
 	_flush()
 	_flush_kit()
 	_flush_scatter()
+	_block_grid()
+
+# fills World.block from the colliders (see world.gd): one pass over the static shapes, each marking the cells it covers (plus the capsule's radius)
+func _block_grid() -> void:
+	var grid := PackedByteArray()
+	grid.resize(World.BLOCK_N * World.BLOCK_N)
+	var pad := 0.32
+	for cs in solid_body.get_children():
+		if not (cs is CollisionShape3D):
+			continue
+		var sh: Shape3D = (cs as CollisionShape3D).shape
+		var t: Transform3D = (cs as CollisionShape3D).transform
+		var half := Vector3.ZERO
+		var kind := 0                                     # 1 box (oriented), 2 circle, 3 box by its bounds
+		if sh is BoxShape3D:
+			half = (sh as BoxShape3D).size * 0.5
+			kind = 1
+		elif sh is CylinderShape3D:
+			half = Vector3((sh as CylinderShape3D).radius, (sh as CylinderShape3D).height * 0.5, (sh as CylinderShape3D).radius)
+			kind = 2
+		elif sh is SphereShape3D:
+			var r: float = (sh as SphereShape3D).radius
+			half = Vector3(r, r, r)
+			kind = 2
+		elif sh is CapsuleShape3D:
+			half = Vector3((sh as CapsuleShape3D).radius, (sh as CapsuleShape3D).height * 0.5, (sh as CapsuleShape3D).radius)
+			kind = 2
+		elif sh is ConvexPolygonShape3D:
+			var lo := Vector3(1e9, 1e9, 1e9)
+			var hi := Vector3(-1e9, -1e9, -1e9)
+			for v in (sh as ConvexPolygonShape3D).points:
+				var w: Vector3 = t * v
+				lo = lo.min(w)
+				hi = hi.max(w)
+			t = Transform3D(Basis(), (lo + hi) * 0.5)
+			half = (hi - lo) * 0.5
+			kind = 3
+		if kind == 0:
+			continue
+		var o := t.origin
+		if absf(o.x) > World.BLOCK_R or absf(o.z) > World.BLOCK_R:
+			continue
+		var gy := World.height(o.x, o.z)
+		if o.y + half.y < gy + 0.25 or o.y - half.y > gy + 1.7:
+			continue                                      # below the feet or over the head: nothing to walk into
+		var reach := maxf(half.x, half.z) * (1.0 if kind != 1 else 1.42) + pad if kind != 3 else Vector2(half.x, half.z).length() + pad
+		var i0 := maxi(int((o.x - reach + World.BLOCK_R) / World.BLOCK_CELL), 0)
+		var i1 := mini(int((o.x + reach + World.BLOCK_R) / World.BLOCK_CELL), World.BLOCK_N - 1)
+		var j0 := maxi(int((o.z - reach + World.BLOCK_R) / World.BLOCK_CELL), 0)
+		var j1 := mini(int((o.z + reach + World.BLOCK_R) / World.BLOCK_CELL), World.BLOCK_N - 1)
+		var inv := t.affine_inverse()
+		for j in range(j0, j1 + 1):
+			var z := (j + 0.5) * World.BLOCK_CELL - World.BLOCK_R
+			for i in range(i0, i1 + 1):
+				var x := (i + 0.5) * World.BLOCK_CELL - World.BLOCK_R
+				var hit := false
+				if kind == 1:
+					var lp := inv * Vector3(x, o.y, z)
+					hit = absf(lp.x) <= half.x + pad and absf(lp.z) <= half.z + pad
+				elif kind == 2:
+					hit = Vector2(x - o.x, z - o.z).length() <= half.x + pad
+				else:
+					hit = absf(x - o.x) <= half.x + pad and absf(z - o.z) <= half.z + pad
+				if hit:
+					grid[j * World.BLOCK_N + i] = 1
+	World.block = grid
 
 func _build() -> void:
 	_ocean()
@@ -400,6 +467,7 @@ func _flush() -> void:
 			ol.material_override = mats[1]
 			ol.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(ol)
+			outline_nodes.append(ol)
 	batches.clear()
 
 func box(pos: Vector3, size: Vector3, col: Color, basis := Basis(), solid := true, opts := {}) -> void:
@@ -730,30 +798,42 @@ func _add_scatter(file: String, kind: String, swap: Dictionary, xf: Transform3D)
 func _flush_scatter() -> void:
 	for key in scatter:
 		var e: Array = scatter[key]
+		var kind: String = e[1]
+		var xs: Array = e[3]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = Props.mesh(e[0], e[2])
-		var xs: Array = e[3]
 		mm.instance_count = xs.size()
 		for i in xs.size():
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		var v: Array = VIS[e[1]]
+		var v: Array = VIS[kind]
 		mmi.visibility_range_begin = v[0]
 		mmi.visibility_range_end = v[1]
 		mmi.visibility_range_end_margin = 8.0
 		if not v[2]:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
-		detail_nodes.append([mmi, e[1]])
+		detail_nodes.append([mmi, kind])
 	scatter.clear()
 
-# graphics quality (Options): 0 Low = no grass, flowers or pebbles; 1 Medium = they draw to 65% of the distance; 2 High = all
+# graphics quality (Options): 0 Low = no grass, flowers or pebbles, no ink outlines on the scenery, the far
+# forest ends at 380 m; 1 Medium = grass etc. to 65% of the distance, far forest to 520 m; 2 High = all (the VIS table).
+# The distance where full trees give way to simple ones stays the same on every preset: it is measured from the centre of a 128 m cell (see VIS), so a shorter
+# one swaps, and halving the far trees removes, trees that stand right next to the player.
+# Each triangle on screen costs the integrated graphics about 25 ns (Intel UHD in a browser: 60 ms of card time in the town square), and the
+# outlines double every opaque piece, so these cut the card's work, not the processor's.
+const TREE_FAR_END := [380.0, 520.0, 700.0]
 func set_detail(q: int) -> void:
 	for d in detail_nodes:
 		var kind: String = d[1]
+		var mmi: MultiMeshInstance3D = d[0]
 		if kind in ["grass", "flower", "pebble"]:
-			var mmi: MultiMeshInstance3D = d[0]
 			mmi.visible = q > 0
 			mmi.visibility_range_end = VIS[kind][1] * (0.65 if q == 1 else 1.0)
+		elif kind == "tree_far" or kind == "tree_dfar":
+			mmi.visibility_range_end = TREE_FAR_END[q]
+	for ol in outline_nodes:
+		(ol as Node3D).visible = q > 0
+	Props.set_outlines(q > 0)

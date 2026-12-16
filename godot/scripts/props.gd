@@ -24,6 +24,18 @@ const TINT := {"MI_Plaster": Color(1.06, 1.0, 0.9), "MI_RoundTiles": Color(1.12,
 
 static var mats := {}
 static var meshes := {}
+static var stash := {}                                # material -> its outline pass, kept here while the outlines are switched off
+
+# the ink outline of every kit material on or off (Low turns it off: it doubles the triangles the card draws)
+static func set_outlines(on: bool) -> void:
+	for n in mats:
+		var m = mats[n]
+		if on and stash.has(m):
+			m.next_pass = stash[m]
+			stash.erase(m)
+		elif not on and m.next_pass != null:
+			stash[m] = m.next_pass
+			m.next_pass = null
 
 static func material(name: String) -> Material:
 	if mats.has(name):

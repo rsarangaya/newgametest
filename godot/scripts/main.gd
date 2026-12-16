@@ -43,6 +43,8 @@ var res_cap := 1.0
 
 func _ready() -> void:
 	Settings.load_file()
+	if OS.has_feature("web"):
+		Engine.max_physics_steps_per_frame = 4                      # a slow browser gets slow motion, not a spiral of catch-up steps (default 8)
 	Settings.apply_gpu_preference()                    # high-performance graphics card where there is one (next launch)
 	Settings.apply_audio()
 	_inputs()
@@ -112,6 +114,8 @@ func _ready() -> void:
 	guild_node = interior_node.guild
 	Settings.apply_graphics(self)
 	_debug_at.call_deferred()
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("bench=1"):
+		load("res://scripts/webbench.gd").new().setup(self)         # frame-cost probe for the web build, only with ?bench=1
 	# title screen, unless a test or a debug address runs the game, or the scene was reloaded for a new game / load
 	var boot: String = Engine.get_meta("boot", "title")
 	if Engine.has_meta("boot"):
@@ -273,6 +277,10 @@ var res_scale := 1.0
 var fps_t := 0.0
 var fps_low := 0
 var fps_high := 0
+var res_check := 0                                  # seconds until the last reduction is judged
+var res_prev := 1.0
+var res_fps0 := 0.0
+var res_wait := 0
 
 const Monster := preload("res://scripts/monster.gd")
 # monster camps (world.gd CAMPS): slimes by the fields, wolves at the forest edge, goblins, skeletons and bats round the ruins and the
@@ -313,7 +321,9 @@ func _process(dt: float) -> void:
 			_fill_camp(i, false)
 	var hs: float = player.hspeed()
 	post.set_shader_parameter("speed", clampf((hs - 10.5) / 9.0, 0.0, 1.0))
-	# adaptive resolution: if frames come in slow, render the 3D a little smaller (the HUD stays sharp); creep back up when there is room
+	# adaptive resolution: if frames come in slow, render the 3D a little smaller (the HUD stays sharp); creep back up when there is room.
+	# Each reduction is checked three seconds later: if the frame rate did not improve by 10%, the card is not what limits it (the processor is), the
+	# step is undone and not tried again for 90 s.
 	fps_t += dt
 	if not Settings.auto_res:
 		return
@@ -323,15 +333,27 @@ func _process(dt: float) -> void:
 	if fps_t >= 1.0:
 		fps_t = 0.0
 		var fps := Engine.get_frames_per_second()
+		if res_check > 0:
+			res_check -= 1
+			if res_check == 0 and fps < res_fps0 * 1.1:
+				res_scale = res_prev
+				res_wait = 90
+				get_viewport().scaling_3d_scale = res_scale
+			return
+		res_wait = maxi(res_wait - 1, 0)
 		fps_low = fps_low + 1 if fps < 50.0 else 0
 		fps_high = fps_high + 1 if fps > 58.0 else 0
-		if fps_low >= 2 and res_scale > 0.6:
-			res_scale = maxf(res_scale - 0.1, 0.6)
+		if fps_low >= 2 and res_scale > 0.7 and res_wait == 0:
+			res_prev = res_scale
+			res_fps0 = fps
+			res_scale = maxf(res_scale - 0.15, 0.7)
+			res_check = 3
 			fps_low = 0
+			get_viewport().scaling_3d_scale = res_scale
 		elif fps_high >= 5 and res_scale < res_cap:
 			res_scale = minf(res_scale + 0.05, res_cap)
 			fps_high = 0
-		get_viewport().scaling_3d_scale = res_scale
+			get_viewport().scaling_3d_scale = res_scale
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (hud_node and hud_node.ui_open()):

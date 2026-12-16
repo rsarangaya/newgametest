@@ -70,6 +70,58 @@ var half_dt := 0.0
 var half_n := 0
 var half_step := false
 
+var stuck := 0.0                                    # seconds spent pushing against something
+
+# One step on the height field, not a capsule sweep over the ground collider (that cost 0.37 ms a townsperson on the web, now about 0.02). Blocked by the grid of
+# static colliders (World.block: houses, stalls, trees, the wall) and by the player and the other townsfolk, sliding along what stops it. The body stays in the
+# physics world (layer 4), so the player's and the monsters' own collisions with the townsfolk are as before.
+func _walk(dt: float) -> void:
+	var from := global_position
+	var step := Vector3(velocity.x, 0.0, velocity.z) * dt
+	var lx := from.x + step.x
+	var lz := from.z + step.z
+	var here_blocked := World.block_at(from.x, from.z)             # standing in a blocked cell (a spawn point): let it walk out
+	if not here_blocked and World.block_at(lx, lz):
+		if not World.block_at(lx, from.z):                         # slide along the obstacle
+			lz = from.z
+			velocity.z = 0.0
+		elif not World.block_at(from.x, lz):
+			lx = from.x
+			velocity.x = 0.0
+		else:
+			lx = from.x
+			lz = from.z
+			velocity.x = 0.0
+			velocity.z = 0.0
+	if player != null and (lx != from.x or lz != from.z):          # never step into the player
+		var pp: Vector3 = player.global_position
+		var dn := Vector2(lx - pp.x, lz - pp.z).length()
+		if dn < 0.75 and dn < Vector2(from.x - pp.x, from.z - pp.z).length():
+			lx = from.x
+			lz = from.z
+			velocity.x = 0.0
+			velocity.z = 0.0
+	if lx != from.x or lz != from.z:                                # nor into another townsperson (their capsules are 0.3 m wide)
+		for o in others:
+			if o == self:
+				continue
+			var op: Vector3 = (o as Node3D).global_position
+			var dn2 := Vector2(lx - op.x, lz - op.z).length()
+			if dn2 < 0.6 and dn2 < Vector2(from.x - op.x, from.z - op.z).length():
+				lx = from.x
+				lz = from.z
+				velocity.x = 0.0
+				velocity.z = 0.0
+				break
+	if lx == from.x and lz == from.z and step.length() > 0.0005:
+		stuck += dt
+		if stuck > 1.5 and gait != "jog":                          # boxed in: go somewhere else
+			stuck = 0.0
+			target = _random_point()
+	else:
+		stuck = 0.0
+	global_position = Vector3(lx, World.height(lx, lz), lz)
+
 func _physics_process(dt: float) -> void:
 	half_step = false
 	if player != null:
@@ -132,14 +184,8 @@ func _physics_process(dt: float) -> void:
 	var h := Vector3(velocity.x, 0, velocity.z).lerp(v, 1.0 - exp(-dt * 6.0))
 	velocity.x = h.x
 	velocity.z = h.z
-	velocity.y = -1.0 if is_on_floor() else velocity.y - 19.0 * dt
-	if half_step:                                   # move_and_slide covers one physics tick: stretch the velocity over the two
-		var k := dt / get_physics_process_delta_time()
-		velocity *= k
-		move_and_slide()
-		velocity /= k
-	else:
-		move_and_slide()
+	velocity.y = 0.0
+	_walk(dt)
 	if global_position.y < -5.0:
 		global_position = _random_point() + Vector3.UP
 	if Vector2(velocity.x, velocity.z).length() > 0.2:
