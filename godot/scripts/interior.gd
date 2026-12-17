@@ -10,6 +10,7 @@ extends Node3D
 const Guild := preload("res://scripts/guild.gd")
 const Standee := preload("res://scripts/standee.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
+const Shops := preload("res://scripts/shops.gd")
 const TEX := "res://assets/village/tex/"
 const Level := preload("res://scripts/level.gd")           # where each building stands (Level.SPOTS) and its size (Level.HOUSES)
 const BUILDINGS := [
@@ -361,9 +362,8 @@ func _shop(r: Dictionary, W: float, H: float, D: float) -> void:
 	_light(r, Vector3(0, H - 0.8, 0.0), Color(1.0, 0.88, 0.65), 1.5, 10.0)
 	_light(r, Vector3(0, H - 0.8, hd - 2.0), Color(1.0, 0.88, 0.65), 0.9, 6.0)
 	_box(n, Vector3(0, H - 0.6, 0.0), Vector3(0.3, 0.3, 0.3), I, _mat("lamp"), null)
-	_person(r, "folk_farmer", Vector3(0.6, 0, hd - 1.2), Vector3(0, 0, -hd), "", "the shopkeeper",
-		["Welcome to Aldwick Goods! Potions, rope, rations, the lot.", "The supply wagon's late, so most of this is for show today.",
-		"Come back soon: I'll have potions for an adventurer like you."])
+	_person(r, "folk_farmer", Vector3(0.6, 0, hd - 1.2), Vector3(0, 0, -hd), "", Shops.SHOPS.aldwick_goods.keeper, Shops.SHOPS.aldwick_goods.lines)
+	r.people[-1].set_meta("shop", "aldwick_goods")                    # E opens the shop window (shopview.gd)
 	_walker(r, "folk_weaver", [Vector3(-hw + 1.6, 0, 1.5), Vector3(-hw + 1.6, 0, -1.2), Vector3(-1.0, 0, hd - 3.0), Vector3(hw - 1.6, 0, 0.5)],
 		"the old lady", ["These prices! In my day a loaf was two coppers.", "Are you one of those adventurers? Do be careful, dear."]).body.gait = "elderly"
 
@@ -447,10 +447,9 @@ func _smithy(r: Dictionary, W: float, H: float, D: float) -> void:
 	_box(n, Vector3(-hw + 0.8, 0.4, -1.0), Vector3(1.0, 0.8, 2.4), I, _mat("wood"), r.body)   # workbench
 	for k in 3:
 		_box(n, Vector3(-hw + 0.8, 0.84, -1.8 + k * 0.7), Vector3(0.5, 0.08, 0.14), I, _mat("steel"), null)
-	_person(r, "folk_labourer", anv + Vector3(-0.85, 0, -0.1), anv, "", "the blacksmith",
-		["Ironhand's the name. Best steel this side of Ironcrest.", "Bring me monster materials and coin, and I'll make that blade sing.",
-		"That sword of yours... we'll fix it up one day."])
+	_person(r, "folk_labourer", anv + Vector3(-0.85, 0, -0.1), anv, "", Shops.SHOPS.ironhand_smithy.keeper, Shops.SHOPS.ironhand_smithy.lines)
 	r["smith"] = r.people[-1]
+	r.smith.set_meta("shop", "ironhand_smithy")
 	r.smith.loop_clip = "TreeChopping"                     # the chopping swing makes a good hammer stroke (UAL2)
 	r.smith.weapon_model = "hammer_small"
 	r.smith.combat = true
@@ -492,7 +491,7 @@ func _process(dt: float) -> void:
 				if inside == "smithy":
 					(r.sparks as CPUParticles3D).restart()
 					_snd("clang", -10.0, randf_range(0.9, 1.1)))
-	if busy or hud.ui_open() or (guild and guild._near()):
+	if busy or hud.ui_open() or (guild and guild._near()) or hud.shop_closed_at == Engine.get_process_frames():
 		return
 	var lp: Vector3 = r.node.to_local(player.global_position)
 	if Vector2(lp.x - r.exit.x, lp.z - r.exit.z).length() < 1.3:
@@ -520,6 +519,11 @@ func _talk(s: Node3D) -> void:
 	player.play.talks += 1
 	if s.has_meta("rest"):
 		_rest(s)
+		return
+	if s.has_meta("shop"):                                          # the shopkeeper and the smith open their window with the next greeting
+		var greet: String = str(s.lines[s.line_i % s.lines.size()])
+		s.talk()
+		hud.open_shop(str(s.get_meta("shop")), greet)
 		return
 	s.talk()
 
@@ -598,6 +602,8 @@ func _close_room() -> void:
 	var r: Dictionary = rooms[inside]
 	if guild and guild.is_open():
 		guild.close()
+	if hud.shop_open:
+		hud.close_shop()
 	r.node.visible = false
 	r.node.process_mode = Node.PROCESS_MODE_DISABLED
 	inside = ""

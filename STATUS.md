@@ -4,13 +4,12 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 3 (money and shops). Resume from here.
 
-**IN PROGRESS (2026-12-17): the shops** (item 1), with the builder.
+**IN PROGRESS (2026-12-17): the smith's upgrades** (item 1), with the builder.
 
 **Queue, in order:**
-1. Shops: buy, sell and buy back at Aldwick Goods and Ironhand Smithy.
-2. Smith upgrades. Gear has no state of its own yet (a piece is only its id), so this needs a design first.
-3. The church: healing and a stat respec.
-4. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
+1. Smith upgrades, +1 to +5 for gold and monster materials; they never fail. The level is part of the item's id ("steel_sword+2"), so bags, saves and shops need no new format.
+2. The church: healing and a stat respec.
+3. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes. **All building goes to Sonnet, including fixes found in review (owner, 2026-12-16):** the main session finds the cause and sends it back.
 
@@ -27,6 +26,19 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-17: The shops open (deployed `docs/index-6eccd39.pck`)
+
+Built by the Sonnet builder in two passes, reviewed here. Talk to the shopkeeper in Aldwick Goods or the smith in Ironhand Smithy.
+
+- **Window (`shopview.gd`):** Buy, Sell and Buy back; filters, with "For my class" at the smithy; a green check on what suits your class; the bag's own comparison with what you wear; an amount picker. Sells from the bag and the Item Box, and all materials at once. Rare things and the big sale ask first. Buy back holds the last 10 sales of the visit.
+- **Data and prices (`shops.gd`, the only place):** usables cost their value and sell for 40%; gear costs three times its value and sells for its value; materials sell at full value; starter pieces sell for 1 G. A new town is new data, no code.
+- **Stock:** 21 things at Aldwick Goods (potions, food, cloth, cloaks, accessories, magic gear), 33 at the smithy. Every common and uncommon piece up to level 8 is in one of the two, and every class finds a weapon and armour in town.
+- **Price feel (worked out from the drop tables):** a potion is 1 to 2 kills; a weapon for your level 5 to 16 kills, from level 3. Not play-tested.
+- **The bag** now shows what the shop really pays (a healing potion said 25 G, the shop pays 10).
+- **Messages** wait while the shop is open and show after it closes.
+- **Small things left:** Archer, Thief and Tamer have only one or two weapons on sale, the first at level 5.
+- **Tests:** new `shoptest.gd` (124, with 399 random deals counted to the last coin) and `shopshots.gd`; ten suites pass here. In the browser the builder opened, scrolled and closed both shops, but a new character has no gold, so no sale was made there.
 
 ## 2026-12-17: Lighter web version; the blank world fixed (deployed `docs/index-a4f3be4.pck`)
 

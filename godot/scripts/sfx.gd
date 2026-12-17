@@ -29,6 +29,10 @@ const SOUNDS := {
 	# the guild's appraisal crystal: a rising shimmer while it reads you, a burst when it flares (A and S grades)
 	"crystal":    [0.45, 0, 660, 0.4, 0.8, 0.9, 0, 1, 0, 0, 220, 0.2, 0.15, 0, 0, 0, 0.1, 0.6, 0.1, 0.2, -2000],
 	"flare":      [0.8, 0.1, 180, 0.01, 0.25, 0.9, 4, 1, 0, 0, 0, 0, 0, 0.7, 0, 0, 0.08, 0.6, 0.15, 0, -800],
+	# shops: coins into a till (buy), a bright coin drop (sell), a low dull buzz (refused: not enough gold, nothing to sell)
+	"buy":        [0.5, 0, 1050, 0, 0.04, 0.2, 1, 1, 0, 0, 520, 0.05, 0.07, 0, 0, 0, 0.04, 0.8, 0.03, 0, -5000],
+	"sell":       [0.45, 0, 1500, 0, 0.03, 0.16, 1, 1, -6, 0, -420, 0.05, 0.06, 0, 0, 0, 0.03, 0.7, 0.02, 0, -5000],
+	"refused":    [0.5, 0, 150, 0, 0.05, 0.16, 2, 1, -3, 0, -50, 0.06, 0, 0.05, 0, 0, 0, 0.7, 0.02, 0, -1500],
 	"door":       [0.6, 0.05, 95, 0.01, 0.06, 0.25, 1, 1, -1, 0, 0, 0, 0, 0.5, 0, 0, 0.04, 0.6, 0.05, 0, -700],
 	"clang":      [0.45, 0.05, 1300, 0, 0.01, 0.25, 2, 1, 0, 0, 0, 0, 0, 0.2, 40, 0, 0, 0.5, 0.06, 0, 0],
 	# combat: a sword whoosh, a meaty hit, a heavy slam, the parry ring and the perfect-dodge swell

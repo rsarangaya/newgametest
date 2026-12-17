@@ -94,6 +94,10 @@ func _run() -> void:
 			await shot(b.id + "_4_talk")
 			if who.has_meta("rest"):
 				check(p.stats.hp >= p.stats.max_hp() - 0.5 and p.money == 15, "inn: resting heals and costs 5 coins (money %d)" % p.money)
+			elif who.has_meta("shop"):
+				check(main.hud_node.shop_open and who.say_t > 0.0, "%s: %s answers and the shop window opens" % [b.id, who.title])
+				await tap(KEY_ESCAPE)
+				check(not main.hud_node.shop_open, "%s: Esc closes the shop window" % b.id)
 			else:
 				check(who.say_t > 0.0, "%s: %s answers" % [b.id, who.title])
 		# back to the inner door and out

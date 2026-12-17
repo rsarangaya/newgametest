@@ -16,6 +16,7 @@ const CINZEL := preload("res://assets/fonts/Cinzel.ttf")
 const MapDraw := preload("res://scripts/mapdraw.gd")
 const MapView := preload("res://scripts/mapview.gd")
 const BagView := preload("res://scripts/bagview.gd")
+const ShopView := preload("res://scripts/shopview.gd")
 const Items := preload("res://scripts/items.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
@@ -57,6 +58,9 @@ var md: Node                              # mapdraw.gd: the textures
 var mapview: Control                      # the full-screen map (M)
 var bagview: Control                      # the bag and Item Box window (I)
 var bag_open := false
+var shopview: Control                     # the shop window (talk to a shopkeeper: shopview.gd)
+var shop_open := false
+var shop_closed_at := -1                  # the frame the shop window closed (the key that closed it must not talk to the keeper again: interior.gd)
 var quick_rev := -1                       # inventory.box_rev when quick_box was worked out
 var quick_box := false                    # the Item Box holds something usable
 var fog_tex: ImageTexture
@@ -236,6 +240,9 @@ func _ready() -> void:
 	bagview = BagView.new()
 	bagview.hud = self
 	root.add_child(bagview)
+	shopview = ShopView.new()
+	shopview.hud = self
+	root.add_child(shopview)
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	feed.add_theme_constant_override("separation", 6)
@@ -355,13 +362,15 @@ func _process(dt: float) -> void:
 	_set_scale(clampf(vs.y / 800.0, 0.9, 1.5))
 	lock_ui.queue_redraw()
 	_aim_update(dt)
-	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not bag_open and not map_open:
+	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not bag_open and not map_open and not shop_open:
 		toggle_status()
 	if status_box.visible:
 		_update_status()
 	quest_box.visible = quest_box.get_child_count() > 0
 	if bag_open and player.dead_t >= 0.0:
 		toggle_bag()
+	if shop_open and player.dead_t >= 0.0:
+		close_shop()
 	_update_map(dt, vs)
 	# hint, ready flashes, the mouse
 	hint_t = maxf(hint_t - dt, 0.0)
@@ -444,6 +453,12 @@ func _input(e: InputEvent) -> void:
 			if not bagview.cancel_confirm():
 				toggle_bag()
 			return
+		if shop_open:                                                   # Esc answers a question in the window first, else closes it; so does the talk key
+			if e.physical_keycode == KEY_ESCAPE or (e.is_action_pressed("interact") and shopview.age_open > 0.2 and not shopview.confirming()):
+				get_viewport().set_input_as_handled()
+				if not (e.physical_keycode == KEY_ESCAPE and shopview.cancel_confirm()):
+					close_shop()
+				return
 		if e.physical_keycode == Settings.keys.get("bag", KEY_I) and ((bag_open and not bagview.typing()) or (not bag_open and not map_open and _can_open_map())):
 			get_viewport().set_input_as_handled()
 			toggle_bag()
@@ -458,7 +473,7 @@ func _input(e: InputEvent) -> void:
 			hint_t = 0.0
 			get_viewport().set_input_as_handled()
 			return
-		if bag_open:
+		if bag_open or shop_open:
 			return
 		if hover.get("kind", "") == "quick":
 			get_viewport().set_input_as_handled()
@@ -480,7 +495,7 @@ func toggle_status() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _can_open_map() -> bool:
-	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open) and player.dead_t < 0.0
+	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open or shop_open) and player.dead_t < 0.0
 
 # the bag and Item Box window: like the map, the mouse is freed and the player stops; I or Esc closes it
 func toggle_bag() -> void:
@@ -495,6 +510,26 @@ func toggle_bag() -> void:
 		if playing and not Engine.has_meta("no_capture"):
 			player.click_grace = 0.3
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# a shop window (talking to a shopkeeper, interior.gd): the mouse is freed and the player stops; Esc, the talk key or the X closes it
+func open_shop(shop_id: String, greeting := "") -> void:
+	if shop_open:
+		return
+	shop_open = true
+	shopview.open_shop(shop_id, greeting)
+	player.ui_lock = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func close_shop() -> void:
+	if not shop_open:
+		return
+	shop_open = false
+	shop_closed_at = Engine.get_process_frames()
+	shopview.close_shop()
+	player.ui_lock = false
+	if playing and not Engine.has_meta("no_capture"):
+		player.click_grace = 0.3
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 # the full map: the mouse is freed and the player stops (like the guild window); M or Esc closes it
 func toggle_map() -> void:
@@ -516,7 +551,7 @@ func offer(text: String) -> void:
 		prompt_next = text
 
 func ui_open() -> bool:
-	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open
+	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open
 
 # ── drawing helpers ────────────────────────────────────────────────────────
 
@@ -1144,6 +1179,9 @@ func _update_tip(vs: Vector2) -> void:
 
 # system messages ("Class acquired: Warrior"): blue isekai text boxes stacked at the top centre, each for ~4.5 s (under the target frame)
 func _feed(dt: float, vs: Vector2) -> void:
+	feed.visible = not shop_open                     # the shop window owns the top of the screen: messages wait (queue and timers stay) and show after it closes
+	if shop_open:
+		return
 	while player.sys_queue.size() > 0:
 		var text: String = player.sys_queue.pop_front()
 		var p := PanelContainer.new()
