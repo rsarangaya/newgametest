@@ -41,6 +41,10 @@ uniform vec3 splat_rect = vec3(-240.0, -240.0, 480.0);           // x0, z0, size
 uniform vec4 dirt_color : source_color = vec4(0.79, 0.66, 0.45, 1.0);
 uniform vec4 soil_color : source_color = vec4(0.45, 0.31, 0.2, 1.0);
 uniform float tex_gain = 1.8;              // with tex_gray: how bright the texture's grey makes the colour (armour: 1, so its flat colours show as picked)
+uniform vec3 mail_col = vec3(0.0);           // chain mail: where the vertex colour is this, thin dark rows of rings are drawn (they fade out with distance)
+uniform float mail_amt = 0.0;
+uniform float mail_size = 0.0095;          // ring (or scale) size in metres
+uniform float mail_scale = 0.0;            // 1: overlapping scales instead of rings
 uniform float tex_gray = 0.0;              // 1: the texture gives only light and dark, the colour comes from albedo (pink blossom)
 
 varying vec3 wpos;
@@ -54,6 +58,9 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
+#ifdef CLOAK
+	VERTEX = cloak_move(VERTEX);
+#endif
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	opos = VERTEX;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
@@ -70,6 +77,40 @@ void fragment() {
 #ifdef BLEND
 	ALPHA = tx.a * albedo.a;
 #endif
+	if (mail_amt > 0.0 && length(COLOR.rgb - mail_col) < 0.02) {
+		// mail from the rest-pose map UV2 (metres): rings in rows, each row shifted half a ring, as thin dark arcs; plain colour far away
+		float fade = 1.0 - smoothstep(1.6, 4.0, length(VERTEX));
+		if (fade > 0.0) {
+			float d = mail_size;
+			float pitch = d * (mail_scale > 0.5 ? 0.62 : 0.56);
+			float py = UV2.y / pitch;
+			float row = floor(py);
+			float edge = 0.0;
+			float shade = 0.0;
+			float cover = 0.0;
+			for (int k = 0; k < 3; k++) {
+				float rr = row + float(k) - 1.0;
+				float off = 0.5 * mod(rr, 2.0);
+				float px = UV2.x / d - off;
+				float cx = (floor(px) + 0.5 + off) * d;
+				float cy = (rr + 0.5) * pitch;
+				vec2 q = vec2(UV2.x - cx, UV2.y - cy);
+				float len = length(q);
+				if (mail_scale > 0.5) {
+					// scales: a disc each, lower rows lie over the upper ones; the first (lowest) disc that covers the point wins
+					if (cover < 0.5 && len < d * 0.54 && q.y < d * 0.30) {
+						cover = 1.0;
+						edge = smoothstep(d * 0.40, d * 0.52, len) * (q.y < 0.0 ? 1.0 : 0.35);
+						shade = smoothstep(-d * 0.1, d * 0.3, q.y) * 0.6;
+					}
+				} else {
+					edge = max(edge, 1.0 - smoothstep(d * 0.035, d * 0.085, abs(len - d * 0.42)));
+				}
+			}
+			float dark = (mail_scale > 0.5 ? edge * 0.9 + shade * 0.3 : edge) * mail_amt * fade;
+			c *= 1.0 - dark;
+		}
+	}
 	if (use_splat) {
 		vec3 sp = texture(splat, (wpos.xz - splat_rect.xy) / splat_rect.z).rgb;
 		float pn = vnoise(wpos.xz * 0.16) * 0.55 + vnoise(wpos.xz * 0.9) * 0.3 + vnoise(wpos.xz * 3.1) * 0.15;

@@ -4,11 +4,11 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-16): the heavier armour sets and cloaks on the body** (item 1), with the builder.
+**IN PROGRESS (2026-12-16): the Tamer, stage 1** (item 1), with the builder: one tamed partner that follows and fights, and the arts Tame, Command and Beast Heal.
 
 **Queue, in order:**
-1. Visible armour, stage 2: the medium and heavy sets, and cloaks. Stage 1 (cloth and light) is live.
-2. The Tamer (tamed monsters). Selling loot comes with the shops (Phase 3).
+1. The Tamer, stage 1: the partner and the three arts. Stage 2: a real whip with its own moves (a dagger stands in for it now). Selling loot comes with the shops (Phase 3).
+2. Small armour look fixes, see "Small flaws left" in the two armour entries.
 3. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
 4. The bridge's road surface sometimes does not show from its south end (seen in old and new builds). Cause not looked into.
 
@@ -27,6 +27,19 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-16: Heavier armour and cloaks on the body, stage 2 (deployed `docs/index-4aa0d6e.pck`)
+
+Built by the Sonnet builder in four passes, reviewed here. Every armour set and cloak in `gear.gd` now shows on the character.
+
+- **Medium:** Chain (mail shirt, hood under a round cap, blue tabard) and Scale (overlapping scales, gold trim, red tabard).
+- **Heavy:** Iron (grey plate) and Steel (plate with gold trim, crest and raised visor, blue padding).
+- **Cloaks:** Traveller's (green), Wayfarer's (brown with a fur collar) and the Mantle (short, pale blue). They sit on the shoulders, close with a clasp on the chest, and stream back with your speed (`cloak.gdshaderinc`, `flare` set in `character.gd`).
+- **Mail is drawn by the toon shader** from a second UV map (metres on the part at rest) that `make_armour.py` writes, so it does not swim when the body bends. It fades to plain grey from 1.6 to 4 m. Only mail materials use it.
+- **Learned:** a cloak gets no ink outline, because the outline shell covered the inside of the cloth.
+- **Cost (builder's runs, desktop):** steel and a cloak add about 1.2% frame time in the square and 1.1% in a fight, 7 draws at most (the limit of 10 is tested in armourtest). Not measured on the web.
+- **Small flaws left:** the fur collar looks like layered leather up close; the side of the linen robe can poke through a cloak; the ring pattern is a bit strong up close (`mail_amt`); ragged shirt edges at the mail's shoulder; the cloak has a hard edge where the arm passes it.
+- **Tests:** armourtest 235, equiptest 131, bagtest 149, staffbowtest 35, guildtest 29, menutest 14, bugfixes 12, all pass here.
 
 ## 2026-12-16: Armour shows on the body, stage 1 (deployed `docs/index-93e87b5.pck`)
 

@@ -18,7 +18,14 @@ const SETS := {
 	"studded": ["studded_cap_light", "studded_jerkin_light", "studded_gloves_light", "studded_boots_light"],
 	"linen": ["linen_hood_cloth", "linen_robe_cloth", "linen_gloves_cloth", "linen_sandals_cloth"],
 	"silk": ["silk_hood_cloth", "silk_robe_cloth", "silk_gloves_cloth", "silk_slippers_cloth"],
+	"chain": ["chain_coif_medium", "chain_hauberk_medium", "chain_gloves_medium", "chain_boots_medium"],
+	"scale": ["scale_helm_medium", "scale_cuirass_medium", "scale_gauntlets_medium", "scale_greaves_medium"],
+	"iron": ["iron_helm_heavy", "iron_cuirass_heavy", "iron_gauntlets_heavy", "iron_greaves_heavy"],
+	"steel": ["steel_greathelm_heavy", "steel_plate_heavy", "steel_gauntlets_heavy", "steel_sabatons_heavy"],
 }
+const CLOAKS := ["traveller_cloak", "wayfarer_cloak", "wind_mantle"]
+# triangles allowed per piece
+const LIMITS := {"body": 3200, "head": 800, "hands": 700, "feet": 1400, "cloak": 1200}
 const SLOTS := ["head", "body", "hands", "feet"]
 
 func _initialize() -> void:
@@ -41,7 +48,7 @@ func wait(t: float) -> void:
 	await create_timer(t, true, false, true).timeout
 
 func wear(ids: Array) -> void:
-	for s in SLOTS:
+	for s in SLOTS + ["cloak"]:
 		p.eq.slots[s] = ""
 	for id in ids:
 		p.eq.slots[Gear.slot_of(str(id))] = id
@@ -65,6 +72,29 @@ func has_surface(key: String) -> bool:
 		if str(n).contains(key):
 			return true
 	return false
+
+# draw calls the rig's meshes cost: every surface once, once more for an outline pass (next_pass), once more in the shadow pass if it casts one
+func draws_of(mi: MeshInstance3D) -> int:
+	var n := 0
+	for si in mi.mesh.get_surface_count():
+		var m: Material = mi.get_surface_override_material(si)
+		if m == null:
+			m = mi.mesh.surface_get_material(si)
+		var d := 1
+		while m != null and m.next_pass != null:
+			d += 1
+			m = m.next_pass
+		n += d
+		if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			n += 1
+	return n
+
+func rig_draws() -> int:                           # the body and every armour piece now on it
+	var n := draws_of(rig.body_mi)
+	for c in rig.skel.get_children():
+		if str(c.name).begins_with("Armour_"):
+			n += draws_of(c as MeshInstance3D)
+	return n
 
 func worn() -> Array:                             # the armour nodes on the skeleton
 	var r: Array = []
@@ -117,13 +147,14 @@ func _run() -> void:
 	var mixes := 0
 	var bad := 0
 	var names: Array = SETS.keys()
-	for a in 5:
-		for b in 5:
-			for c in 5:
-				for d in 5:
+	var ns := SETS.size() + 1
+	for a in ns:
+		for b in ns:
+			for c in ns:
+				for d in ns:
 					var pick := [a, b, c, d]
-					if (a + b * 5 + c * 25 + d * 125) % 7 != 0 and (a + b + c + d) != 0:
-						continue                                         # about a seventh of the 625, always the empty and some full ones
+					if (a + b * ns + c * ns * ns + d * ns * ns * ns) % 29 != 0 and (a + b + c + d) != 0:
+						continue                                         # about a 29th of the mixes, always the empty and some full ones
 					var ids: Array = []
 					var want: Array = []
 					for i in 4:
@@ -140,6 +171,60 @@ func _run() -> void:
 						bad += 1
 						print("   bad mix ", ids, " worn ", worn())
 	check(bad == 0, "%d mixes across the sets show exactly their pieces" % mixes)
+	# --- a cloak over every body piece (and over the hoodie), each cloak, with the other pieces from the same set
+	var cmix := 0
+	var cbad := 0
+	for cid in CLOAKS:
+		for sn in [""] + SETS.keys():
+			var ids2: Array = [cid]
+			var want2: Array = ["cloak"]
+			if sn != "":
+				ids2.append_array(SETS[sn])
+				want2.append_array(SLOTS)
+			wear(ids2)
+			await wait(0.1)
+			want2.sort()
+			var okc: bool = worn() == want2 and has_surface("Tops") == (sn == "") and has_surface("Bottoms")
+			cmix += 1
+			if not okc:
+				cbad += 1
+				print("   bad cloak mix ", ids2, " worn ", worn())
+	check(cbad == 0, "%d cloak mixes (each cloak over the hoodie and over every set) show the cloak and the set" % cmix)
+	# the 10-draw-call limit: a full set and a cloak add at most 10 draws (surfaces, outline passes and shadow passes) to the bare rig
+	wear([])
+	await wait(0.3)
+	var bare_draws: int = rig_draws()
+	for sn in ["chain", "scale", "iron", "steel", "hide", "linen"]:
+		for cl in CLOAKS:
+			wear(SETS[sn] + [cl])
+			await wait(0.2)
+			var extra: int = rig_draws() - bare_draws
+			check(extra <= 10, "%s + %s adds %d draw calls to the bare rig's %d (limit 10)" % [sn, cl, extra, bare_draws])
+	wear([CLOAKS[0]])
+	await wait(0.3)
+	check(worn() == ["cloak"] and has_surface("Tops") and has_surface("Shoes") and hair_tris() == hair0, "a cloak alone changes no body surface and leaves the hair")
+	var cn: Node3D = rig.skel.get_node("Armour_cloak")
+	check(cn != null and cn.get_parent() == rig.skel, "the cloak hangs on the skeleton (first person hides the rig, and it with it)")
+	var vis_before: bool = cn.is_visible_in_tree()
+	rig.visible = false
+	check(vis_before and not cn.is_visible_in_tree(), "first person (the rig hidden) hides the cloak")
+	rig.visible = true
+	# the swing follows the speed
+	p.velocity = Vector3.ZERO
+	await wait(0.4)
+	var f0: float = rig.cloak_flare
+	for i in 90:
+		p.velocity = Vector3(0.0, 0.0, -8.0)
+		await process_frame
+	var f1: float = rig.cloak_flare
+	p.velocity = Vector3.ZERO
+	check(f0 < 0.2 and f1 > 0.5, "the cloak swings out with speed (flare %.2f standing, %.2f at 8 m/s)" % [f0, f1])
+	# townsfolk wear nothing of ours
+	var npc_armour := 0
+	for n in main.get_children():
+		if n != p and n.get("others") != null:
+			npc_armour += n.find_children("Armour_*", "MeshInstance3D", true, false).size()
+	check(npc_armour == 0, "townsfolk have no armour nodes")
 	# --- the headgear setting
 	wear(SETS["linen"])
 	await wait(0.3)
@@ -158,10 +243,22 @@ func _run() -> void:
 	var h1: Array = Armour.piece(["hide", 1], "body")
 	var h2: Array = Armour.piece(["hide", 2], "body")
 	check(tris(h2[0]) > tris(h1[0]), "Studded has studs that Hide leaves out (%d against %d)" % [tris(h2[0]), tris(h1[0])])
-	for sn in ["hide", "linen"]:
+	for sn in ["hide", "linen", "chain", "plate"]:
 		for sl in SLOTS:
 			var pc: Array = Armour.piece([sn, 2], sl)
-			check(not pc.is_empty() and tris(pc[0]) > 0 and (sl == "body" and tris(pc[0]) <= 2800 or sl != "body" and tris(pc[0]) <= (1400 if sl == "feet" else 600)), "%s %s: %d triangles are within the limit" % [sn, sl, tris(pc[0])])
+			check(not pc.is_empty() and tris(pc[0]) > 0 and tris(pc[0]) <= int(LIMITS[sl]), "%s %s: %d triangles are within the limit of %d" % [sn, sl, tris(pc[0]) if not pc.is_empty() else 0, LIMITS[sl]])
+	for cl in [["cloak", 1], ["cloak", 2], ["mantle", 1]]:
+		var pc: Array = Armour.piece(cl, "cloak")
+		check(not pc.is_empty() and tris(pc[0]) > 0 and tris(pc[0]) <= int(LIMITS["cloak"]), "%s tier %d cloak: %d triangles are within the limit of %d" % [cl[0], cl[1], tris(pc[0]) if not pc.is_empty() else 0, LIMITS["cloak"]])
+	for pair in [["chain", "chain"], ["plate", "plate"]]:
+		for sl in SLOTS:
+			var a1: Array = Armour.piece([pair[0], 1], sl)
+			var a2: Array = Armour.piece([pair[0], 2], sl)
+			check(tris(a2[0]) >= tris(a1[0]), "%s %s: tier 2 has at least tier 1's triangles (%d against %d)" % [pair[0], sl, tris(a2[0]), tris(a1[0])])
+	check(tris(Armour.piece(["chain", 2], "body")[0]) > tris(Armour.piece(["chain", 1], "body")[0]), "Scale has scales that Chain leaves out")
+	check(tris(Armour.piece(["plate", 2], "head")[0]) > tris(Armour.piece(["plate", 1], "head")[0]), "the Steel greathelm has a visor and crest that the Iron helm leaves out")
+	check(tris(Armour.piece(["cloak", 2], "cloak")[0]) > tris(Armour.piece(["cloak", 1], "cloak")[0]), "the Wayfarer's cloak has a fur collar that the Traveller's leaves out")
+	check(Armour.spec(["plate", 1]) > 0.0 and Armour.spec(["hide", 1]) == 0.0, "plate is glossy, leather is not")
 	# --- class change: armour stays
 	wear(SETS["hide"])
 	await wait(0.3)
@@ -171,8 +268,16 @@ func _run() -> void:
 		p.equip_class()
 		await wait(0.3)
 		check(worn() == before and p.eq.get_id("body") == "hide_jerkin_light", "class change to %s keeps the armour on" % cls)
+	wear(SETS["steel"] + ["wayfarer_cloak"])
+	await wait(0.3)
+	before = worn()
+	for cls in ["mage", "swordsman"]:
+		p.stats.set_class(cls)
+		p.equip_class()
+		await wait(0.3)
+		check(worn() == before and p.eq.get_id("cloak") == "wayfarer_cloak", "class change to %s keeps the plate and the cloak on" % cls)
 	# --- save and load
-	wear(["silk_hood_cloth", "hide_jerkin_light", "linen_gloves_cloth", "hide_boots_light"])
+	wear(["silk_hood_cloth", "hide_jerkin_light", "linen_gloves_cloth", "hide_boots_light", "traveller_cloak"])
 	await wait(0.3)
 	SaveGame.save(p)
 	wear([])
@@ -180,9 +285,9 @@ func _run() -> void:
 	check(worn().is_empty() and has_surface("Tops"), "taken all off: nothing is left behind")
 	check(SaveGame.load_into(p), "the test save loads")
 	await wait(0.4)
-	check(worn() == ["body", "feet", "hands", "head"] and not has_surface("Tops") and not has_surface("Shoes"), "after loading the armour shows at once")
+	check(worn() == ["body", "cloak", "feet", "hands", "head"] and not has_surface("Tops") and not has_surface("Shoes"), "after loading the armour and the cloak show at once")
 	# --- taking pieces off one by one
-	for s in SLOTS:
+	for s in SLOTS + ["cloak"]:
 		p.eq.slots[s] = ""
 		p.refresh_gear()
 		await wait(0.2)

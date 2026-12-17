@@ -30,7 +30,7 @@ const GIFT := {"swordsman": "light", "mage": "cloth", "archer": "light", "acolyt
 
 # which sets show on the character (armour.gd has the models): set name -> [look set, tier]. Sets not listed here wear nothing visible yet.
 # A new set = its models in godot/models/armour_<look>.glb (tools/blender/make_armour.py), a line in armour.gd's SETS, and a line here.
-const LOOKS := {"Linen": ["linen", 1], "Silk": ["linen", 2], "Hide": ["hide", 1], "Studded": ["hide", 2]}
+const LOOKS := {"Linen": ["linen", 1], "Silk": ["linen", 2], "Hide": ["hide", 1], "Studded": ["hide", 2], "Chain": ["chain", 1], "Scale": ["chain", 2], "Iron": ["plate", 1], "Steel": ["plate", 2]}
 
 const OUT := Color(0.04, 0.03, 0.06, 0.9)
 const IRON := Color(0.74, 0.78, 0.85)
@@ -129,9 +129,9 @@ static func _build() -> void:
 	_armour("heavy", "Steel", 5, 1, Color(0.8, 0.86, 0.95), ["greathelm", "plate", "gauntlets", "sabatons"], "Polished steel plate of a veteran's kit.",
 		[2.5, 4.5, 1.5, 2.5], [1, 1.5, 0.5, 1], {"hp": [3, 6, 0, 3], "atk": [0, 0, 1, 0]})
 	# ---- cloaks and accessories ----
-	_add("traveller_cloak", {"name": "Traveller's cloak", "desc": "A hooded cloak that keeps off the rain.", "slot": "cloak", "lv": 2, "rar": 0, "stats": {"def": 0.5, "mdef": 1}, "glyph": "cloak", "col": Color(0.5, 0.62, 0.5), "tags": ["cloak"]})
-	_add("wayfarer_cloak", {"name": "Wayfarer's cloak", "desc": "A thick wool cloak lined with fur.", "slot": "cloak", "lv": 8, "rar": 1, "stats": {"def": 1, "mdef": 2, "hp": 10}, "glyph": "cloak", "col": Color(0.55, 0.45, 0.35), "tags": ["cloak"]})
-	_add("wind_mantle", {"name": "Wind mantle", "desc": "A light mantle that seems to move without a breeze.", "slot": "cloak", "lv": 13, "rar": 2, "stats": {"def": 2, "mdef": 4, "hp": 20, "crit": 0.01}, "glyph": "cloak", "col": Color(0.55, 0.85, 0.95), "tags": ["cloak"]})
+	_add("traveller_cloak", {"name": "Traveller's cloak", "desc": "A hooded cloak that keeps off the rain.", "slot": "cloak", "lv": 2, "rar": 0, "stats": {"def": 0.5, "mdef": 1}, "glyph": "cloak", "col": Color(0.5, 0.62, 0.5), "tags": ["cloak"], "look": ["cloak", 1]})
+	_add("wayfarer_cloak", {"name": "Wayfarer's cloak", "desc": "A thick wool cloak lined with fur.", "slot": "cloak", "lv": 8, "rar": 1, "stats": {"def": 1, "mdef": 2, "hp": 10}, "glyph": "cloak", "col": Color(0.55, 0.45, 0.35), "tags": ["cloak"], "look": ["cloak", 2]})
+	_add("wind_mantle", {"name": "Wind mantle", "desc": "A light mantle that seems to move without a breeze.", "slot": "cloak", "lv": 13, "rar": 2, "stats": {"def": 2, "mdef": 4, "hp": 20, "crit": 0.01}, "glyph": "cloak", "col": Color(0.55, 0.85, 0.95), "tags": ["cloak"], "look": ["mantle", 1]})
 	_add("might_ring", {"name": "Copper ring of Might", "desc": "A copper band that makes the fist tighter.", "slot": "acc", "lv": 3, "rar": 1, "stats": {"atk": 2}, "glyph": "ring", "col": Color(0.9, 0.45, 0.3), "tags": ["accessory"]})
 	_add("moon_ring", {"name": "Moonstone ring", "desc": "A pale stone that holds a little moonlight.", "slot": "acc", "lv": 5, "rar": 1, "stats": {"matk": 3, "mp": 8}, "glyph": "ring", "col": Color(0.7, 0.8, 1.0), "tags": ["accessory"]})
 	_add("vigor_ring", {"name": "Garnet ring of Vigor", "desc": "A dark red stone that is always warm.", "slot": "acc", "lv": 8, "rar": 1, "stats": {"mdef": 1, "hp": 25}, "glyph": "ring", "col": Color(0.85, 0.2, 0.3), "tags": ["accessory"]})

@@ -19,6 +19,18 @@ const SETS := {
 	"studded": ["studded_cap_light", "studded_jerkin_light", "studded_gloves_light", "studded_boots_light"],
 	"linen": ["linen_hood_cloth", "linen_robe_cloth", "linen_gloves_cloth", "linen_sandals_cloth"],
 	"silk": ["silk_hood_cloth", "silk_robe_cloth", "silk_gloves_cloth", "silk_slippers_cloth"],
+	"chain": ["chain_coif_medium", "chain_hauberk_medium", "chain_gloves_medium", "chain_boots_medium"],
+	"scale": ["scale_helm_medium", "scale_cuirass_medium", "scale_gauntlets_medium", "scale_greaves_medium"],
+	"iron": ["iron_helm_heavy", "iron_cuirass_heavy", "iron_gauntlets_heavy", "iron_greaves_heavy"],
+	"steel": ["steel_greathelm_heavy", "steel_plate_heavy", "steel_gauntlets_heavy", "steel_sabatons_heavy"],
+	"traveller": ["traveller_cloak"],
+	"wayfarer": ["wayfarer_cloak"],
+	"mantle": ["wind_mantle"],
+	"cloak_hoodie": ["traveller_cloak"],
+	"cloak_scale": ["scale_helm_medium", "scale_cuirass_medium", "scale_gauntlets_medium", "scale_greaves_medium", "wind_mantle"],
+	"cloak_linen": ["linen_hood_cloth", "linen_robe_cloth", "linen_gloves_cloth", "linen_sandals_cloth", "wayfarer_cloak"],
+	"cloak_plate": ["steel_greathelm_heavy", "steel_plate_heavy", "steel_gauntlets_heavy", "steel_sabatons_heavy", "wayfarer_cloak"],
+	"cloak_chain": ["chain_coif_medium", "chain_hauberk_medium", "chain_gloves_medium", "chain_boots_medium", "traveller_cloak"],
 	"mix": ["hide_cap_light", "linen_robe_cloth", "hide_gloves_light", "linen_sandals_cloth"],
 	"none": [],
 }
@@ -45,7 +57,7 @@ func key(k: Key, down: bool) -> void:
 	Input.parse_input_event(e)
 
 func wear(ids: Array) -> void:
-	for s in Gear.ARMOUR_SLOTS:
+	for s in Gear.ARMOUR_SLOTS + ["cloak"]:
 		p.eq.slots[s] = ""
 	for id in ids:
 		p.eq.slots[Gear.slot_of(str(id))] = id
@@ -213,6 +225,26 @@ func motion_sheet(name: String, ids: Array) -> void:
 	await shot_at("hit", 40.0)
 	await sheet("motion_" + name)
 
+# the same set in direct sun and in shade (a slab high above that only casts the sun's shadow): rows sun, shade for each set
+func light_sheet(names: Array) -> void:
+	var slab := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(10.0, 0.2, 10.0)
+	slab.mesh = bm
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	main.add_child(slab)
+	for n in names:
+		wear(SETS[n])
+		for shade in [false, true]:
+			slab.global_position = p.global_position + Vector3(0, 3.0 if shade else -50.0, 0)
+			await wait(0.5)
+			for v in [[0.0, 4.2, 1.0, 0.9, 38.0], [45.0, 4.2, 1.0, 0.9, 38.0], [20.0, 1.7, 1.45, 1.35, 30.0], [20.0, 1.4, 1.62, 1.6, 26.0]]:
+				cam_to(v[0], v[1], v[2], v[3], v[4])
+				await wait(0.12)
+				await grab("%s %s" % [n, "shade" if shade else "sun"])
+	slab.queue_free()
+	await sheet("sun_shade")
+
 func _run() -> void:
 	await wait(4.0)
 	Settings.defaults()
@@ -235,8 +267,10 @@ func _run() -> void:
 	if what == "stand":
 		for n in ["none", "hide", "studded", "linen", "silk", "mix"]:
 			await stand_sheet(n, SETS[n])
+	elif what == "light":
+		await light_sheet(["chain", "steel"])
 	elif what == "motion":
-		for n in ["none", "hide", "linen"]:
+		for n in ["none", "hide", "linen", "chain", "scale", "iron", "steel", "wayfarer", "mantle", "cloak_chain", "cloak_plate"]:
 			await motion_sheet(n, SETS[n])
 	elif what.begins_with("m_") and SETS.has(what.substr(2)):
 		await motion_sheet(what.substr(2), SETS[what.substr(2)])

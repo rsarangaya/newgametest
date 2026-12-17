@@ -171,6 +171,8 @@ class MB:
         return self.grid(P, lambda i, j: slot, wrap_i=True, axis=lambda p: c, tag=tag)
 
 
+UV2_FN = None          # fn(tag, point) -> (u, v, period of u in metres); set for sets with mail
+
 def merge_and_make(mb, body, slot_colours, shade_smooth=True):
     """build the Blender object: merged vertices, smooth shading, slot + preview colour attributes, skin weights"""
     # merge doubles ourselves so vertex tags and face slots survive
@@ -214,6 +216,22 @@ def merge_and_make(mb, body, slot_colours, shade_smooth=True):
         cu = mb.uv.get(fi)
         for k, li in enumerate(poly.loop_indices):
             uvl.data[li].uv = cu[k] if (cu is not None and whole and len(cu) == len(poly.loop_indices)) else PLAIN_UV
+    if UV2_FN is not None:
+        # a second UV map at rest, in metres (round the part, along it): mail's rings are drawn from it, so they ride on the cloth
+        # instead of swimming over it as the body bends
+        uv2 = me.uv_layers.new(name='UV2')
+        for poly in me.polygons:
+            pts = [(nt[vi], nv[vi]) for vi in poly.vertices]
+            cs = [UV2_FN(t, p_) for t, p_ in pts]
+            per = cs[0][2]
+            u0 = cs[0][0]
+            for li, (u, v, _) in zip(poly.loop_indices, cs):
+                while u - u0 > per / 2:
+                    u -= per
+                while u - u0 < -per / 2:
+                    u += per
+                uv2.data[li].uv = (u, v)
+        me.uv_layers.active = me.uv_layers['UVMap']
     ob = bpy.data.objects.new(mb.name, me)
     bpy.context.collection.objects.link(ob)
     # colours per face corner: 'Slots' (exported: red = slot / 10) and 'Preview' (the palette's real colours)

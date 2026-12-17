@@ -12,6 +12,7 @@ extends Node3D
 const Toon := preload("res://scripts/toon.gd")
 const P := preload("res://scripts/player.gd")
 const TOON_CUT := preload("res://shaders/toon_cutout.gdshader")
+const TOON_CLOAK := preload("res://shaders/cloak.gdshader")
 const TOON_BLEND := preload("res://shaders/toon_blend.gdshader")
 const Armour := preload("res://scripts/armour.gd")
 const Gear := preload("res://scripts/gear.gd")
@@ -950,13 +951,16 @@ var body_mats: Array = []            # the body's own cel materials, by surface 
 var worn_key := "-"
 var worn_nodes: Array = []
 var armour_mats: Array = []
+var cloak_mats: Array = []           # the cloak's materials (its swing is set on all of them)
+var cloak_flare := 0.0
+const WORN_SLOTS := ["head", "body", "hands", "feet", "cloak"]      # Gear.ARMOUR_SLOTS and the cloak, which has no body surface to hide
 
 func _armour() -> void:
 	var eq = driver.get("eq")
 	if eq == null or body_mi == null:
 		return
 	var key := str(Settings.show_headgear)
-	for s in Gear.ARMOUR_SLOTS:
+	for s in WORN_SLOTS:
 		key += "|" + str(eq.get_id(s))
 	if key == worn_key:
 		return
@@ -966,9 +970,10 @@ func _armour() -> void:
 		n.free()
 	worn_nodes.clear()
 	armour_mats.clear()
+	cloak_mats.clear()
 	var hide: Array = []
 	var hair := ""
-	for s in Gear.ARMOUR_SLOTS:
+	for s in WORN_SLOTS:
 		var id := str(eq.get_id(s))
 		if id == "" or (s == "head" and not Settings.show_headgear):
 			continue
@@ -984,17 +989,28 @@ func _armour() -> void:
 		mi.skin = pc[1]
 		# a full set costs 8 draw calls at most: only the body piece casts a shadow, and the gloves have no outline pass
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s == "body" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var cloak: bool = s == "cloak"
 		var m := ShaderMaterial.new()
 		m.shader = Toon.TOON
 		m.set_shader_parameter("use_vcol", true)
 		m.set_shader_parameter("rim", 0.4)
+		if Armour.shade(look) != Vector3.ZERO:
+			m.set_shader_parameter("shadow_tint", Armour.shade(look))
+		if Armour.mail_col(look) != Vector3.ZERO:       # rows of rings drawn by the shader on the mail's colour
+			m.set_shader_parameter("mail_col", Armour.mail_col(look))
+			m.set_shader_parameter("mail_size", Armour.mail_size(look))
+			m.set_shader_parameter("mail_scale", 1.0 if int(look[1]) >= 2 else 0.0)
+			m.set_shader_parameter("mail_amt", 0.28)
+		if Armour.spec(look) > 0.0:                   # plate: a hard highlight gives the steel its two tones
+			m.set_shader_parameter("spec", Armour.spec(look))
+			m.set_shader_parameter("spec_size", 0.93)
 		if tops_tex != null:                          # the folds, seams and cuffs of the hoodie's texture as light and dark under the palette colours
-			m.shader = TOON_CUT                         # the texture's alpha cuts the ribbed cuff and hem teeth away, as on the hoodie
+			m.shader = TOON_CLOAK if cloak else TOON_CUT      # the texture's alpha cuts the ribbed cuff and hem teeth away, as on the hoodie
 			m.set_shader_parameter("use_tex", true)
 			m.set_shader_parameter("albedo_tex", tops_tex)
 			m.set_shader_parameter("tex_gray", 1.0)
 			m.set_shader_parameter("tex_gain", 1.0)
-		if s != "hands":
+		if s != "hands" and not cloak:               # a cloak has no outline pass: its ink hull showed over the inside of the cloth
 			var o := ShaderMaterial.new()
 			o.shader = Toon.OUTLINE
 			o.set_shader_parameter("width_px", 1.4)
@@ -1007,7 +1023,11 @@ func _armour() -> void:
 			for si in range(1, mi.mesh.get_surface_count()):
 				mi.set_surface_override_material(si, m2)
 			armour_mats.append(m2)
+			if cloak:
+				cloak_mats.append(m2)
 		armour_mats.append(m)
+		if cloak:
+			cloak_mats.append(m)
 		skel.add_child(mi)
 		worn_nodes.append(mi)
 		hide.append_array(Armour.hides(look, s))
@@ -1178,6 +1198,10 @@ func _process(dt: float) -> void:
 			blink_t = randf_range(2.0, 5.0)
 		face_mi.set_blend_shape_value(blink_idx, b)
 	_armour()
+	if not cloak_mats.is_empty():                  # the cloak swings out with the speed (cloak.gdshaderinc)
+		cloak_flare = lerpf(cloak_flare, clampf(hs / 7.5, 0.0, 1.0), 1.0 - exp(-dt * 5.0))
+		for cm in cloak_mats:
+			(cm as ShaderMaterial).set_shader_parameter("flare", cloak_flare)
 	if sword:
 		_gear()
 		sword.visible = bool(driver.get("combat")) if driver.get("combat") != null else false

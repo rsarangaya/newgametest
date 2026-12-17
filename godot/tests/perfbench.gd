@@ -6,7 +6,7 @@ extends SceneTree
 # time; the Compatibility renderer may report 0 for the GPU), draw calls and triangles.
 # Run: godot --path godot --quit-after 4000 -s res://tests/perfbench.gd -- <dir> [spot ...] [ab:<name> ...]
 #   spots: square gate bridge meadow forest fight spell (all when none is named)
-#   armour:linen / armour:hide: wear that full set during the run
+#   armour:<set>[+<cloak>]: wear that full set (linen hide chain scale iron steel) and cloak (cloak wayfarer mantle) during the run, e.g. armour:steel+wayfarer
 #   ab:    hud (the HUD parts one by one at the square), bag (the bag window), post (the screen pass), all of them with "ab"
 const Monster := preload("res://scripts/monster.gd")
 const World := preload("res://scripts/world.gd")
@@ -419,7 +419,15 @@ func _run() -> void:
 	vp = root.get_viewport_rid()
 	for ar in args:                                        # "armour:linen" / "armour:hide": the player wears a full set during the run
 		if str(ar).begins_with("armour:"):
-			var ids: Array = ({"linen": ["linen_hood_cloth", "linen_robe_cloth", "linen_gloves_cloth", "linen_sandals_cloth"], "hide": ["hide_cap_light", "hide_jerkin_light", "hide_gloves_light", "hide_boots_light"]})[str(ar).trim_prefix("armour:")]
+			var sets := {"linen": ["linen_hood_cloth", "linen_robe_cloth", "linen_gloves_cloth", "linen_sandals_cloth"], "hide": ["hide_cap_light", "hide_jerkin_light", "hide_gloves_light", "hide_boots_light"],
+				"chain": ["chain_coif_medium", "chain_hauberk_medium", "chain_gloves_medium", "chain_boots_medium"],
+				"scale": ["scale_helm_medium", "scale_cuirass_medium", "scale_gauntlets_medium", "scale_greaves_medium"],
+				"iron": ["iron_helm_heavy", "iron_cuirass_heavy", "iron_gauntlets_heavy", "iron_greaves_heavy"],
+				"steel": ["steel_greathelm_heavy", "steel_plate_heavy", "steel_gauntlets_heavy", "steel_sabatons_heavy"],
+				"cloak": ["traveller_cloak"], "wayfarer": ["wayfarer_cloak"], "mantle": ["wind_mantle"]}
+			var ids: Array = []                                 # "armour:steel+wayfarer": a set and a cloak together
+			for part in str(ar).trim_prefix("armour:").split("+"):
+				ids.append_array(sets[part])
 			for id in ids:
 				p.eq.slots[load("res://scripts/gear.gd").slot_of(str(id))] = id
 			p.refresh_gear()

@@ -23,6 +23,51 @@ const SETS := {
 		},
 		"detail_from": 2,
 	},
+	"chain": {
+		"file": "res://models/armour_chain.glb",
+		"mail": true,
+		"shade": Vector3(0.60, 0.58, 0.68),
+		"hide": {"body": ["Tops", "Bottoms>0.97"], "feet": ["Shoes"]},
+		"hair": {"head": "hood"},
+		"pal": {
+			1: ["948f87", "87827b", "6b4a30", "cdbd94", "5b5f6a", "aea99f", "241d27", "4b4f5a", "b2aea4", "97938b"],
+			2: ["9a948b", "8d877f", "5a3d26", "bfb391", "74403f", "beb8ac", "241d27", "8f7230", "b8b3a8", "9a968d"],
+		},
+		"detail_from": 2,
+	},
+	"plate": {
+		"file": "res://models/armour_plate.glb",
+		"hide": {"body": ["Tops", "Bottoms>0.97"], "feet": ["Shoes"]},
+		"hair": {"head": "cap"},
+		"spec": 0.55,
+		"shade": Vector3(0.60, 0.58, 0.68),
+		"pal": {
+			1: ["9d958a", "827a71", "3a3446", "655e56", "5a3d26", "b1aa9d", "241d27", "5d5851", "9d958a", "6c655d"],
+			2: ["b0aa9f", "968f88", "2d3a5c", "c2a048", "4a3424", "d0b25c", "241d27", "807b78", "c2a048", "cbc5ba"],
+		},
+		"detail_from": 2,
+	},
+	"cloak": {
+		"file": "res://models/armour_cloak.glb",
+		"shade": Vector3(0.62, 0.60, 0.66),
+		"hide": {},
+		"hair": {},
+		"pal": {
+			1: ["66805e", "586f52", "3b4b38", "c9a24a", "5a3d26", "4a5f45", "000000", "000000", "a8977f", "7b6a58"],
+			2: ["7b5a3c", "6b4b33", "3f2c1e", "b8913f", "4a3424", "5a3f2a", "000000", "000000", "a8977f", "7b6a58"],
+		},
+		"detail_from": 2,
+	},
+	"mantle": {
+		"file": "res://models/armour_mantle.glb",
+		"shade": Vector3(0.62, 0.60, 0.66),
+		"hide": {},
+		"hair": {},
+		"pal": {
+			1: ["b9c4d0", "aeb9c7", "dfe5ea", "d9dfe6", "8f9fb0", "a3b0be", "000000", "000000", "a8977f", "7b6a58"],
+		},
+		"detail_from": 2,
+	},
 	"hide": {
 		"file": "res://models/armour_hide.glb",
 		"hide": {"body": ["Tops", "Bottoms>0.97"], "feet": ["Shoes"]},
@@ -43,6 +88,26 @@ static func has_look(look: Array) -> bool:
 
 static func hides(look: Array, slot: String) -> Array:
 	return SETS[str(look[0])]["hide"].get(slot, [])
+
+# how glossy the set's metal is (the toon shader's spec uniform); 0 for cloth and leather
+static func spec(look: Array) -> float:
+	return float(SETS[str(look[0])].get("spec", 0.0))
+
+# chain mail: the colour of the mail's palette slot, which the shader draws rows of rings on (Vector3.ZERO: none)
+static func mail_col(look: Array) -> Vector3:
+	if not SETS[str(look[0])].get("mail", false):
+		return Vector3.ZERO
+	var pal: Array = SETS[str(look[0])]["pal"].get(int(look[1]), SETS[str(look[0])]["pal"][1])
+	var c := _lin(str(pal[0]))
+	return Vector3(c.r, c.g, c.b)
+
+# the colour of the shade on the set (metal is less violet than the scene's default); Vector3.ZERO: the default
+# ring (or scale) size in metres for the mail shader, and whether it draws scales: Chain has rings, Scale (tier 2) overlapping scales
+static func mail_size(look: Array) -> float:
+	return 0.024 if int(look[1]) >= 2 else 0.0095
+
+static func shade(look: Array) -> Vector3:
+	return SETS[str(look[0])].get("shade", Vector3.ZERO)
 
 static func hair_mode(look: Array, slot: String) -> String:
 	return str(SETS[str(look[0])]["hair"].get(slot, ""))
