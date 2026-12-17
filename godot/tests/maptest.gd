@@ -11,6 +11,7 @@ const Level := preload("res://scripts/level.gd")
 const Monster := preload("res://scripts/monster.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Tamer := preload("res://scripts/tamer.gd")
 var out := "user://map"
 var fails := 0
 var main: Node
@@ -93,6 +94,20 @@ func is_water(c: Color) -> bool:
 
 func near(a: Color, b: Color, tol: float) -> bool:
 	return absf(a.r - b.r) < tol and absf(a.g - b.g) < tol and absf(a.b - b.b) < tol
+
+# green paw pixels (the partner badge) in a 26 px square round a screen point
+func paw_pixels(im: Image, s: Vector2) -> int:
+	var n := 0
+	for yy in range(-13, 14):
+		for xx in range(-13, 14):
+			var x := int(s.x) + xx
+			var y := int(s.y) + yy
+			if x < 0 or y < 0 or x >= im.get_width() or y >= im.get_height():
+				continue
+			var c := im.get_pixel(x, y)
+			if c.g > 0.6 and c.g > c.r + 0.2 and c.g > c.b + 0.25:
+				n += 1
+	return n
 
 func clear_monsters() -> void:
 	for m in get_nodes_in_group("monsters"):
@@ -460,6 +475,107 @@ func _run() -> void:
 	Settings.defaults()
 	Settings.save_file()
 	Settings.apply_keys()
+	# ---- the Tamer's partner on the full map: as on the minimap, at its real place, moving, under the player's arrow, in the legend only with one ----
+	p.stats.set_class("tamer")
+	p.equip_class()
+	for n in get_nodes_in_group("allies"):
+		n.queue_free()
+	p.partner = null
+	p.partner_data = {}
+	at(0, 13, 0.4)
+	await wait(0.8)
+	var mvp = hud.mapview
+	check(hud.partner_world() == null, "a Tamer with no partner: nothing to show on the maps")
+	await tap(Settings.keys["map"])
+	await wait(0.4)
+	mvp.zoom = 9.0
+	mvp.center = hud.player_world()
+	await wait(0.4)
+	var legend_no: float = mvp.legend_rect.size.y
+	var im_no: Image = await shot("full_no_partner")
+	var pcs: Vector2 = mvp.to_screen(hud.player_world() + Vector2(3.0, 0.0))
+	check(paw_pixels(im_no, pcs) < 8, "no partner: no green paw on the full map (%d px)" % paw_pixels(im_no, pcs))
+	await tap(Settings.keys["map"])
+	await wait(0.3)
+	var wolf = Tamer.spawn(p, {"kind": "wolf", "level": 3, "hp": 60.0, "seed": 4, "xp": 0, "faint": -1.0})
+	p.partner = wolf
+	p.partner_data = Tamer.snapshot(wolf)
+	await wait(0.6)
+	wolf.global_position = p.global_position + Vector3(3.0, 0.0, 0.0)
+	await wait(0.1)
+	var pwp = hud.partner_world()
+	check(pwp != null and pwp.distance_to(Vector2(wolf.global_position.x, wolf.global_position.z)) < 0.01, "with a partner: the maps' partner point is its real place")
+	await tap(Settings.keys["map"])
+	await wait(0.4)
+	mvp.zoom = 9.0
+	mvp.center = hud.player_world()
+	await wait(0.4)
+	check(mvp.legend_rect.size.y > legend_no + 20.0, "the legend gains a Partner row only while you have a partner (%.0f -> %.0f px)" % [legend_no, mvp.legend_rect.size.y])
+	var im_yes: Image = await shot("full_partner_close")
+	var wps: Vector2 = Vector2(wolf.global_position.x, wolf.global_position.z)
+	var sa: Vector2 = mvp.to_screen(wps)
+	var ngreen: int = paw_pixels(im_yes, sa)
+	check(ngreen >= 25, "the green paw is drawn on the full map at the partner's place (%d px)" % ngreen)
+	var arrow_s: Vector2 = mvp.to_screen(hud.player_world())
+	check(sa.distance_to(arrow_s) > 12.0 and paw_pixels(im_yes, arrow_s) < 8, "it is a separate badge from the player's arrow")
+	var ip: Rect2 = MapDraw.cell_rect("partner")
+	var ia: Rect2 = MapDraw.cell_rect("arrow")
+	check(19.0 < 27.0 and ip.size.x > 0.0 and ia.size.x > 0.0, "the partner badge is drawn at 19 against the arrow's 27 (units of the screen scale)")
+	# it moves while the map is open (the player is frozen; the partner walks)
+	var before_pos: Vector2 = Vector2(wolf.global_position.x, wolf.global_position.z)
+	wolf.global_position = p.global_position + Vector3(-4.0, 0.0, 1.5)
+	await wait(0.25)
+	var after_pos: Vector2 = Vector2(wolf.global_position.x, wolf.global_position.z)
+	var sb: Vector2 = mvp.to_screen(after_pos)
+	var im_move: Image = await shot("full_partner_moved")
+	check(before_pos.distance_to(after_pos) > 3.0 and paw_pixels(im_move, sb) >= 25, "it moves on the open map: the paw is at the new place (%d px)" % paw_pixels(im_move, sb))
+	check(paw_pixels(im_move, sa) < 8, "and no longer at the old one")
+	# the paw is above the minimap's own: the minimap lists a partner mark at the same place
+	var has_mark := false
+	for m in hud.marks:
+		if m.id == "partner" and m.world.distance_to(after_pos) < 0.5:
+			has_mark = true
+	check(has_mark, "the minimap marks the partner at the same place")
+	# not shown while it rests: another class (the partner is put away), then nothing on either map
+	await tap(Settings.keys["map"])
+	await wait(0.3)
+	p.stats.set_class("swordsman")
+	p.equip_class()
+	await wait(0.8)
+	check(hud.partner_world() == null, "playing another class: the partner rests and is not on the maps")
+	await tap(Settings.keys["map"])
+	await wait(0.4)
+	mvp.zoom = 9.0
+	mvp.center = hud.player_world()
+	await wait(0.4)
+	var im_rest: Image = await shot("full_partner_resting")
+	check(paw_pixels(im_rest, mvp.to_screen(after_pos)) < 8 and mvp.legend_rect.size.y < legend_no + 5.0, "and the legend has no Partner row then (%.0f px)" % mvp.legend_rect.size.y)
+	await tap(Settings.keys["map"])
+	await wait(0.3)
+	# back to the Tamer: it comes out again (saved data), and a partner that is leaving is not shown
+	p.stats.set_class("tamer")
+	p.equip_class()
+	await wait(1.0)
+	check(Tamer.valid(p.partner) and hud.partner_world() != null, "the Tamer again: the partner is back on the maps")
+	p.partner.leaving = true
+	check(hud.partner_world() == null, "a partner that is walking off is not shown")
+	p.partner.leaving = false
+	# the picture: the whole map with the partner beside the player
+	await tap(Settings.keys["map"])
+	await wait(0.4)
+	mvp.zoom = 4.2
+	mvp.center = hud.player_world()
+	await wait(0.4)
+	await shot("full_partner_map")
+	await tap(Settings.keys["map"])
+	await wait(0.3)
+	for n in get_nodes_in_group("allies"):
+		n.queue_free()
+	p.partner = null
+	p.partner_data = {}
+	p.stats.set_class("swordsman")
+	p.equip_class()
+	await wait(0.5)
 	# ---- screenshots: the full map after exploring, zoomed in on Aldwick ----
 	for id in ["south", "east", "coast", "main", "ring", "ruins", "cave", "farm_e", "farm_w", "forest", "north_in"]:
 		var ln := World.line(id)

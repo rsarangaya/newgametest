@@ -187,6 +187,10 @@ func _draw_over() -> void:
 	var tq = hud.quest_target
 	if tq != null and clip.has_point(to_screen(tq)):
 		_icon(c, "quest", to_screen(tq), 27.0 * u)
+	# the Tamer's partner: the minimap's green paw at its real place, smaller than the arrow and under it
+	var pp = hud.partner_world()
+	if pp != null and clip.has_point(to_screen(pp)):
+		_icon(c, "partner", to_screen(pp), 19.0 * u)
 	# the player
 	var pw: Vector2 = hud.player_world()
 	var ps := to_screen(pw)
@@ -233,6 +237,8 @@ func _rose(c: CanvasItem, at: Vector2, r: float) -> void:          # a compass r
 func _legend(c: CanvasItem) -> void:
 	var rows := [["guild", "Guild"], ["shop", "Shop"], ["inn", "Inn"], ["smithy", "Smithy"], ["church", "Church"], ["gate", "Town gate"], ["board", "Notice board"],
 		["ruins", "Ruins"], ["cave", "Cave"], ["claw", "Monster"], ["arrow", "You"]]
+	if hud.partner_world() != null:                          # only while you have a partner out
+		rows.insert(rows.size() - 1, ["partner", "Partner"])
 	var rh := 25.0 * u
 	var w := 188.0 * u
 	var h := rows.size() * rh + 38.0 * u

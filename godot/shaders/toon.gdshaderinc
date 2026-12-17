@@ -77,11 +77,13 @@ void fragment() {
 #ifdef BLEND
 	ALPHA = tx.a * albedo.a;
 #endif
+	float mail_px = mail_amt > 0.0 ? max(fwidth(UV2.x), fwidth(UV2.y)) : 0.0;      // (derivatives outside the branch, which differs per pixel)
 	if (mail_amt > 0.0 && length(COLOR.rgb - mail_col) < 0.02) {
 		// mail from the rest-pose map UV2 (metres): rings in rows, each row shifted half a ring, as thin dark arcs; plain colour far away
 		float fade = 1.0 - smoothstep(1.6, 4.0, length(VERTEX));
+		float d = mail_size;
+		fade *= 1.0 - smoothstep(0.22, 0.5, mail_px / d);       // the rings go plain before they are a pixel or two wide, so they cannot shimmer
 		if (fade > 0.0) {
-			float d = mail_size;
 			float pitch = d * (mail_scale > 0.5 ? 0.62 : 0.56);
 			float py = UV2.y / pitch;
 			float row = floor(py);

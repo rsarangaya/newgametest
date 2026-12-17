@@ -4,12 +4,11 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-17): small armour look fixes** (item 1), with the builder.
+**IN PROGRESS (2026-12-17): more web frame rate** (item 1), with the builder.
 
 **Queue, in order:**
-1. Small armour look fixes, see "Small flaws left" in the two armour entries.
-2. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
-3. The Tamer's leftovers: show the partner on the big map.
+1. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
+2. Then Phase 3 (money and shops), see PLANS.md.
 
 Selling loot comes with the shops (Phase 3).
 
@@ -28,6 +27,19 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-17: Armour look fixes; the partner on the big map (deployed `docs/index-678869a.pck`)
+
+Built by the Sonnet builder, reviewed here. Looks only.
+
+- **Sleeves:** the slit under every sleeve is gone, and most ragged edges and dark armpit creases with it. Cause: `hoodie_drop` in `make_armour.py` took the underside of the sleeves for part of the hood.
+- **Mail:** softer rings (`mail_amt` 0.17) that turn plain before they get about a pixel wide, so they should not shimmer.
+- **Cloaks:** a little wider and deeper; the robe no longer pokes through in the pictures taken, the shoulder plates less.
+- **Fur collar:** shaggier, with light tips over a dark base. **Shoes:** the thin dark lines are gone.
+- **Big map:** the Tamer's partner shows as the minimap's green paw, with a legend row while you have one. Both maps use `partner_world()` in `hud.gd`.
+- **Cost (builder's three alternating runs, desktop):** 5.94 ms against 5.92 ms in the square. Not measured on the web.
+- **Small flaws left:** a few ragged notches under the arms in a run or a swing; a thin pale seam on the shoes; the fur is spiky from behind; the robe's sides open a little in a deep lunge; the chain set's tabard has small holes where the mail shows (older than this step).
+- **Tests:** maptest has the partner (12 new checks); new `armourflaws.gd` takes before and after pictures. Nine of ten suites pass here. The tenth, whiptest, failed one check that depends on luck: the whip's measured damage against a dagger's came out at 92%, the limit itself (86, 87, 88 and 91% in four earlier runs; damage is rolled at random). Damage was not touched here. The test gets steadier with item 1.
 
 ## 2026-12-17: The Tamer, stage 2: a real whip; the bridge road; a bony skeleton (deployed `docs/index-eaf8a52.pck`)
 
@@ -70,7 +82,7 @@ Built by the Sonnet builder in four passes, reviewed here. Every armour set and 
 - **Mail is drawn by the toon shader** from a second UV map (metres on the part at rest) that `make_armour.py` writes, so it does not swim when the body bends. It fades to plain grey from 1.6 to 4 m. Only mail materials use it.
 - **Learned:** a cloak gets no ink outline, because the outline shell covered the inside of the cloth.
 - **Cost (builder's runs, desktop):** steel and a cloak add about 1.2% frame time in the square and 1.1% in a fight, 7 draws at most (the limit of 10 is tested in armourtest). Not measured on the web.
-- **Small flaws left:** the fur collar looks like layered leather up close; the side of the linen robe can poke through a cloak; the ring pattern is a bit strong up close (`mail_amt`); ragged shirt edges at the mail's shoulder; the cloak has a hard edge where the arm passes it.
+- **Small flaws left (most fixed on 2026-12-17, see above):** the fur collar looks like layered leather up close; the side of the linen robe can poke through a cloak; the ring pattern is a bit strong up close (`mail_amt`); ragged shirt edges at the mail's shoulder; the cloak has a hard edge where the arm passes it.
 - **Tests:** armourtest 235, equiptest 131, bagtest 149, staffbowtest 35, guildtest 29, menutest 14, bugfixes 12, all pass here.
 
 ## 2026-12-16: Armour shows on the body, stage 1 (deployed `docs/index-93e87b5.pck`)
@@ -83,7 +95,7 @@ Built by the Sonnet builder in two passes; the skirt, hood, boots and seams were
 - **Options > Graphics: Show headgear** (on by default). Off shows the hair; the gear still counts.
 - **Learned:** vertex colours are read as sRGB here, so palettes go in unchanged. After cutting or welding in bmesh, call `index_update()` before using indexes. An inside layer must be split into the same triangles as the outside or it pokes through.
 - **Cost:** under 2% more frame time with a full set (square and goblin fight, three runs each, desktop). Not measured on the web.
-- **Small flaws left:** dark creases at the robe's armpits, ragged shirt edges under the shoulder plates, thin dark lines on the shoes. The robe's sides can open a little in a deep lunge.
+- **Small flaws left (most fixed on 2026-12-17, see above):** dark creases at the robe's armpits, ragged shirt edges under the shoulder plates, thin dark lines on the shoes. The robe's sides can open a little in a deep lunge.
 - **Not yet:** medium and heavy armour and cloaks still change only the numbers. No sitting pose was checked.
 - **Tests:** new `armourtest.gd` and `armourshots.gd`; armourtest, equiptest, menutest and bugfixes pass here; bagtest passed for the builder.
 

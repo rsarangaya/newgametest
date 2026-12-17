@@ -1181,6 +1181,13 @@ func player_world() -> Vector2:                      # where the player is on th
 	var p: Vector3 = player.outside_spot if player.outside_spot != null else player.vis_pos()
 	return Vector2(p.x, p.z)
 
+# where the Tamer's partner is on the maps (the minimap and the full map): null when there is none, when it is leaving, or when you play
+# another class (it rests then). Indoors it waits outside, at its real place, as it does on the minimap.
+func partner_world() -> Variant:
+	if Tamer.valid(player.partner) and not player.partner.leaving and Tamer.line(player.stats.cls):
+		return Vector2(player.partner.global_position.x, player.partner.global_position.z)
+	return null
+
 func player_face() -> float:
 	return rig.face if rig else player.yaw
 
@@ -1259,8 +1266,8 @@ func _collect_marks(me: Vector2) -> void:
 		if at.distance_to(c) > lim:
 			continue
 		marks.append({"id": "claw_big" if m.spec.get("big", false) else "claw", "world": w, "at": at, "rim": false, "name": "monster"})
-	if Tamer.valid(player.partner) and not player.partner.leaving and Tamer.line(player.stats.cls):       # the partner: a green paw badge
-		var pw := Vector2(player.partner.global_position.x, player.partner.global_position.z)
+	var pw = partner_world()                                  # the partner: a green paw badge
+	if pw != null:
 		var pat := map_to_local(pw, me)
 		if pat.distance_to(c) <= lim:
 			marks.append({"id": "partner", "world": pw, "at": pat, "rim": false, "name": "partner"})

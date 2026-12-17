@@ -1096,7 +1096,7 @@ func _armour() -> void:
 			m.set_shader_parameter("mail_col", Armour.mail_col(look))
 			m.set_shader_parameter("mail_size", Armour.mail_size(look))
 			m.set_shader_parameter("mail_scale", 1.0 if int(look[1]) >= 2 else 0.0)
-			m.set_shader_parameter("mail_amt", 0.28)
+			m.set_shader_parameter("mail_amt", 0.17)
 		if Armour.spec(look) > 0.0:                   # plate: a hard highlight gives the steel its two tones
 			m.set_shader_parameter("spec", Armour.spec(look))
 			m.set_shader_parameter("spec_size", 0.93)

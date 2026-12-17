@@ -53,9 +53,13 @@ def hoodie_drop(c, uv):
     """leave out the hoodie's hood and drawstrings (by where their UV islands are)"""
     u = sum(p[0] for p in uv) / len(uv)
     vt = 1.0 - sum(p[1] for p in uv) / len(uv)
-    if 0.22 < u < 0.78 and vt < 0.34:
+    # the hood's UV island also holds the underside of the sleeves (low and out at the sides): leaving that out cut a slit along each sleeve
+    # that opened into a ragged edge at the armpit, so only what is above the arm or near the middle counts as hood
+    if 0.22 < u < 0.78 and vt < 0.34 and (c.z > 1.40 or abs(c.x) < 0.12):
         return True
-    if (0.315 < u < 0.365 or 0.635 < u < 0.685) and 0.40 < vt < 0.66:
+    # the drawstrings hang at the front of the chest: the same UV band also holds the underside of the sleeves, which must stay (cutting
+    # them left a slit and ragged edges along each sleeve and at the armpit)
+    if (0.315 < u < 0.365 or 0.635 < u < 0.685) and 0.40 < vt < 0.66 and abs(c.x) < 0.12:
         return True
     return False
 
@@ -188,7 +192,7 @@ def build_hide_body(body, tier=1):
         def plate(xs_, rs, ru, slot_main, rim):
             pts = arm_path(side, xs_)
             pts = [p + Vector((0, 0, 0.004)) for p in pts]
-            radii = [(r, u) for r, u in zip(rs, ru)]
+            radii = [(r + 0.007, u + 0.007) for r, u in zip(rs, ru)]          # clear of the shirt's sleeve under it (it poked through as ragged edges)
             ths = [2 * math.pi * i / 12 for i in range(12)]
             skip = lambda i, j: math.sin(ths[i] + math.pi / 12) < -0.45
             tube(mb, pts, radii, 12, lambda i, j: rim if (j == len(xs_) - 2 or j == 0) else slot_main, tag=tg, skip=skip)
@@ -282,6 +286,8 @@ def shoe(mb, body, off, upper, sole, outline=True):
     """the player's own shoe pushed out, and a second skin just under it without an outline, so its seams do not show as black cuts"""
     cut = lambda c, n: sole if (n.z < -0.55 or c.z < 0.014) else upper
     first0 = len(mb.f)
+    # the shoe's sole and upper are separate shells that nearly touch: pushed out along their own normals they pull apart into thin slits
+    # (the ink outline showed through as dark lines), so the push is kept small (the player's own shoe is hidden under this one)
     add_surface(mb, body, (3,), -1.0, 1.0, off, cut, tag='legs', dissolve=0.1)
     first = len(mb.f)
     add_surface(mb, body, (3,), -1.0, 1.0, off - 0.003, cut, tag='legs', dissolve=0.1)
@@ -303,7 +309,7 @@ def build_hide_feet(body, tier=1):
             for v in col:
                 f = 1 - smoothstep(0.06, 0.14, mb.v[v].z)             # the ankle bends with the foot, the rest is the shin's
                 mb.override[v] = {'J_Bip_%s_LowerLeg' % s: 1 - 0.6 * f, 'J_Bip_%s_Foot' % s: 0.6 * f}
-    shoe(mb, body, 0.009, 0, 2)
+    shoe(mb, body, 0.004, 0, 2)
     return mb
 
 # ------------------------------------------------------------------ sets
@@ -435,7 +441,7 @@ def build_linen_hands(body, tier=1):
 def build_linen_feet(body, tier=1):
     """simple cloth shoes cut from the player's own shoe surface: tan uppers, dark soles, one ankle wrap"""
     mb = MB('linen_feet')
-    shoe(mb, body, 0.007, 5, 7)
+    shoe(mb, body, 0.003, 5, 7)
     add_surface(mb, body, (3,), 0.074, 0.098, 0.013, lambda c, n: 2, tag='legs')                 # the ankle wrap, from the shoe's own surface
     return mb
 
@@ -888,10 +894,10 @@ CLOAK_PAL = {1: ['66805e', '586f52', '3b4b38', 'c9a24a', '5a3d26', '4a5f45', '00
 MANTLE_PAL = {1: ['b9c4d0', 'aeb9c7', 'dfe5ea', 'd9dfe6', '8f9fb0', 'a3b0be', '000000', '000000', 'a8977f', '7b6a58']}
 
 # the cloak's outline behind the body, clear of every body piece and set: z, centre y, half width, front depth, back depth, half span (radians round the back)
-CLK = [(0.40, 0.012, 0.262, 0.22, 0.250, 0.92), (0.60, 0.012, 0.246, 0.21, 0.236, 0.95), (0.80, 0.012, 0.228, 0.20, 0.210, 1.00),
-       (1.00, 0.012, 0.215, 0.19, 0.188, 1.05), (1.20, 0.012, 0.205, 0.17, 0.162, 1.10), (1.30, 0.012, 0.222, 0.165, 0.168, 1.14),
-       (1.38, 0.012, 0.234, 0.160, 0.170, 1.25), (1.42, 0.012, 0.224, 0.150, 0.163, 1.60), (1.47, 0.012, 0.198, 0.135, 0.150, 2.05),
-       (1.50, 0.012, 0.162, 0.120, 0.135, 2.40), (1.53, 0.012, 0.115, 0.100, 0.120, 2.60)]
+CLK = [(0.40, 0.012, 0.292, 0.22, 0.278, 0.92), (0.60, 0.012, 0.276, 0.21, 0.264, 0.95), (0.80, 0.012, 0.254, 0.20, 0.236, 1.00),
+       (1.00, 0.012, 0.232, 0.19, 0.205, 1.05), (1.20, 0.012, 0.210, 0.17, 0.172, 1.10), (1.30, 0.012, 0.222, 0.165, 0.190, 1.14),
+       (1.38, 0.012, 0.254, 0.160, 0.192, 1.25), (1.42, 0.012, 0.250, 0.150, 0.184, 1.60), (1.47, 0.012, 0.226, 0.135, 0.158, 2.05),
+       (1.50, 0.012, 0.185, 0.120, 0.135, 2.40), (1.53, 0.012, 0.115, 0.100, 0.120, 2.60)]
 
 def cloak_weights(body, p):
     """a cloak hangs from the shoulders: the chest bones above, the spine below, the hips at the bottom, a little thigh at the hem"""
@@ -986,22 +992,38 @@ def build_cloak_any(name, tier, hem, hood, mantle):
     if tier >= 2 and hood:
         # a low ruff of fur lying on the shoulders and the nape: a band, and three overlapping rows of short soft tufts that hang down and out
         axis = lambda p: Vector((0, catmull(CLK, p.z, 1), p.z))
+        # Fur reads as light tips over a dark base: the band and the root of every tuft are the dark slot, the pointed ends the light one. The tufts
+        # differ in width, height and lean, and some split into two points, so the edge is uneven and not a row of identical teeth.
         B = [[cloak_pt(z, -1 + 2.0 * i / 20, 0.007) for z in (1.536, 1.506, 1.472)] for i in range(21)]
-        mb.grid(B, lambda i, j: DETAIL, axis=axis, tag='cloak')
-        for r, (z0, n) in enumerate(((1.508, 18), (1.470, 15), (1.432, 12))):
+        mb.grid(B, lambda i, j: DETAIL + 1, axis=axis, tag='cloak')
+        def hsh(a, b):
+            return (math.sin(a * 127.1 + b * 311.7) * 43758.5453) % 1.0
+        for r, (z0, n) in enumerate(((1.508, 21), (1.470, 18), (1.432, 15))):
             du = 2.0 / n
             for k in range(n):
-                u = -1 + du * (k + (0.5 if r % 2 else 0.0)) + du * 0.5
+                h1, h2, h3 = hsh(r, k), hsh(r + 7, k), hsh(r + 3, k + 5)
+                u = -1 + du * (k + (0.5 if r % 2 else 0.0)) + du * 0.5 + (h1 - 0.5) * du * 0.5
                 if abs(u) > 0.97 or (hood and abs(u) < 0.14 and r < 2):
                     continue
-                ex = 0.010 + 0.004 * r
-                w = du * 0.62
-                bl, br = cloak_pt(z0, u - w, ex), cloak_pt(z0, u + w, ex)
-                ml, mr = cloak_pt(z0 - 0.030, u - w * 0.7, ex + 0.004), cloak_pt(z0 - 0.030, u + w * 0.7, ex + 0.004)
-                tip = cloak_pt(z0 - 0.058, u, ex + 0.010)
-                ids_ = [mb.vert(p, 'cloak') for p in (bl, br, mr, ml, tip)]
-                mb.face((ids_[0], ids_[1], ids_[2], ids_[3]), DETAIL, axis)
-                mb.face((ids_[3], ids_[2], ids_[4]), DETAIL + 1, axis)
+                zt = z0 + (h2 - 0.5) * 0.014
+                ex = 0.010 + 0.004 * r + h3 * 0.004
+                w = du * (0.50 + 0.30 * h2)
+                zm = zt - 0.024
+                bl, br = cloak_pt(zt, u - w, ex), cloak_pt(zt, u + w, ex)
+                ml, mr = cloak_pt(zm, u - w * 0.85, ex + 0.004), cloak_pt(zm, u + w * 0.85, ex + 0.004)
+                lean = (h3 - 0.5) * w * 0.8
+                ids_ = [mb.vert(p, 'cloak') for p in (bl, br, mr, ml)]
+                mb.face((ids_[0], ids_[1], ids_[2], ids_[3]), DETAIL + 1, axis)
+                ln = 0.030 + 0.050 * h1
+                if h3 < 0.45:                       # one point
+                    tip = mb.vert(cloak_pt(zm - ln, u + lean, ex + 0.010), 'cloak')
+                    mb.face((ids_[3], ids_[2], tip), DETAIL, axis)
+                else:                               # two points with a notch between them
+                    mc = mb.vert(cloak_pt(zm + 0.006, u, ex + 0.005), 'cloak')
+                    t1 = mb.vert(cloak_pt(zm - ln, u - w * 0.5 + lean, ex + 0.010), 'cloak')
+                    t2 = mb.vert(cloak_pt(zm - ln * (0.55 + 0.4 * h2), u + w * 0.5 + lean, ex + 0.010), 'cloak')
+                    mb.face((ids_[3], mc, t1), DETAIL, axis)
+                    mb.face((mc, ids_[2], t2), DETAIL, axis)
     return mb
 
 def build_cloak_body(body, tier=1):
