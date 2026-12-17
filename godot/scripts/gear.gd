@@ -28,6 +28,10 @@ const WANDERER_SWORD := "wanderer_sword"
 # the guild's gift with the first class: a full tier-1 set (cloth or light) matched to the class
 const GIFT := {"swordsman": "light", "mage": "cloth", "archer": "light", "acolyte": "cloth", "thief": "light", "tamer": "light"}
 
+# which sets show on the character (armour.gd has the models): set name -> [look set, tier]. Sets not listed here wear nothing visible yet.
+# A new set = its models in godot/models/armour_<look>.glb (tools/blender/make_armour.py), a line in armour.gd's SETS, and a line here.
+const LOOKS := {"Linen": ["linen", 1], "Silk": ["linen", 2], "Hide": ["hide", 1], "Studded": ["hide", 2]}
+
 const OUT := Color(0.04, 0.03, 0.06, 0.9)
 const IRON := Color(0.74, 0.78, 0.85)
 const STEEL := Color(0.84, 0.9, 0.98)
@@ -139,7 +143,7 @@ static func _build() -> void:
 # a four-piece armour set: names, then the defence, magic defence and extra stats of [head, body, hands, feet]
 static func _armour(wt: String, set_name: String, lvl: int, rar: int, col: Color, pieces: Array, desc: String, def_: Array, mdef: Array, extra: Dictionary) -> void:
 	var slots := ["head", "body", "hands", "feet"]
-	var pn := {"hood": "Hood", "robe": "Robe", "gloves": "Gloves", "sandals": "Sandals", "slippers": "Slippers", "cap": "Cap", "jerkin": "Jerkin", "boots": "Boots", "coif": "Coif",
+	var pn := {"hood": "Hood", "robe": "Robe", "gloves": "Gloves", "sandals": "Shoes", "slippers": "Slippers", "cap": "Cap", "jerkin": "Jerkin", "boots": "Boots", "coif": "Coif",
 		"hauberk": "Hauberk", "helm": "Helm", "cuirass": "Cuirass", "gauntlets": "Gauntlets", "greaves": "Greaves", "greathelm": "Greathelm", "plate": "Plate", "sabatons": "Sabatons"}
 	for i in 4:
 		var st := {}
@@ -153,6 +157,8 @@ static func _armour(wt: String, set_name: String, lvl: int, rar: int, col: Color
 		var id := "%s_%s_%s" % [set_name.to_lower(), pieces[i], wt]
 		_add(id, {"name": "%s %s" % [set_name, str(pn[pieces[i]]).to_lower()], "desc": "%s Part of the %s set." % [desc, set_name], "slot": slots[i], "wt": wt, "lv": lvl, "rar": rar, "stats": st,
 			"glyph": ["head", "body", "hands", "feet"][i], "col": col, "set": set_name, "tags": ["armour", wt]})
+		if LOOKS.has(set_name):
+			DB[id]["look"] = LOOKS[set_name]
 
 # ---------- lookups (items.gd asks these for any id) ----------
 

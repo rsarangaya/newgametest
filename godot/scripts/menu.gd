@@ -492,10 +492,10 @@ func _controls_tab(holder: Control) -> Control:
 		_changed())
 	hs.add_child(s)
 	var rb := _button("Reset controls to defaults", v, func() -> void:
-		var keep := [Settings.master, Settings.effects, Settings.mute, Settings.quality, Settings.fullscreen, Settings.auto_res]
+		var keep := [Settings.master, Settings.effects, Settings.mute, Settings.quality, Settings.fullscreen, Settings.auto_res, Settings.show_headgear]
 		Settings.defaults()
 		Settings.master = keep[0]; Settings.effects = keep[1]; Settings.mute = keep[2]
-		Settings.quality = keep[3]; Settings.fullscreen = keep[4]; Settings.auto_res = keep[5]
+		Settings.quality = keep[3]; Settings.fullscreen = keep[4]; Settings.auto_res = keep[5]; Settings.show_headgear = keep[6]
 		s.value = Settings.sens
 		_changed())
 	rb.custom_minimum_size.y = 42
@@ -572,6 +572,14 @@ func _graphics_tab(holder: Control) -> Control:
 		_changed())
 	ha.add_child(ca)
 	_note("Lowers the 3D resolution a little when frames come in slow.", v, 15)
+	var hh := _row(v, "Show headgear")
+	var ch := CheckBox.new()
+	ch.button_pressed = Settings.show_headgear
+	ch.toggled.connect(func(on: bool) -> void:
+		Settings.show_headgear = on
+		_changed())
+	hh.add_child(ch)
+	_note("Hoods, caps and helmets show on your character. Off: your hair shows (the gear still counts).", v, 15)
 	var hg := _row(v, "Prefer high-performance graphics card")
 	var cg := CheckBox.new()
 	cg.button_pressed = Settings.high_gpu

@@ -13,6 +13,9 @@ const Toon := preload("res://scripts/toon.gd")
 const P := preload("res://scripts/player.gd")
 const TOON_CUT := preload("res://shaders/toon_cutout.gdshader")
 const TOON_BLEND := preload("res://shaders/toon_blend.gdshader")
+const Armour := preload("res://scripts/armour.gd")
+const Gear := preload("res://scripts/gear.gd")
+const Settings := preload("res://scripts/settings.gd")
 
 const UAL := preload("res://assets/anim/ual_standard.glb")
 const UAL2 := preload("res://assets/anim/ual2_standard.glb")      # Library 2 (free tier): sword combo, block, shield, knockback, chores
@@ -888,6 +891,10 @@ func _materials(root: Node) -> void:
 			face_mi = mi
 			blink_idx = mi.find_blend_shape_by_name("blink")
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if mi.name.begins_with("Body"):
+			body_mi = mi
+		elif mi.name.begins_with("Hair"):
+			hair_mi = mi
 		for s in mi.mesh.get_surface_count():
 			var src = mi.mesh.surface_get_material(s)
 			var tex: Texture2D = null
@@ -907,6 +914,8 @@ func _materials(root: Node) -> void:
 			m.set_shader_parameter("use_tex", tex != null)
 			if tex:
 				m.set_shader_parameter("albedo_tex", tex)
+			if tex and name.contains("Tops") and mi == body_mi:
+				tops_tex = tex
 			var skin := name.contains("SKIN")
 			var eye := name.contains("EYE") or name.contains("FACE")
 			if eye or (is_face and skin):
@@ -923,6 +932,177 @@ func _materials(root: Node) -> void:
 				o.set_shader_parameter("width_px", 1.4)
 				m.next_pass = o
 			mi.set_surface_override_material(s, m)
+			if mi == body_mi:
+				body_mats.append(m)
+			elif mi == hair_mi:
+				hair_mats.append(m)
+
+# ---------- armour ----------
+# What the player wears in head, body, hands and feet shows on the character: each piece is a mesh skinned to this skeleton
+# (armour.gd), the body surfaces it replaces are left out of the body mesh, and a head piece makes the hair behave (hair_mi).
+var body_mi: MeshInstance3D
+var hair_mi: MeshInstance3D
+var hair_mats: Array = []            # the hair's own cel materials, by surface
+var body_full: Mesh                  # the body as imported; body_variants has it without the surfaces armour replaces (by what is hidden)
+var body_variants := {}
+var tops_tex: Texture2D              # the hoodie's texture: light and dark folds that the armour borrows
+var body_mats: Array = []            # the body's own cel materials, by surface of the full mesh
+var worn_key := "-"
+var worn_nodes: Array = []
+var armour_mats: Array = []
+
+func _armour() -> void:
+	var eq = driver.get("eq")
+	if eq == null or body_mi == null:
+		return
+	var key := str(Settings.show_headgear)
+	for s in Gear.ARMOUR_SLOTS:
+		key += "|" + str(eq.get_id(s))
+	if key == worn_key:
+		return
+	worn_key = key
+	for n in worn_nodes:
+		skel.remove_child(n)
+		n.free()
+	worn_nodes.clear()
+	armour_mats.clear()
+	var hide: Array = []
+	var hair := ""
+	for s in Gear.ARMOUR_SLOTS:
+		var id := str(eq.get_id(s))
+		if id == "" or (s == "head" and not Settings.show_headgear):
+			continue
+		var look: Array = Gear.info(id).get("look", [])
+		if not Armour.has_look(look):
+			continue
+		var pc: Array = Armour.piece(look, s)
+		if pc.is_empty():
+			continue
+		var mi := MeshInstance3D.new()
+		mi.name = "Armour_" + s
+		mi.mesh = pc[0]
+		mi.skin = pc[1]
+		# a full set costs 8 draw calls at most: only the body piece casts a shadow, and the gloves have no outline pass
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s == "body" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := ShaderMaterial.new()
+		m.shader = Toon.TOON
+		m.set_shader_parameter("use_vcol", true)
+		m.set_shader_parameter("rim", 0.4)
+		if tops_tex != null:                          # the folds, seams and cuffs of the hoodie's texture as light and dark under the palette colours
+			m.shader = TOON_CUT                         # the texture's alpha cuts the ribbed cuff and hem teeth away, as on the hoodie
+			m.set_shader_parameter("use_tex", true)
+			m.set_shader_parameter("albedo_tex", tops_tex)
+			m.set_shader_parameter("tex_gray", 1.0)
+			m.set_shader_parameter("tex_gain", 1.0)
+		if s != "hands":
+			var o := ShaderMaterial.new()
+			o.shader = Toon.OUTLINE
+			o.set_shader_parameter("width_px", 1.4)
+			m.next_pass = o
+		mi.set_surface_override_material(0, m)
+		if mi.mesh.get_surface_count() > 1:                   # the lining: the same cloth, no outline pass
+			var m2 := m.duplicate() as ShaderMaterial
+			m2.next_pass = null
+			m2.set_shader_parameter("shadow_tint", Vector3(0.86, 0.82, 0.92))     # the inside is in shade, but it stays cloth
+			for si in range(1, mi.mesh.get_surface_count()):
+				mi.set_surface_override_material(si, m2)
+			armour_mats.append(m2)
+		armour_mats.append(m)
+		skel.add_child(mi)
+		worn_nodes.append(mi)
+		hide.append_array(Armour.hides(look, s))
+		if hair == "":
+			hair = Armour.hair_mode(look, s)
+	_body_shows(hide)
+	_hair_under(hair)
+	tinted = -1.0                                  # the next frame sets the hurt tint on the new pieces
+
+# Under a cap or a hood the crown of the hair would poke through it: the triangles wholly above the cap's rim are left out
+# (the fringe and the hair at the sides and back hang below the rim, so they stay).
+const HAIR_CROWN := 1.70
+var hair_full: Mesh
+var hair_capped: Mesh
+func _hair_under(mode: String) -> void:
+	if hair_mi == null:
+		return
+	if hair_full == null:
+		hair_full = hair_mi.mesh
+	if mode == "":
+		if hair_mi.mesh != hair_full:
+			hair_mi.mesh = hair_full
+			for s in hair_full.get_surface_count():
+				hair_mi.set_surface_override_material(s, hair_mats[s])
+		return
+	if hair_capped == null:
+		var m := ArrayMesh.new()
+		for s in hair_full.get_surface_count():
+			var a := hair_full.surface_get_arrays(s)
+			var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			var keep := PackedInt32Array()
+			for i in range(0, ix.size(), 3):
+				if vs[ix[i]].y > HAIR_CROWN and vs[ix[i + 1]].y > HAIR_CROWN and vs[ix[i + 2]].y > HAIR_CROWN:
+					continue
+				keep.append(ix[i])
+				keep.append(ix[i + 1])
+				keep.append(ix[i + 2])
+			a[Mesh.ARRAY_INDEX] = keep
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		hair_capped = m
+	hair_mi.mesh = hair_capped
+	for s in hair_full.get_surface_count():
+		hair_mi.set_surface_override_material(s, hair_mats[s])
+
+func _tint_armour() -> void:
+	var t := Vector3.ONE.lerp(Vector3(1.0, 0.25, 0.2), maxf(tinted, 0.0) * 0.7)
+	for m in armour_mats:
+		(m as ShaderMaterial).set_shader_parameter("vcol_tint", t)
+
+# the body mesh without the surfaces whose material name holds one of the keywords
+func _body_shows(hide: Array) -> void:
+	if body_full == null:
+		body_full = body_mi.mesh
+	hide.sort()
+	var key := ",".join(hide)
+	if key == "":
+		body_mi.mesh = body_full
+		for s in body_full.get_surface_count():
+			body_mi.set_surface_override_material(s, body_mats[s])
+		return
+	if not body_variants.has(key):
+		var m := ArrayMesh.new()
+		var mats: Array = []
+		for s in body_full.get_surface_count():
+			var sm := body_full.surface_get_material(s)
+			var nm := str(sm.resource_name) if sm else ""
+			var gone := false
+			var cut := INF                                 # "Bottoms>0.96": the surface stays, without the triangles above that height
+			for k in hide:
+				var parts := str(k).split(">")
+				if nm.contains(parts[0]):
+					if parts.size() > 1:
+						cut = minf(cut, float(parts[1]))
+					else:
+						gone = true
+			if not gone:
+				var arr := body_full.surface_get_arrays(s)
+				if cut < INF:
+					var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+					var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+					var keep := PackedInt32Array()
+					for i in range(0, ix.size(), 3):
+						if vs[ix[i]].y + vs[ix[i + 1]].y + vs[ix[i + 2]].y < cut * 3.0:
+							keep.append(ix[i])
+							keep.append(ix[i + 1])
+							keep.append(ix[i + 2])
+					arr[Mesh.ARRAY_INDEX] = keep
+				m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+				mats.append(body_mats[s])
+		body_variants[key] = [m, mats]
+	var v: Array = body_variants[key]
+	body_mi.mesh = v[0]
+	for s in (v[1] as Array).size():
+		body_mi.set_surface_override_material(s, v[1][s])
 
 func _process(dt: float) -> void:
 	if skel == null or driver == null:
@@ -997,6 +1177,7 @@ func _process(dt: float) -> void:
 		if blink_t <= 0.0:
 			blink_t = randf_range(2.0, 5.0)
 		face_mi.set_blend_shape_value(blink_idx, b)
+	_armour()
 	if sword:
 		_gear()
 		sword.visible = bool(driver.get("combat")) if driver.get("combat") != null else false
@@ -1007,6 +1188,7 @@ func _process(dt: float) -> void:
 		tinted = want_tint
 		for tm in tint_mats:
 			(tm[0] as ShaderMaterial).set_shader_parameter("albedo", (tm[1] as Color).lerp(Color(1.0, 0.25, 0.2), tinted * 0.7))
+		_tint_armour()
 	if _clips(dt, stn, v, hs):
 		if was_proc:
 			# back from a procedural pose: the importer drops clip tracks that never change, so bones without a track would keep

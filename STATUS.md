@@ -4,10 +4,10 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-16): visible armour and class outfits** (item 1), with the builder.
+**IN PROGRESS (2026-12-16): the heavier armour sets and cloaks on the body** (item 1), with the builder.
 
 **Queue, in order:**
-1. Class outfits and visible armour: what is worn in head, body, hands, feet and cloak shows on the character.
+1. Visible armour, stage 2: the medium and heavy sets, and cloaks. Stage 1 (cloth and light) is live.
 2. The Tamer (tamed monsters). Selling loot comes with the shops (Phase 3).
 3. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
 4. The bridge's road surface sometimes does not show from its south end (seen in old and new builds). Cause not looked into.
@@ -27,6 +27,20 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-16: Armour shows on the body, stage 1 (deployed `docs/index-93e87b5.pck`)
+
+Built by the Sonnet builder in two passes; the skirt, hood, boots and seams were finished in review.
+
+- **Four sets show on the character:** Linen and Silk (hooded robe with a split skirt, sash, gloves, shoes), Hide and Studded (jerkin with shoulder plates over a shirt, cap, bracers, tall boots). Silk and Studded are recolours with extra detail. Any mix works. Changes show at once and after loading.
+- **How:** `tools/blender/make_armour.py` (shared code in `armour_lib.py`) builds each set from the player's own body into `godot/models/armour_<set>.glb`. The shirt and robe are cut from the hoodie's surface, so they bend like it and keep its painted folds. `scripts/armour.gd` holds the palettes and what each piece hides; `gear.gd` `LOOKS` says which gear uses which set; `character.gd` attaches them. `player.glb` is never written.
+- **To add a set:** builders and a `SETS` entry in `make_armour.py`, export, copy the `.import` settings, an entry in `armour.gd`, a line in `LOOKS`.
+- **Options > Graphics: Show headgear** (on by default). Off shows the hair; the gear still counts.
+- **Learned:** vertex colours are read as sRGB here, so palettes go in unchanged. After cutting or welding in bmesh, call `index_update()` before using indexes. An inside layer must be split into the same triangles as the outside or it pokes through.
+- **Cost:** under 2% more frame time with a full set (square and goblin fight, three runs each, desktop). Not measured on the web.
+- **Small flaws left:** dark creases at the robe's armpits, ragged shirt edges under the shoulder plates, thin dark lines on the shoes. The robe's sides can open a little in a deep lunge.
+- **Not yet:** medium and heavy armour and cloaks still change only the numbers. No sitting pose was checked.
+- **Tests:** new `armourtest.gd` and `armourshots.gd`; armourtest, equiptest, menutest and bugfixes pass here; bagtest passed for the builder.
 
 ## 2026-12-16: Equipment slots and gear (deployed `docs/index-903b6b9.pck`)
 

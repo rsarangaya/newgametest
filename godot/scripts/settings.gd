@@ -24,6 +24,7 @@ static var quality := 2          # index into QUALITY
 static var fullscreen := false
 static var auto_res := true      # adaptive render scale
 static var high_gpu := true      # prefer the high-performance graphics card where there is a choice
+static var show_headgear := true   # hoods, caps and helmets show on the character (off: the hair shows, the gear still counts)
 static var quality_chosen := false   # the player picked a quality in Options (otherwise it follows the device: see auto_quality)
 
 static func defaults() -> void:
@@ -39,6 +40,7 @@ static func defaults() -> void:
 	fullscreen = false
 	auto_res = true
 	high_gpu = true
+	show_headgear = true
 
 static func load_file() -> void:
 	defaults()
@@ -61,6 +63,7 @@ static func load_file() -> void:
 	fullscreen = bool(cf.get_value("graphics", "fullscreen", fullscreen))
 	auto_res = bool(cf.get_value("graphics", "auto_res", auto_res))
 	high_gpu = bool(cf.get_value("graphics", "high_gpu", high_gpu))
+	show_headgear = bool(cf.get_value("graphics", "show_headgear", show_headgear))
 
 # Camera view used to be V, which is now the archer's bow strike. A settings file from before has no bow_strike key: move the
 # view to B (or the strike to a free key when V was bound to something else) so two actions never share V.
@@ -114,6 +117,7 @@ static func save_file() -> void:
 	cf.set_value("graphics", "fullscreen", fullscreen)
 	cf.set_value("graphics", "auto_res", auto_res)
 	cf.set_value("graphics", "high_gpu", high_gpu)
+	cf.set_value("graphics", "show_headgear", show_headgear)
 	cf.save(PATH)
 
 # the action's main key is the first key event in its InputMap entry: replace it, keep any others (arrows) and mouse buttons

@@ -40,6 +40,7 @@ uniform sampler2D cobble_tex : source_color, filter_linear_mipmap, repeat_enable
 uniform vec3 splat_rect = vec3(-240.0, -240.0, 480.0);           // x0, z0, size
 uniform vec4 dirt_color : source_color = vec4(0.79, 0.66, 0.45, 1.0);
 uniform vec4 soil_color : source_color = vec4(0.45, 0.31, 0.2, 1.0);
+uniform float tex_gain = 1.8;              // with tex_gray: how bright the texture's grey makes the colour (armour: 1, so its flat colours show as picked)
 uniform float tex_gray = 0.0;              // 1: the texture gives only light and dark, the colour comes from albedo (pink blossom)
 
 varying vec3 wpos;
@@ -61,7 +62,7 @@ void vertex() {
 void fragment() {
 	vec3 c = use_vcol ? COLOR.rgb * mix(vec3(1.0), vcol_tint, COLOR.a) : albedo.rgb;
 	vec4 tx = use_tex ? texture(albedo_tex, UV) : vec4(1.0);
-	c *= mix(tx.rgb, vec3(dot(tx.rgb, vec3(0.333)) * 1.8), tex_gray);
+	c *= mix(tx.rgb, vec3(dot(tx.rgb, vec3(0.333)) * tex_gain), tex_gray);
 #ifdef CUTOUT
 	ALPHA = tx.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

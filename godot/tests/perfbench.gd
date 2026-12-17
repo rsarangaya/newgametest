@@ -6,6 +6,7 @@ extends SceneTree
 # time; the Compatibility renderer may report 0 for the GPU), draw calls and triangles.
 # Run: godot --path godot --quit-after 4000 -s res://tests/perfbench.gd -- <dir> [spot ...] [ab:<name> ...]
 #   spots: square gate bridge meadow forest fight spell (all when none is named)
+#   armour:linen / armour:hide: wear that full set during the run
 #   ab:    hud (the HUD parts one by one at the square), bag (the bag window), post (the screen pass), all of them with "ab"
 const Monster := preload("res://scripts/monster.gd")
 const World := preload("res://scripts/world.gd")
@@ -416,6 +417,12 @@ func _run() -> void:
 	hud = main.hud_node
 	p = main.player
 	vp = root.get_viewport_rid()
+	for ar in args:                                        # "armour:linen" / "armour:hide": the player wears a full set during the run
+		if str(ar).begins_with("armour:"):
+			var ids: Array = ({"linen": ["linen_hood_cloth", "linen_robe_cloth", "linen_gloves_cloth", "linen_sandals_cloth"], "hide": ["hide_cap_light", "hide_jerkin_light", "hide_gloves_light", "hide_boots_light"]})[str(ar).trim_prefix("armour:")]
+			for id in ids:
+				p.eq.slots[load("res://scripts/gear.gd").slot_of(str(id))] = id
+			p.refresh_gear()
 	probe_a = Probe.new()
 	probe_a.process_priority = -100000
 	probe_a.process_physics_priority = -100000
