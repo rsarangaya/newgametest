@@ -4,13 +4,14 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-17): the Tamer, stage 2** (item 1), with the builder: a real whip with its own moves; with it the bridge road bug and the skeleton's flat look.
+**IN PROGRESS (2026-12-17): small armour look fixes** (item 1), with the builder.
 
 **Queue, in order:**
-1. The Tamer, stage 2: a real whip with its own moves (a dagger stands in for it now). Stage 1 (the partner and the three arts) is live. Selling loot comes with the shops (Phase 3).
-2. Small armour look fixes, see "Small flaws left" in the two armour entries.
-3. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
-4. The bridge's road surface sometimes does not show from its south end (seen in old and new builds). Likely cause: the ground under it flickers through (grass stripes in the stones in a picture from 2026-12-17). Going with item 1.
+1. Small armour look fixes, see "Small flaws left" in the two armour entries.
+2. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
+3. The Tamer's leftovers: show the partner on the big map.
+
+Selling loot comes with the shops (Phase 3).
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes. **All building goes to Sonnet, including fixes found in review (owner, 2026-12-16):** the main session finds the cause and sends it back.
 
@@ -27,6 +28,20 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-17: The Tamer, stage 2: a real whip; the bridge road; a bony skeleton (deployed `docs/index-eaf8a52.pck`)
+
+Built by the Sonnet builder in four passes, reviewed here.
+
+- **The whip:** two quick lashes (reach 3.6 m), then an overhead crack (4.2 m) that pulls smaller enemies 1.5 m towards you; the pull stops at walls and edges. It does about 89% of a dagger's damage per second (builder's number), which pays for the reach.
+- **Three whips:** the Tamer's whip, the Thorn Whip (level 6, green) and the Stormlash (level 11, blue).
+- **How it is drawn (`lash.gd`):** the handle is a model (`whip.glb`, from `make_whip.py`); the lash is 15 points drawn in code. At rest it is a rope that hangs and trails; in a lash it follows a set wave whose tip meets the target at the hit. Put away, it is a coil on the right hip.
+- **The bridge road** no longer disappears: the deck lies 6 cm over the ground (`DECK_Y` in `outskirts.gd`) with a ramp at each end. The cause was the ground and the deck being at the same height.
+- **The skeleton** has bone colours, darker joints and dark eye sockets (`_bone_mesh()` in `monster.gd`).
+- **Learned:** a rope's clamps (body, floor, ceiling) must keep each segment's length, or the rope gets shorter for a moment. The first version failed its length check in 2 of 4 runs.
+- **Cost (builder's runs, desktop):** a fight as a Tamer was level with before in three alternating runs (7.20 and 7.18 ms); not measured again after the last changes to the rope. Not measured on the web.
+- **Small flaws left:** with the enemy straight ahead, your own body hides most of the lash from the normal camera; in a run the lash loops round the body for a moment.
+- **Tests:** new `whiptest.gd` (76) and `whipshots.gd`; fifteen older suites pass here as well. After the last rope fix only whiptest (three times), tamertest and bugfixes were run again.
 
 ## 2026-12-17: The Tamer, stage 1: a tamed partner (deployed `docs/index-37e79ab.pck`)
 

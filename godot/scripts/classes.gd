@@ -153,12 +153,12 @@ const HIDDEN := {
 	"hero": {"name": "Hero", "needs": "The main story"},
 }
 
-# weapon kind -> model in assets/weapons (tools/blender/make_weapons.py). The free packs have no whip or gauntlets yet: a short
-# blade stands in for the whip, fists are empty hands.
+# weapon kind -> model in assets/weapons (tools/blender/make_weapons.py; the whip's handle is tools/blender/make_whip.py, its lash is drawn by
+# lash.gd). The free packs have no gauntlets: fists are empty hands.
 const MODELS := {"sword": "sword", "greatsword": "claymore", "axe": "axe_small", "battleaxe": "axe_double", "spear": "spear",
 	"mace": "hammer_small", "shield": "shield_heater", "buckler": "shield_round", "bow": "bow_wooden", "shortbow": "bow_wooden2",
 	"crossbow": "bow_wooden", "dagger": "dagger", "dual_daggers": "dagger", "staff": "staff", "wand": "wand", "tome": "spellbook",
-	"whip": "dagger_2", "fists": "", "gauntlets": ""}
+	"whip": "whip", "fists": "", "gauntlets": ""}
 
 # what a class carries: [weapon kind, right-hand model, left-hand model]. A bow is the archer's weapon but is held in the left
 # hand (the right draws the string); the Wanderer has a plain sword.

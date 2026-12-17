@@ -85,7 +85,10 @@ static func _build() -> void:
 	_w("iron_dagger", "Iron dagger", "main", "dagger", "dagger", 1, 0, {}, "dagger", IRON, "A plain iron knife. A dagger in each hand makes a pair.", {"start": true})
 	_w("stiletto", "Stiletto", "main", "dagger", "dagger_2", 5, 1, {"atk": 8, "crit": 0.02}, "dagger", STEEL, "A thin blade that slips between ribs and plates.")
 	_w("venom_fang", "Venom fang", "main", "dagger", "dagger_2", 11, 2, {"atk": 16, "crit": 0.04}, "dagger", Color(0.6, 0.95, 0.65), "A green-tinged dagger. Its edge never quite dries.")
-	_w("tamer_whip", "Tamer's whip", "main", "whip", "dagger_2", 1, 0, {}, "whip", WOOD, "A supple leather whip. The beasts know its crack.", {"start": true})
+	# a whip: model "whip" (the handle; the lash is drawn in code), `lash` and `handle` are the colours of the lash and the leather of the handle
+	_w("tamer_whip", "Tamer's whip", "main", "whip", "whip", 1, 0, {}, "whip", WOOD, "A supple leather whip. The beasts know its crack.", {"start": true, "lash": Color(0.55, 0.36, 0.2), "handle": Color(0.42, 0.27, 0.15)})
+	_w("thorn_whip", "Thorn whip", "main", "whip", "whip", 6, 1, {"atk": 7, "crit": 0.01}, "whip", Color(0.45, 0.6, 0.3), "A braided green lash set with thorns. It bites on the way back.", {"lash": Color(0.4, 0.55, 0.26), "handle": Color(0.3, 0.22, 0.13)})
+	_w("stormlash", "Stormlash", "main", "whip", "whip", 11, 2, {"atk": 14, "crit": 0.02}, "whip", Color(0.55, 0.75, 1.0), "A blue-silver cord that cracks like thunder. The beasts do not wait to be told.", {"lash": Color(0.5, 0.72, 1.0), "handle": Color(0.2, 0.24, 0.36)})
 	# ---- bows (both hands, held in the left) ----
 	_w("wooden_bow", "Wooden bow", "main", "bow", "bow_wooden", 1, 0, {}, "bow", WOOD, "A simple bow of seasoned wood. It takes both hands.", {"start": true, "two": true, "hand": "L"})
 	_w("yew_longbow", "Yew longbow", "main", "bow", "bow_wooden2", 5, 1, {"atk": 12}, "bow", Color(0.78, 0.6, 0.34), "A tall yew bow with a long, steady pull. It takes both hands.", {"two": true, "hand": "L"})
@@ -371,15 +374,18 @@ static func draw_glyph(c: CanvasItem, glyph: String, wt: String, col: Color, at:
 			c.draw_arc(at, h * 0.62, 0.0, TAU, 28, dark, maxf(h * 0.12, 1.2), true)
 			_dot(c, at, h, Vector2.ZERO, 0.24, gold)
 			_dot(c, at, h, Vector2(-0.07, -0.08), 0.08, lite)
-		"whip":
+		"whip":                                               # the lash in the piece's colour, a braided handle with a pommel
 			var pts := PackedVector2Array()
-			for k in 14:
-				var t := k / 13.0
-				pts.append(at + Vector2(-0.6 + t * 1.5, 0.75 - t * 1.5 + sin(t * 9.0) * 0.18 * t) * h)
+			for k in 16:
+				var t := k / 15.0
+				pts.append(at + Vector2(-0.3 + t * 1.2, 0.42 - t * 1.35 + sin(t * 8.0) * 0.2 * sin(t * PI)) * h)
 			c.draw_polyline(pts, OUT, maxf(h * 0.2, 2.0), true)
-			c.draw_polyline(pts, leather.lightened(0.15), maxf(h * 0.11, 1.2), true)
-			_ln(c, at, h, Vector2(-0.6, 0.75), Vector2(-0.88, 1.0), OUT, 0.3)
-			_ln(c, at, h, Vector2(-0.6, 0.75), Vector2(-0.88, 1.0), wood, 0.2)
+			c.draw_polyline(pts, col, maxf(h * 0.12, 1.3), true)
+			c.draw_polyline(pts.slice(11), lite, maxf(h * 0.07, 1.0), true)
+			_ln(c, at, h, Vector2(-0.62, 0.84), Vector2(-0.28, 0.44), OUT, 0.3)
+			_ln(c, at, h, Vector2(-0.62, 0.84), Vector2(-0.28, 0.44), leather, 0.2)
+			_ln(c, at, h, Vector2(-0.5, 0.7), Vector2(-0.42, 0.6), dark, 0.22)
+			_dot(c, at, h, Vector2(-0.7, 0.93), 0.13, gold)
 		"bow", "shortbow":
 			var s := 1.0 if glyph == "bow" else 0.78
 			var limb := PackedVector2Array()

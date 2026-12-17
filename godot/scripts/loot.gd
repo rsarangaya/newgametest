@@ -33,7 +33,7 @@ const TABLES := {
 # level (gear.gd pool). Goblins carry weapons; the yeti nearly always leaves something good.
 const GEAR := {
 	"slime": [0.04, ["cloth", "accessory", "wand", "staff", "tome"]],
-	"wolf": [0.05, ["light", "cloak", "dagger", "bow", "shortbow"]],
+	"wolf": [0.05, ["light", "cloak", "dagger", "bow", "shortbow", "whip"]],
 	"goblin": [0.12, ["weapon"]],
 	"skeleton": [0.06, ["heavy", "medium", "mace", "shield", "sword"]],
 	"bat": [0.04, ["accessory", "cloak", "wand"]],

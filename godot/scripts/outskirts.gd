@@ -6,6 +6,7 @@ extends RefCounted
 const World := preload("res://scripts/world.gd")
 const Toon := preload("res://scripts/toon.gd")
 const Town := preload("res://scripts/town.gd")
+const DECK_Y := 0.86                           # the bridge deck's top; the ground there is World.BRIDGE_Y
 const CARVED := Color("fff4e4")
 const WOOD := Color("7b4a33")
 const WOOD2 := Color("5a3826")
@@ -74,8 +75,18 @@ func build(level: Node3D) -> void:
 
 func _bridge() -> void:
 	var b := World.BRIDGE
-	var y := 0.8
+	# The ground is levelled to exactly 0.8 round the bridge (world.gd) and the river banks fall away from it, so a deck top at 0.8 was
+	# coplanar with the ground (grass flickering through the stones). The deck is 6 cm higher, with a long, shallow ramp at each end that
+	# starts under the ground, so there is no step and no flat surface at the ground's height.
+	var y := DECK_Y
 	var span := 26.0
+	for e: float in [-1.0, 1.0]:
+		var ramp := 3.0
+		var rise := DECK_Y - World.BRIDGE_Y                  # the deck stands this high over the ground
+		var ang: float = atan2(rise + 0.06, ramp) * e             # north end rises toward +z, south end toward -z
+		var zc: float = b.y + e * (span * 0.5 + ramp * 0.5)
+		var top := DECK_Y - (rise + 0.06) * 0.5
+		lv.box(Vector3(b.x, top - 0.15, zc), Vector3(6.0, 0.3, ramp + 0.05), CARVED, Basis(Vector3.RIGHT, ang), true, lv.STONE_OPTS)
 	lv.box(Vector3(b.x, y - 0.3, b.y), Vector3(6.0, 0.6, span), CARVED, Basis(), true, lv.STONE_OPTS)
 	for sx in [-1.0, 1.0]:
 		lv.box(Vector3(b.x + sx * 2.75, y + 0.65, b.y), Vector3(0.5, 1.1, span), CARVED, Basis(), true, lv.STONE_OPTS)

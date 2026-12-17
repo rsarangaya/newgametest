@@ -67,6 +67,7 @@ var sfx = null                        # sfx.gd, set by main
 var step_d := 0.0
 var scuff_t := 0.0
 const EVENT_SOUND := {"SLIDE": "slide", "SLIDE JUMP": "jump", "MANTLE": "mantle", "CLIMB": "climb", "WALL KICK": "kick", "LAUNCH": "launch", "SPLASH": "splash", "WASTED": "dead"}
+const World := preload("res://scripts/world.gd")
 const Stats := preload("res://scripts/stats.gd")
 const Arts := preload("res://scripts/arts.gd")
 const Projectile := preload("res://scripts/projectile.gd")
@@ -130,6 +131,11 @@ var aim_ray := Vector3.FORWARD
 var aim_mon: Node3D = null              # the monster the aim assist snapped to (set by _aim_point)
 const AIMED_ARTS := ["fire_bolt", "ice_lance", "thunder", "holy_smite", "charged_shot", "multishot", "ki_blast", "tame", "command"]
 var atk_target: Node3D = null          # who this swing goes for (lock-on or the one in front)
+var whip_k := -1                       # the whip swing in hand: 0 right to left, 1 left to right, 2 overhead (-1: none); character.gd draws the lash by it
+var whip_pt := Vector3.ZERO            # where the lash goes (the target's middle, or the crosshair's way), and the longest it may get (m from the hand)
+var whip_cap := 4.0
+var weapon_look := {}                  # the piece in the main hand's colours (a whip's lash and handle), and its id: character.gd refills the hand when it changes
+var weapon_look_key := ""
 var bow_draws := 0                     # counts draws begun and arrows loosed (character.gd pulls the string and shows the release by them)
 var bow_loosed := 0
 var bow_rel := 0.28                    # this draw: seconds from the press to the release, how far the string goes (1 = usual), flat arrow
@@ -620,6 +626,13 @@ func refresh_gear() -> void:
 	var m: Array = eq.models()
 	weapon_model = str(m[0])
 	offhand_model = str(m[1])
+	weapon_look_key = str(eq.slots.main)
+	weapon_look = {}
+	if weapon_look_key != "":
+		var gi: Dictionary = Gear.info(weapon_look_key)
+		for k in ["lash", "handle"]:
+			if gi.has(k):
+				weapon_look[k] = gi[k]
 	stats.hp = minf(stats.hp, stats.max_hp())
 	stats.mp = minf(stats.mp, stats.max_mp())
 
@@ -968,6 +981,8 @@ func _combat(dt: float) -> void:
 		if attack_pressed and atk_t > atk_hit_at * 0.5:
 			atk_queued = true
 		face_dir = _attack_dir()
+		if whip_k >= 0:
+			_whip_aim()
 		if atk_kind == "whirlwind":                     # turn through the spin, a cut at each mark
 			face_dir = Basis(Vector3.UP, atk_t * TAU * 1.6) * Vector3.FORWARD
 			while art_hits.size() > 0 and atk_t >= float(art_hits[0]):
@@ -1337,6 +1352,7 @@ func _thunder() -> void:
 
 # start an art that runs on the attack timer (the same strike, hit-stop and knockback as the combo)
 func _art_swing(kind: String, mult: float, dur: float, hit_at: float, push: float, lift: float, tilt: float, anim: String, lunge: float) -> void:
+	whip_k = -1
 	atk_kind = kind
 	atk_t = 0.0
 	atk_hit = false
@@ -1385,6 +1401,10 @@ func _counter(attacker: Node3D) -> void:
 # fists or gauntlets: punches (blunt) instead of cuts
 func _unarmed() -> bool:
 	return stats.weapon_kind in ["fists", "gauntlets"]
+
+# a whip in hand: LMB lashes (its own three-hit chain, WHIP_* below, reach 3.6 m and 4.2 m)
+func _whip() -> bool:
+	return stats.weapon_kind == "whip"
 
 # the damage type of the weapon in hand
 func _wtype() -> String:
@@ -1794,15 +1814,27 @@ const COMBO_HIT := [0.15, 0.15, 0.17, 0.3]
 const COMBO_PUSH := [1.3, 1.3, 2.0, 8.0]          # light hits nudge (so the next one still reaches), the finisher sends them
 const COMBO_LIFT := [0.0, 0.0, 0.0, 5.5]
 const COMBO_TILT := [0.35, -0.4, 0.15, 1.25]
+# the whip's chain of three: a quick lash right to left, one back, and a slower overhead crack. The reach is paid for: damage per second
+# is about 87% of a dagger's (whiptest.gd counts both); the third hit staggers and pulls a light monster 1.5 m toward you.
+const WHIP_MULT := [1.0, 1.1, 1.8]
+const WHIP_DUR := [0.40, 0.40, 0.70]
+const WHIP_HIT := [0.19, 0.19, 0.32]                 # the moment the lash is out at full length (and the blow lands)
+const WHIP_REACH := [3.6, 3.6, 4.2]                  # from the body's middle, past the monster's own radius
+const WHIP_ARC := 0.785                              # lashes 1 and 2 hit within 45 degrees each side of the aim; the third is a line
+const WHIP_LINE := 0.5                               # ... 0.5 m each side (plus the monster's radius)
+const WHIP_PULL := 1.5
 
 func _start_attack(air: bool, chained: bool) -> void:
 	var dash := sprint and hspeed() > RUN and st == GROUND and not chained
-	combo = (combo + 1) % 4 if (combo_t > 0.0 or chained) else 0
+	var whip := _whip()
+	combo = (combo + 1) % (3 if whip else 4) if (combo_t > 0.0 or chained) else 0
 	atk_queued = false
 	aim_hold = 0.0
 	atk_t = 0.0
 	atk_hit = false
 	atk_target = _pick_target()
+	if whip and atk_target == null:
+		_aim_art()                                         # nobody close: the lash goes where the crosshair points
 	if dash:
 		atk_kind = "dash"
 		atk_mult = 1.8
@@ -1820,6 +1852,14 @@ func _start_attack(air: bool, chained: bool) -> void:
 		atk_lift = 4.5                                     # keeps a juggled enemy up
 		atk_tilt = COMBO_TILT[combo]
 		velocity.y = maxf(velocity.y, 2.5)                 # hang in the air a moment
+	elif whip:
+		atk_kind = "finisher" if combo == 2 else "light"
+		atk_mult = WHIP_MULT[combo]
+		atk_dur = WHIP_DUR[combo]
+		atk_hit_at = WHIP_HIT[combo]
+		atk_push = 1.0 if combo < 2 else 0.0              # the third one pulls (_whip_strike), it does not push
+		atk_lift = 0.0
+		atk_tilt = 0.0
 	else:
 		atk_kind = "finisher" if combo == 3 else "light"
 		atk_mult = COMBO_MULT[combo]
@@ -1835,11 +1875,21 @@ func _start_attack(air: bool, chained: bool) -> void:
 	stats.sp -= 14.0 if dash else (12.0 if atk_kind == "finisher" else 7.0)
 	combat_t = 8.0
 	sprint = false
+	whip_k = -1
+	if whip:
+		whip_k = 2 if atk_kind == "finisher" else (0 if dash else combo % 2)
+		whip_cap = float(WHIP_REACH[whip_k]) + 0.4          # from the hand, which may be held back (the overhead): the tip still reaches a target at the edge
+		_whip_aim()
 	if _unarmed() and not dash:
 		_act("hook" if atk_kind == "finisher" else ["jab", "cross", "jab"][combo % 3])
+	elif whip and not dash:
+		_act("whip%d" % (whip_k + 1))
 	else:
 		_act("dash" if dash else ("finisher" if atk_kind == "finisher" else ["attack", "attack2", "attack3"][combo % 3]))
-	_snd("swing", -5.0, randf_range(0.95, 1.15) * (0.8 if atk_kind == "finisher" else 1.0))
+	if whip:
+		_snd("whip_whoosh", -4.0, randf_range(0.95, 1.1) * (0.85 if atk_kind == "finisher" else 1.0))
+	else:
+		_snd("swing", -5.0, randf_range(0.95, 1.15) * (0.8 if atk_kind == "finisher" else 1.0))
 	if air:
 		return
 	var dir := _attack_dir()
@@ -1847,6 +1897,8 @@ func _start_attack(air: bool, chained: bool) -> void:
 	if atk_target:                                         # close the gap to the target
 		var gap: float = global_position.distance_to(atk_target.global_position) - 1.1 - float(atk_target.radius)
 		lunge = clampf(gap * 5.0, 2.0, 10.0)
+		if whip:                                           # the lash has the reach: only a target out of it is closed on
+			lunge = clampf((gap + 1.1 - float(WHIP_REACH[whip_k]) + 0.4) * 5.0, 0.8, 8.0)
 	if dash:
 		lunge = 6.5
 	velocity.x += dir.x * lunge
@@ -1908,6 +1960,9 @@ func _strike() -> void:
 	if atk_kind == "shot":
 		_loose()
 		return
+	if whip_k >= 0 and _whip() and atk_kind in ["light", "finisher", "air", "dash"]:
+		_whip_strike()
+		return
 	var dir := _attack_dir()
 	var wide := atk_kind in ["finisher", "dash", "power_slash", "counter", "backstab"]
 	var short := atk_kind == "bash"
@@ -1945,6 +2000,68 @@ func _strike() -> void:
 		2.0 if wide else 1.75, 200.0 if wide else 150.0, atk_tilt)
 	if hits == 0 and atk_kind == "finisher":
 		shake = maxf(shake, 0.15)
+
+# where the lash goes: the target's middle (a little short of it), else the crosshair's way at the swing's reach
+func _whip_aim() -> void:
+	var from := global_position + Vector3.UP * 1.25
+	var t: Node3D = atk_target if atk_target and is_instance_valid(atk_target) and atk_target.alive() else lock_target
+	if t and is_instance_valid(t) and t.alive():
+		var c: Vector3 = t.global_position + Vector3.UP * float(t.spec.h) * 0.5
+		var d := c - from
+		whip_pt = c - d.normalized() * minf(float(t.radius) * 0.5, d.length() * 0.5)
+		return
+	var dir := _attack_dir()
+	if aim_hold > 0.0 and (aim_pt - from).length() > 3.0:
+		dir = (aim_pt - from).normalized()
+	whip_pt = from + dir * float(WHIP_REACH[maxi(whip_k, 0)])
+
+# is monster `m` in this lash's reach: an arc of 90 degrees out to 3.6 m (lashes 1 and 2), a narrow line out to 4.2 m (the third)
+func _whip_reaches(m: Node3D, dir: Vector3, k: int) -> bool:
+	var d: Vector3 = m.global_position - global_position
+	if absf(d.y) > 2.6:
+		return false
+	d.y = 0
+	var len := d.length()
+	var r := float(m.radius)
+	if len < 0.9:
+		return true
+	if len > float(WHIP_REACH[k]) + r:
+		return false
+	if k < 2:
+		return acos(clampf(dir.dot(d) / len, -1.0, 1.0)) <= WHIP_ARC + asin(clampf(r / len, 0.0, 1.0))
+	return dir.dot(d) > 0.0 and absf(dir.x * d.z - dir.z * d.x) <= WHIP_LINE + r
+
+# the moment the lash is out at full length: everything in its arc (or line) is hit; the third hit staggers what it hits and pulls the
+# light ones 1.5 m toward you (never through you); a snap flash at the tip, no blade trail
+func _whip_strike() -> void:
+	var dir := _attack_dir()
+	var k := whip_k
+	var hits := 0
+	for m in _monsters_near(float(WHIP_REACH[k]) + 4.0):
+		if not _whip_reaches(m, dir, k):
+			continue
+		_hit(m, atk_mult, atk_push, atk_lift, _wtype())
+		hits += 1
+		if k == 2 and m.alive() and not m.spec.get("big", false):
+			m.stagger = maxf(m.stagger, 0.9)
+			var d: Vector3 = global_position - m.global_position
+			d.y = 0
+			var dist: float = d.length()
+			var gap: float = clampf(dist - (RADIUS + float(m.radius) + 0.3), 0.0, WHIP_PULL)    # stops short of you
+			gap = _pull_room(m, d / maxf(dist, 0.01), gap)
+			if gap > 0.05:
+				m.velocity.x = d.x / dist * gap * 2.8                                     # a staggered monster slides to rest over about gap
+				m.velocity.z = d.z / dist * gap * 2.8
+	var tip := global_position + Vector3.UP * 1.3 + dir * float(WHIP_REACH[k])
+	if rig != null and rig.has_method("lash_tip") and rig.lash_tip() != Vector3.INF:
+		tip = rig.lash_tip()
+	_snd("whip_crack", -2.0 if k == 2 else -9.0, randf_range(0.95, 1.1) * (1.0 if k == 2 else 1.15))
+	if k == 2:
+		FX.flash(get_parent(), tip, Color(1.0, 0.95, 0.75), 0.9, 0.12)
+		FX.burst(get_parent(), tip, Color(1.0, 0.9, 0.6), 8, 3.0)
+		shake = maxf(shake, 0.2)
+	elif hits == 0:
+		FX.flash(get_parent(), tip, Color(1.0, 0.95, 0.8), 0.35, 0.08)
 
 # one blow landing on a monster: damage (a counter crits), knockback and launch, sparks, sound, hit-stop and shake
 func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", crit_bonus := 0.0) -> void:
@@ -2179,3 +2296,25 @@ func _try_mantle(dir: Vector3, reach: float) -> bool:
 	if crouched:
 		_set_crouch(false)
 	return true
+
+# how far of `gap` a monster can be pulled along `dir` (toward you): stops short of a wall and of an edge (no ground within a step below)
+func _pull_room(m: Node3D, dir: Vector3, gap: float) -> float:
+	var ss := get_world_3d().direct_space_state
+	var from: Vector3 = m.global_position + Vector3.UP * 0.6
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * (gap + float(m.radius) + 0.1), 1)
+	q.exclude = [get_rid()]
+	var hit := ss.intersect_ray(q)
+	if not hit.is_empty():
+		gap = maxf(from.distance_to(hit.position) - float(m.radius) - 0.1, 0.0)
+	var f := 1.0
+	while f > 0.0:                                         # the ground at the end of the slide must be about as high as here
+		var at: Vector3 = m.global_position + dir * gap * f + Vector3.UP * 0.6
+		var g := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 1.6, 1)
+		var gh := ss.intersect_ray(g)
+		var gy: float = World.height(at.x, at.z)                       # the open ground is the height field (no collider); decks and floors are colliders
+		if not gh.is_empty():
+			gy = maxf(gy, (gh.position as Vector3).y) if absf((gh.position as Vector3).y - m.global_position.y) < 0.5 else gy
+		if absf(gy - m.global_position.y) < 0.5:
+			return gap * f
+		f -= 0.34
+	return 0.0

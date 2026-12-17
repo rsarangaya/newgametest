@@ -25,7 +25,7 @@ const KINDS := {
 		"weapons": ["Goblin_Club", "Goblin_Knife"], "atk_speed": 1.0,                  # Sword_Attack lands its blow 0.40 s in, the strike moment below (45% of 0.9 s)
 		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
 	"skeleton": {"model": "skeleton", "h": 1.8, "lv": 5, "st": {"STR": 10, "VIT": 6}, "walk": 1.4, "run": 3.8, "sight": 13.0, "range": 1.8, "mult": 1.2,
-		"xp": 44, "money": 6, "res": {"pierce": 0.4, "slash": 0.15, "blunt": -0.4, "light": -0.5, "dark": 0.5}},
+		"xp": 44, "money": 6, "res": {"pierce": 0.4, "slash": 0.15, "blunt": -0.4, "light": -0.5, "dark": 0.5}, "bone": true},
 	"bat": {"model": "bat", "h": 0.55, "lv": 2, "st": {"STR": 5, "VIT": 2, "AGI": 12}, "walk": 2.5, "run": 5.0, "sight": 12.0, "range": 1.4, "mult": 0.8,
 		"xp": 16, "money": 1, "res": {"wind": -0.4, "earth": 0.5}, "fly": 2.2, "lift": 2.4},
 	"yeti": {"model": "yeti", "h": 4.4, "lv": 10, "st": {"STR": 22, "VIT": 30}, "walk": 1.5, "run": 4.2, "sight": 22.0, "range": 3.4, "mult": 1.7,
@@ -371,6 +371,12 @@ func _toon(n: Node) -> void:
 	const Toon := preload("res://scripts/toon.gd")
 	for mi in n.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
+		if spec.has("bone"):                            # the skeleton: bone with dark joints and sockets painted in the vertices, a warm shadow (see _bone_mesh)
+			m.mesh = _bone_mesh(m.mesh)
+			m.set_surface_override_material(0, Toon.mat(Color.WHITE, false, {"use_vcol": true, "shadow_tint": Vector3(0.34, 0.26, 0.26), "width": 1.6, "rim": 0.3, "spec": 0.0}))
+			m.visibility_range_end = 80.0 + spec.h * 15.0
+			m.visibility_range_end_margin = 5.0
+			continue
 		for s in m.mesh.get_surface_count():
 			if spec.has("vcol"):                       # colours painted in the vertices; a few shared materials differing in skin shade
 				m.set_surface_override_material(s, Toon.mat(Color.WHITE, false, {"use_vcol": true, "vcol_tint": skin_tint, "width": 1.6, "rim": 0.4}))
@@ -1231,3 +1237,41 @@ func _ally_strike() -> void:
 		f.foe_t = FOE_SECS
 	if player.has_method("_snd"):
 		player._snd("hit", -9.0, 1.15)
+
+# the skeleton's mesh with colours in its vertices: warm bone, darker where two bones share a vertex (the joints: neck, shoulders, elbows,
+# hips, knees: the skin weights say where), darker still in the eye sockets and under the cheekbones. One shared mesh for all skeletons.
+static var bone_mesh: ArrayMesh = null
+static func _bone_mesh(src: Mesh) -> Mesh:
+	if bone_mesh != null:
+		return bone_mesh
+	var arr: Array = src.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var w = arr[Mesh.ARRAY_WEIGHTS]
+	var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var top := src.get_aabb().end.y
+	var bot := src.get_aabb().position.y
+	var cols := PackedColorArray()
+	cols.resize(v.size())
+	var per: int = (w as PackedFloat32Array).size() / maxi(v.size(), 1) if w != null else 0
+	var bone := Color("e3d3b0")
+	var joint := Color(0.33, 0.25, 0.19)
+	var socket := Color(0.07, 0.05, 0.05)
+	for i in v.size():
+		var mx := 1.0
+		if per > 0:
+			mx = 0.0
+			for k in per:
+				mx = maxf(mx, (w as PackedFloat32Array)[i * per + k])
+		var c := bone.lerp(joint, clampf((1.0 - mx) * 3.2, 0.0, 1.0))
+		c = c.darkened(clampf(0.22 - nrm[i].y * 0.4, 0.0, 0.5))     # painted light and shade: undersides dark, tops pale
+		for eye in [Vector3(-0.3, 4.58, 0.62), Vector3(0.3, 4.58, 0.62), Vector3(0.0, 4.22, 0.64)]:   # the sockets and the nose, in the head's own space
+			var r: float = 0.22 if eye.y > 4.4 else 0.1
+			c = c.lerp(socket, smoothstep(r, r * 0.45, v[i].distance_to(eye)))
+		if v[i].z > 0.2 and v[i].y > 3.84 and v[i].y < 3.94 and absf(v[i].x) < 0.45:               # the gap between jaw and cheek
+			c = c.lerp(socket, 0.85)
+		cols[i] = Color(c.r, c.g, c.b, 0.0)
+	arr[Mesh.ARRAY_COLOR] = cols
+	var nm := ArrayMesh.new()
+	nm.add_surface_from_arrays(src.surface_get_primitive_type(0), arr)
+	bone_mesh = nm
+	return nm

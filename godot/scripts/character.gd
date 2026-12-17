@@ -17,6 +17,8 @@ const TOON_BLEND := preload("res://shaders/toon_blend.gdshader")
 const Armour := preload("res://scripts/armour.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Settings := preload("res://scripts/settings.gd")
+const World := preload("res://scripts/world.gd")
+const Lash := preload("res://scripts/lash.gd")
 
 const UAL := preload("res://assets/anim/ual_standard.glb")
 const UAL2 := preload("res://assets/anim/ual2_standard.glb")      # Library 2 (free tier): sword combo, block, shield, knockback, chores
@@ -30,6 +32,7 @@ const ACTIONS := {
 	"whirl": ["Sword_Regular_C", 2.0, 0.5], "cry": ["Idle_Rail_Call", 1.6, 0.55],
 	"roll": ["Roll", 2.5, 0.85], "hit": ["Hit_Chest", 1.4, 0.6], "spell": ["Spell_Simple_Shoot", 1.3, 0.8],
 	"aim": ["Pistol_Aim_Neutral", 1.0, 0.9], "draw": ["Pistol_Aim_Neutral", 2.0, 0.9], "cast": ["Sword_Idle", 1.0, 0.33], "bowhit": ["Sword_Idle", 1.0, 0.27], "shoot": ["Pistol_Shoot", 1.4, 0.7], "throw": ["Spell_Simple_Shoot", 1.6, 0.7],
+	"whip1": ["Sword_Regular_A", 1.15, 0.9], "whip2": ["Sword_Regular_B", 1.35, 0.9], "whip3": ["Sword_Attack", 1.3, 0.8],
 	"jab": ["Punch_Jab", 1.6, 0.75], "cross": ["Punch_Cross", 1.6, 0.75], "hook": ["Melee_Hook", 1.3, 0.8],
 	"death": ["Death01", 1.0, 99.0], "interact": ["Interact", 1.2, 0.8], "talk": ["Idle_Talking", 1.0, 0.0],
 }
@@ -101,7 +104,7 @@ var roll_tail := false              # the roll's travel is over but the get-up i
 var post_roll := false              # the next locomotion clip fades in quickly (the hand-over from a roll)
 var cur_act := ""                   # the action whose clip is playing (see ACTIONS)
 # swings whose clip outlasts the driver's lockout (the finisher and the spin: 1.17 s of clip against 0.72 s / 0.55 s)
-const SWINGS := ["finisher", "heavy", "attack", "attack2", "attack3", "dash"]
+const SWINGS := ["finisher", "heavy", "attack", "attack2", "attack3", "dash", "whip1", "whip2", "whip3"]
 var air_t := 0.0
 var was_air := false
 var was_proc := false               # last frame was a procedural pose (slide, climb, mantle)
@@ -281,6 +284,7 @@ const SLOT_TURN := Basis(Vector3(1, 0, 0), PI * 0.5)   # the slot's own turn: mo
 const HOLD_R := {
 	"sword": [Vector3(0.839, -0.494, 0.229), 0.0], "sword_2": [Vector3(0.839, -0.494, 0.229), 0.0],
 	"dagger": [Vector3(0.839, -0.494, 0.229), 0.0], "dagger_2": [Vector3(0.839, -0.494, 0.229), 0.0],
+	"whip": [Vector3(0.839, -0.494, 0.229), 0.0],                # the handle forward and a little up; the lash hangs from its tip (lash.gd)
 	"claymore": [Vector3(0.77, -0.634, 0.069), 0.12],           # the grip is a hand above the pommel
 	"axe_small": [Vector3(0.839, -0.494, 0.229), -0.05], "axe_double": [Vector3(0.839, -0.494, 0.229), -0.15],
 	"hammer_small": [Vector3(0.839, -0.494, 0.229), 0.05],
@@ -303,8 +307,10 @@ func _gear() -> void:
 	var o = driver.get("offhand_model")
 	var ws: String = str(w) if w != null else ""          # townsfolk carry nothing unless given something
 	var os_: String = str(o) if o != null else ""
-	if ws != weapon_now:
+	var lk := str(driver.get("weapon_look_key")) if driver.get("weapon_look_key") != null else ""     # the piece (a whip's colours)
+	if ws != weapon_now or lk != look_now:
 		weapon_now = ws
+		look_now = lk
 		_fill(sword, ws)
 	if os_ != offhand_now:
 		offhand_now = os_
@@ -336,18 +342,108 @@ func _fill(slot: Node3D, model: String) -> void:
 		sword_model = m
 		m.set_meta("hold", [m.basis, m.position, float(hold[1]) if hold.size() == 2 else 0.0])
 		tip_local = _head_of(m, model)
+		if model == "whip":
+			_lash_make()
+			lash.set_colors(_whip_look("lash", Color(0.55, 0.36, 0.2)))
+			if coil != null:
+				coil.mesh = Lash.coil_mesh(lash.base_col, _whip_look("handle", Color(0.42, 0.27, 0.15)))
 	for mi in m.find_children("*", "MeshInstance3D", true, false):    # cel-shade like everything else
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		for s in mesh.get_surface_count():
 			var src = mesh.surface_get_material(s)
 			var col: Color = src.albedo_color if src is StandardMaterial3D else Color.WHITE
 			var tex = src.albedo_texture if src is StandardMaterial3D else null
-			var tm: ShaderMaterial = Toon.mat(col, true, {"width": 1.0, "spec": 0.8, "rim": 0.5})
+			if model == "whip" and slot == sword:
+				col = _whip_colour(str(src.resource_name), col)
+			var mo := {"width": 1.0, "spec": 0.8, "rim": 0.5}
+			if model == "whip" and slot == sword and str(src.resource_name) in ["wrap", "strap", "metal"]:
+				mo["outline"] = false                       # the small parts: no ink pass (fewer draws)
+			var tm: ShaderMaterial = Toon.mat(col, model != "whip", mo)
 			if tex:
 				tm = tm.duplicate()                       # Toon.mat is shared (cached): textured copies get their own
 				tm.set_shader_parameter("use_tex", true)
 				tm.set_shader_parameter("albedo_tex", tex)
 			(mi as MeshInstance3D).set_surface_override_material(s, tm)
+		if model == "whip" and slot == sword:
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # a handle in the hand: no shadow draws
+
+# ── the whip: the handle is a model (whip.glb), the lash is drawn each frame by lash.gd from the handle's tip ─────────
+# The driver (player.gd) says when a lash is thrown: whip_k (0 right to left, 1 left to right, 2 overhead; -1 none) with the swing's
+# atk_t / atk_hit_at / atk_dur, the point it goes for (whip_pt) and the longest it may get (whip_cap). Sheathed, a small coil sits on
+# the right hip instead. In first person the whole character is hidden (cam.gd), lash and coil with it.
+const COIL_AT := Vector3(-0.27, -0.04, 0.0)         # the sheathed coil, in the hips bone's space
+const WHIP_SWINGS := ["light", "finisher", "air", "dash"]
+var lash = null
+var coil: MeshInstance3D = null
+var look_now := ""
+
+func _lash_make() -> void:
+	if lash != null:
+		return
+	lash = Lash.new()
+	lash.setup(self)
+	if skel.find_bone("Hips") >= 0:
+		var hatt := BoneAttachment3D.new()
+		hatt.bone_name = "Hips"
+		skel.add_child(hatt)
+		coil = MeshInstance3D.new()
+		coil.material_override = Toon.mat(Color.WHITE, false, {"use_vcol": true, "rim": 0.25, "width": 1.0})
+		coil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		coil.position = COIL_AT
+		coil.visible = false
+		hatt.add_child(coil)
+
+func _whip_look(key: String, def: Color) -> Color:
+	var wl = driver.get("weapon_look")
+	if wl is Dictionary and (wl as Dictionary).has(key):
+		return (wl as Dictionary)[key]
+	return def
+
+# the handle model's materials ("leather", "wrap", "strap", "metal"): the gear piece's handle colour, darker where it is wrapped
+func _whip_colour(mat_name: String, col: Color) -> Color:
+	var hc := _whip_look("handle", Color(0.42, 0.27, 0.15))
+	match mat_name:
+		"leather":
+			return hc
+		"wrap":
+			return hc.darkened(0.45)
+		"strap":
+			return hc.darkened(0.3)
+	return col
+
+# where the lash ends now (world), INF when no lash is out
+func lash_tip() -> Vector3:
+	if lash == null or lash.hidden:
+		return Vector3.INF
+	return lash.tip()
+
+func _floor_at(x: float, z: float) -> float:
+	# the floor under the feet; the height field only where it is a little above them (uphill) - on a deck, steps or in a room it is not the floor
+	var f := global_position.y - 0.02
+	if driver.get("outside_spot") == null:
+		f = maxf(f, minf(World.height(x, z), global_position.y + 0.5))
+	return f
+
+func _lash(dt: float) -> void:
+	if lash == null:
+		return
+	var has: bool = weapon_now == "whip" and sword_model != null and is_instance_valid(sword_model) and is_visible_in_tree()
+	var out: bool = has and sword.visible
+	if coil != null:
+		coil.visible = has and not sword.visible
+	if out == lash.hidden:
+		lash.show_it(out)
+	if not out:
+		return
+	var m := sword_model
+	var hb: Transform3D = skel.get_bone_global_pose(idx["hand.R"])          # the slot rides the bone a frame late: use the bone's pose now
+	var rt: Transform3D = skel.global_transform * hb * sword.transform * m.transform
+	var st := {}
+	var wk = driver.get("whip_k")
+	if wk != null and int(wk) >= 0 and float(driver.get("atk_t")) >= 0.0 and str(driver.get("atk_kind")) in WHIP_SWINGS:
+		st = {"t": float(driver.get("atk_t")), "kind": int(wk), "hit_at": float(driver.get("atk_hit_at")), "dur": float(driver.get("atk_dur")),
+			"pt": driver.get("whip_pt"), "cap": float(driver.get("whip_cap")), "fwd": -global_basis.z}
+	lash.step(dt, rt * tip_local, rt.basis.y.normalized(), _floor_at, global_position, st)
 
 # A casting weapon's source of magic. The head of the model in the right hand (its +Y end: staff top, wand tip, mace head; the
 # middle of the tome), found from the meshes' bounds in the model's own space, so every model needs no hand-placed marker.
@@ -1243,6 +1339,7 @@ func _process(dt: float) -> void:
 		if guard > 0.01 and not offhand_now.begins_with("shield"):    # sword-only guard (Sword_Block is a quick low deflection, not a held guard)
 			var jolt := float(driver.get("block_flash")) if driver.get("block_flash") != null else 0.0
 			_overlay(GUARD, guard, Vector3(-0.35 * jolt, 0, 0))
+		_lash(dt)
 		return
 	was_proc = true
 	ap.active = false
@@ -1253,6 +1350,7 @@ func _process(dt: float) -> void:
 		cur[key] = (cur.get(key, Vector3.ZERO) as Vector3).lerp(tgt, k)
 	hips_y = lerpf(hips_y, pose.get("_y", 0.0), k)
 	_apply()
+	_lash(dt)
 
 # target angles for this frame
 func _pose(dt: float, stn: int, v: Vector3, hs: float, turn: float) -> Dictionary:

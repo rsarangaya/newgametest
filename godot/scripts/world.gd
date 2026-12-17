@@ -54,6 +54,7 @@ const ROADS := [
 const RIVER := [Vector2(110, 52), Vector2(98, 67), Vector2(72, 77), Vector2(42, 80), Vector2(14, 81), Vector2(-14, 82), Vector2(-46, 80),
 	Vector2(-80, 77), Vector2(-112, 82), Vector2(-146, 90), Vector2(-180, 92), Vector2(-214, 96)]
 const BRIDGE := Vector2(0, 82)
+const BRIDGE_Y := 0.8                           # the levelled ground at the bridge (the deck is above it: outskirts.gd)
 # monster camps: kind, centre, count (levels rise with the distance from the town: slimes by the fields, wolves at the forest edge,
 # goblins, skeletons and bats round the ruins and the cave, the yeti alone in the far southern meadow)
 const CAMPS := [["slime", Vector2(56, 153), 5], ["slime", Vector2(-30, 152), 4], ["wolf", Vector2(-20, -116), 3], ["goblin", Vector2(138, -24), 4],
@@ -131,7 +132,7 @@ static func ensure() -> void:
 			var h := maxf(3.2 + 2.8 * a + 0.8 * b, 1.0)
 			h = lerpf(h, 1.2 + 0.15 * b, rect_mask(x, z, FARM_C, FARM_H, 16.0))        # the farmland is nearly level
 			h = lerpf(h, 0.0, 1.0 - smoothstep(TOWN_FLAT, TOWN_FLAT + 26.0, r))         # the town is flat
-			h = lerpf(h, 0.8, rect_mask(x, z, BRIDGE, Vector2(10.0, 24.0), 12.0))       # level ground at the bridge
+			h = lerpf(h, BRIDGE_Y, rect_mask(x, z, BRIDGE, Vector2(10.0, 24.0), 12.0))       # level ground at the bridge
 			h += 3.0 * bump(Vector2(x, z).distance_to(MILL), 4.0, 14.0)
 			h += 3.2 * bump(Vector2(x, z).distance_to(MOUND), 9.0, 16.0)
 			h += 13.0 * bump(Vector2(x, z).distance_to(RUINS), 10.0, 36.0)
