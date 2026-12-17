@@ -25,3 +25,17 @@ static func mat(col: Color, box: bool = false, opts: Dictionary = {}) -> ShaderM
 		m.next_pass = o
 	cache[key] = m
 	return m
+
+# the furred coat of the wolf (shaders/fur.gdshader), with the same ink outline as everything else
+static func fur(width := 2.2) -> ShaderMaterial:
+	var key := "fur" + str(width)
+	if cache.has(key):
+		return cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/fur.gdshader")
+	var o := ShaderMaterial.new()
+	o.shader = OUTLINE
+	o.set_shader_parameter("width_px", width)
+	m.next_pass = o
+	cache[key] = m
+	return m

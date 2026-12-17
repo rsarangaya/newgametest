@@ -676,10 +676,10 @@ func saves() -> void:
 	p.inv.box_add("yeti_fur", 777)
 	p.inv.box_seen = true
 	p.quick = "potion_hp"
-	check(SaveGame.VERSION == 7, "the save version is 7")
+	check(SaveGame.VERSION == 8, "the save version is 8")
 	check(SaveGame.save(p), "saving works")
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.PATH))
-	check(int(d.version) == 7 and d.has("bag") and d.quick == "potion_hp", "the file has the bag and the quick slot")
+	check(int(d.version) == 8 and d.has("bag") and d.quick == "potion_hp", "the file has the bag and the quick slot")
 	p.inv.clear()
 	p.quick = ""
 	check(SaveGame.load_into(p), "loading works")

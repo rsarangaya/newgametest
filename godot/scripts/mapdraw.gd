@@ -26,7 +26,7 @@ const ATLAS := 512
 const RING_AT := Vector2(0, 208)               # the ring's square in the atlas
 const RING_PX := 288.0
 const RING_HOLE := 130.0                       # the radius of the ring texture's hole (the map shows through it)
-const ICONS := ["guild", "shop", "inn", "smithy", "church", "gate", "board", "claw", "quest", "ruins", "cave", "forest", "coast", "arrow", "map", "seal", "tick", "claw_big"]
+const ICONS := ["guild", "shop", "inn", "smithy", "church", "gate", "board", "claw", "quest", "ruins", "cave", "forest", "coast", "arrow", "map", "seal", "tick", "claw_big", "partner"]
 
 const INK := Color(0.19, 0.12, 0.08)
 const CREAM := Color(0.97, 0.92, 0.78)
@@ -547,6 +547,13 @@ func _icon(cv: Node2D, id: String, c: Vector2) -> void:
 			for k in 3:
 				var o := (k - 1) * 0.5
 				cv.draw_colored_polygon(_pts(c, S, [Vector2(o - 0.42, -0.95), Vector2(o - 0.1, -0.95), Vector2(o + 0.4, 0.95), Vector2(o + 0.28, 0.95), Vector2(o - 0.3, -0.2)]), Color(0.95, 0.24, 0.18))
+		"partner":                                              # the Tamer's partner: a green disc with a paw
+			cv.draw_circle(c + Vector2(0, 1.0), R + 1.0, Color(0, 0, 0, 0.3))
+			cv.draw_circle(c, R, Color(0.08, 0.22, 0.10))
+			cv.draw_arc(c, R - 1.0, 0.0, TAU, 28, Color(0.45, 0.85, 0.40), 1.8, true)
+			cv.draw_circle(c + Vector2(0, 0.28) * S, 0.5 * S, Color(0.6, 0.95, 0.5))
+			for k in 4:
+				cv.draw_circle(c + Vector2(-0.62 + k * 0.41, -0.42 - (0.2 if k == 1 or k == 2 else 0.0)) * S, 0.2 * S, Color(0.6, 0.95, 0.5))
 		"quest":
 			cv.draw_circle(c + Vector2(0, 1.2), R + 1.0, Color(0, 0, 0, 0.28))
 			cv.draw_circle(c, R, Color(0.50, 0.34, 0.08))

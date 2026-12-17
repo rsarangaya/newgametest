@@ -34,7 +34,7 @@ const COLORS := {
 }
 # the element of each magic art (colour and chant)
 const ELEMENTS := {"fire_bolt": "fire", "ice_lance": "ice", "thunder": "lightning", "heal": "heal", "barrier": "barrier",
-	"holy_smite": "light", "ki_blast": "ki"}
+	"holy_smite": "light", "ki_blast": "ki", "tame": "heal", "beast_heal": "heal"}
 
 # a line per circle (tier 3 and up), original words: the first line is the first circle, and so on
 const CHANTS := {

@@ -7,6 +7,8 @@ extends SceneTree
 # Run: godot --path godot --quit-after 4000 -s res://tests/perfbench.gd -- <dir> [spot ...] [ab:<name> ...]
 #   spots: square gate bridge meadow forest fight spell (all when none is named)
 #   armour:<set>[+<cloak>]: wear that full set (linen hide chain scale iron steel) and cloak (cloak wayfarer mantle) during the run, e.g. armour:steel+wayfarer
+#   wolf: one more wild wolf in the fight spot (the reference for what a partner costs there)
+#   partner / tamer: play as a Tamer, with a wolf partner out (partner) or without (tamer), e.g. square fight partner
 #   ab:    hud (the HUD parts one by one at the square), bag (the bag window), post (the screen pass), all of them with "ab"
 const Monster := preload("res://scripts/monster.gd")
 const World := preload("res://scripts/world.gd")
@@ -182,6 +184,15 @@ func run_spot(name: String) -> void:
 			m.stats.full()
 			m.state = "chase"
 			holders.append(m)
+		if "wolf" in args:                                     # one more wild wolf in the fight: what a partner is measured against
+			var wm: Node3D = Monster.new()
+			main.add_child(wm)
+			wm.setup("wolf", p.global_position + Vector3(0.0, 0, 5.0), 77)
+			wm.player = p
+			wm.stats.base.VIT = 400
+			wm.stats.full()
+			wm.state = "chase"
+			holders.append(wm)
 		Input.action_press("attack")
 		each = func(i: int) -> void:
 			if i % 20 == 0:
@@ -446,6 +457,8 @@ func _run() -> void:
 	hud.set_process(false)
 	main.add_child(hudcall)
 	var pairs: Array = [[hud.ui, hud._draw_ui], [hud.lock_ui, hud._draw_lock], [hud.map_marks, hud._draw_marks], [hud.map_ring, hud._draw_ring]]
+	if hud.get("aim_ui") != null:
+		pairs.append([hud.aim_ui, hud._draw_aim])
 	if hud.get("ui_act") != null:                                  # the canvas split of the frame-rate pass
 		pairs.append([hud.ui_bars, hud._draw_bars])
 		pairs.append([hud.ui_act, hud._draw_act])
@@ -466,6 +479,14 @@ func _run() -> void:
 	hud.hint_t = 0.0
 	p.stats.set_class("swordsman")
 	p.equip_class()
+	if "partner" in args or "tamer" in args:                    # a Tamer (with a level-6 wolf partner out for "partner", a tough one so it never faints)
+		p.stats.set_class("tamer")
+		p.equip_class()
+		if "partner" in args:
+			p.partner_data = {"kind": "wolf", "level": 6, "xp": 0, "hp": 99999.0, "seed": 7, "faint": -1.0}
+			p.partner_sync()
+			p.partner.stats.base.VIT = 400
+			p.partner.stats.full()
 	var all := args.is_empty()
 	say("perfbench %s" % Time.get_datetime_string_from_system())
 	var names := ["square", "gate", "bridge", "meadow", "forest", "fight", "spell"]

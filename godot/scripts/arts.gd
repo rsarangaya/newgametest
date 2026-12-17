@@ -77,7 +77,21 @@ const ARTS := {
 	"counter_stance": {"name": "Counter Stance", "class": "monk", "slot": 3, "sp": 10, "mp": 0, "cd": 7.0,
 		"desc": "Turn the next blow aside and hit back with a critical hook.",
 		"text": "Wait for the blow: it is turned aside and answered with a crushing hook (critical)."},
+	# Tamer (one partner at a time; tamer.gd has the rules, monster.gd the partner)
+	"tame": {"tier": 1, "cast": 1.2, "name": "Tame", "class": "tamer", "slot": 1, "sp": 0, "mp": 15, "cd": 4.0,
+		"desc": "Calm a weakened monster and make it your partner.",
+		"text": "Calm the monster you are locked on to or aiming at (within 7 m, at most 2 levels above you): it becomes your partner at once if it is at 35% HP or less. Not on bosses."},
+	"command": {"name": "Command", "class": "tamer", "slot": 2, "sp": 10, "mp": 0, "cd": 3.0,
+		"desc": "Send your partner at an enemy, or call it back.",
+		"text": "Your partner goes for the enemy you are locked on to or aiming at (within 25 m) with +30% damage for 6 s. With none there, it comes back to heel."},
+	"beast_heal": {"tier": 1, "name": "Beast Heal", "class": "tamer", "slot": 3, "sp": 0, "mp": 14, "cd": 8.0,
+		"desc": "Heal your partner, or wake it if it has fainted.",
+		"text": "Restore 45% of your partner's HP. A fainted partner stands up at once with half its HP."},
 }
+
+# the cast time an art sets itself, in seconds (0: the tier's own)
+static func cast_of(id: String) -> float:
+	return float(ARTS.get(id, {}).get("cast", 0.0))
 
 # the hotbar for a class: the arts of every class in its line, three per class (a Monk has the Acolyte's three on 1-3 and its
 # own on 4-6). Each entry is [id, data], or [name, {"todo": true}] for arts not built yet (names from classes.gd).

@@ -751,10 +751,10 @@ func saves() -> void:
 	var hp_full: float = p.stats.hp
 	var worn: Dictionary = p.eq.to_dict()
 	var cnt := census(p.inv, p.eq)
-	check(SaveGame.VERSION == 7, "the save version is 7")
+	check(SaveGame.VERSION == 8, "the save version is 8")
 	check(SaveGame.save(p), "saving works")
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.PATH))
-	check(int(d.version) == 7 and d.has("equip") and d.equip.main == "yew_longbow", "the file has the gear worn")
+	check(int(d.version) == 8 and d.has("equip") and d.equip.main == "yew_longbow", "the file has the gear worn")
 	p.eq.clear()
 	p.inv.clear()
 	p.refresh_gear()

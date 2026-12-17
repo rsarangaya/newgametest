@@ -77,6 +77,7 @@ const Inventory := preload("res://scripts/inventory.gd")
 const Items := preload("res://scripts/items.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Equipment := preload("res://scripts/equipment.gd")
+const Tamer := preload("res://scripts/tamer.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
@@ -127,7 +128,7 @@ var aim_hold := 0.0                     # seconds an aimed art keeps its aim (se
 var aim_pt := Vector3.ZERO              # where the crosshair pointed then, and the ray that found it
 var aim_ray := Vector3.FORWARD
 var aim_mon: Node3D = null              # the monster the aim assist snapped to (set by _aim_point)
-const AIMED_ARTS := ["fire_bolt", "ice_lance", "thunder", "holy_smite", "charged_shot", "multishot", "ki_blast"]
+const AIMED_ARTS := ["fire_bolt", "ice_lance", "thunder", "holy_smite", "charged_shot", "multishot", "ki_blast", "tame", "command"]
 var atk_target: Node3D = null          # who this swing goes for (lock-on or the one in front)
 var bow_draws := 0                     # counts draws begun and arrows loosed (character.gd pulls the string and shows the release by them)
 var bow_loosed := 0
@@ -179,6 +180,18 @@ var money := 0
 var cash_add := 0
 var cash_t := 0.0
 var hurt_t := 9.0
+# the Tamer's partner (tamer.gd): the node when it is out in the world, and the data that is saved (it also rests there while the class is
+# outside the Tamer line); what the partner fights comes from the last monster the player hit and the last one that hit the player
+var partner: Node3D = null
+var partner_data: Dictionary = {}
+var partner_t := 0.0
+var tame_target: Node3D = null         # Tame: who the cast is on
+var tame_swap_t := 0.0                 # seconds left to confirm letting the partner go for a new one
+var cmd_target: Node3D = null          # Command: who it was sent after (null: heel)
+var last_hit: Node3D = null
+var last_hit_t := -99.0
+var last_hurter: Node3D = null
+var last_hurter_t := -99.0
 const BONUS := {"SLIDE": 5, "SLIDE JUMP": 10, "MANTLE": 10, "CLIMB": 5, "WALL KICK": 25, "LAUNCH": 15}
 
 func _ready() -> void:
@@ -234,6 +247,10 @@ func respawn() -> void:
 	combat_t = 0.0                             # sword sheathed
 	lock_target = null
 	_set_crouch(false)
+	if Tamer.valid(partner):                   # the partner comes along, healed
+		partner.get_up(1.0)
+		partner.stats.hp = partner.stats.max_hp()
+		partner.warp_to_player(true)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if OS.is_debug_build() and e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F8:     # dev only: cast every spell at tier 1..6
@@ -306,6 +323,7 @@ func _physics_process(dt: float) -> void:
 			money = int(money * 0.9)
 			respawn()
 		return
+	_partner_tick(dt)
 	_combat(dt)
 	jump_buf -= dt
 	land_clock += dt
@@ -568,6 +586,8 @@ func gain_xp(n: int, coins: int, at: Vector3) -> void:
 	play.kills += 1
 	FX.popup(get_parent(), at, "+%d XP" % n + ("   +%d G" % coins if coins > 0 else ""), Color(0.55, 0.9, 1.0), 0.9)
 	var ups: int = stats.gain_xp(n)
+	if Tamer.valid(partner):
+		partner.gain_pxp(n)                                  # the partner gets the same XP while it is up, up to your level
 	if ups > 0:
 		event("LEVEL UP")
 		_snd("levelup")
@@ -583,6 +603,7 @@ func equip_class() -> void:
 	if inv.box_total() > before:
 		system("Your bag is full: some gear went to the Item Box")
 	refresh_gear()
+	partner_sync()
 
 # stats and the hands from what is worn (the models show at once, also right after loading)
 func refresh_gear() -> void:
@@ -686,6 +707,9 @@ func use_quick() -> String:
 func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) -> void:
 	if dead_t >= 0.0:
 		return
+	if attacker != null:
+		last_hurter = attacker                             # the partner goes for whatever hits you
+		last_hurter_t = Time.get_ticks_msec() * 0.001
 	if counter_stance_t > 0.0:                         # Parry Counter: braced, the blow is turned and answered
 		_counter(attacker)
 		return
@@ -754,6 +778,55 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		FX.popup(get_parent(), global_position + Vector3.UP * 1.4, str(int(dmg)), Color(1.0, 0.35, 0.3), 1.0)   # at the shoulder: higher floats off screen
 	if stats.hp <= 0.0:
 		_die()
+
+# ── the Tamer's partner ──
+
+func _partner_tick(dt: float) -> void:
+	tame_swap_t -= dt
+	partner_t -= dt
+	if partner_t > 0.0:
+		return
+	partner_t = 0.25
+	partner_sync()
+
+# the partner is out in the world while the class is in the Tamer line; otherwise it rests (kept in partner_data and the save) and comes back
+# when a Tamer is played again. Inside a building the node waits outside (interior.gd hides it with the rest of the world).
+func partner_sync() -> void:
+	if partner_data.is_empty() and not Tamer.valid(partner):
+		return
+	if not Tamer.line(stats.cls):
+		if Tamer.valid(partner):
+			partner_data = Tamer.snapshot(partner)
+			partner.remove_from_group("allies")
+			partner.queue_free()
+		partner = null
+		return
+	if not Tamer.valid(partner) and outside_spot == null and dead_t < 0.0 and get_parent() != null and Tamer.data_ok(partner_data):
+		partner = Tamer.spawn(self, partner_data)
+
+# what is saved: the node's state, else the resting data
+func partner_snapshot() -> Dictionary:
+	if Tamer.valid(partner):
+		partner_data = Tamer.snapshot(partner)
+	return partner_data
+
+# for the HUD's partner frame: {} when there is none to show (no partner, or the class is outside the Tamer line)
+func partner_view() -> Dictionary:
+	if partner_data.is_empty() or not Tamer.line(stats.cls):
+		return {}
+	if Tamer.valid(partner):
+		return {"kind": partner.kind, "level": int(partner.stats.level), "hp": partner.stats.hp, "max": partner.stats.max_hp(),
+			"fainted": partner.fainted, "left": maxf(Tamer.FAINT_SECS - partner.faint_t, 0.0) if partner.fainted else 0.0}
+	var d := partner_data
+	var mx := Tamer.max_hp_of(str(d.kind), int(d.level))
+	var fa := float(d.get("faint", -1.0)) >= 0.0
+	return {"kind": str(d.kind), "level": int(d.level), "hp": float(d.get("hp", mx)), "max": mx, "fainted": fa,
+		"left": maxf(Tamer.FAINT_SECS - float(d.get("faint", 0.0)), 0.0) if fa else 0.0}
+
+# the partner stands beside the player again (coming out of a building)
+func partner_rejoin() -> void:
+	if Tamer.valid(partner):
+		partner.warp_to_player(false)
 
 func _monsters_near(r: float) -> Array:
 	var out: Array = []
@@ -968,6 +1041,13 @@ func _use_art(slot: int) -> void:
 		system("%s needs a class weapon in hand: %s" % [a.name, ", ".join(kinds.slice(0, 4))])
 		_snd("ui_back", -6.0)
 		return
+	if id in ["tame", "command", "beast_heal"]:                         # the Tamer's arts say no before anything is spent
+		var why := Tamer.check(self, id)
+		if why != "":
+			FX.popup(get_parent(), global_position + Vector3.UP * 2.0, why, Color(0.85, 0.9, 0.8), 1.0)
+			system(why)
+			_snd("ui_back", -6.0)
+			return
 	var mp_need: float = float(a.mp) * stats.mp_cost()
 	if stats.sp < float(a.sp) or stats.mp < mp_need:
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "Not enough %s" % ("MP" if stats.mp < mp_need else "stamina"), Color(0.7, 0.75, 0.85), 0.8)
@@ -983,6 +1063,8 @@ func _use_art(slot: int) -> void:
 	aim_hold = 0.0
 	if id in AIMED_ARTS:                         # bolts, arrows and ground spells go where the crosshair is, not where the body faces
 		_aim_art()
+	if id == "tame":
+		atk_target = tame_target                 # the locked one first (Tamer.check), not the lock-on-only rule above
 	FX.popup(get_parent(), global_position + Vector3.UP * 2.3, a.name, Color(1.0, 0.85, 0.45), 1.0)
 	var tier := Magic.tier_of(a, tier_override)
 	if tier > 0:                                 # magic: the tier sets the circles, the cast time and the chant
@@ -1061,6 +1143,9 @@ func _use_art(slot: int) -> void:
 			_art_swing("stance", 0.0, 1.0, 99.0, 0.0, 0.0, 0.0, "", 0.0)
 			counter_stance_t = 1.0
 			FX.ring(get_parent(), global_position, Projectile.COLORS.ki, 1.8, 0.4)
+		"command":
+			_art_swing("cast", 0.0, 0.4, 99.0, 0.0, 0.0, 0.0, "interact", 0.0)
+			Tamer.command(self)
 
 # where a spell comes from: the head of the staff (wand, mace, tome) in hand, else the hand
 func _cast_from() -> Vector3:
@@ -1080,14 +1165,22 @@ func _cast_move() -> float:
 # the press of a magic art: pay was taken; the pose, the circles and the chant start, and the spell goes off after the tier's cast time
 func _begin_cast(id: String, tier: int, mp_spent: float) -> void:
 	var ct := Magic.cast_time(tier, chant_omission())
+	if Arts.cast_of(id) > 0.0:
+		ct = Arts.cast_of(id)                            # Tame: a slow, calm cast whatever its tier
 	var el := Magic.element_of(id)
 	_art_swing("cast", 0.0, ct + 0.28, 99.0, 0.0, 0.0, 0.0, "spell", 0.0)
 	if id in AIMED_ARTS:
 		aim_hold = ct + 0.8                              # keep facing the aim through the cast
-	var point := global_position if id in Magic.SELF_ARTS else _spell_point(7.0)
+	var point := _art_point(id)
 	cast = {"id": id, "tier": tier, "t": 0.0, "ct": ct, "mp": mp_spent, "elem": el, "said": 0, "point": point}
 	cast.circles = Magic.begin(self, tier, el, ct, point)
 	cast.runes = Magic.runes(self, Magic.color_of(el), ct) if tier >= 6 else null
+
+# where the circles and the flash of a magic art go: you (heal, barrier), your partner (Beast Heal), or the target / aimed spot
+func _art_point(id: String) -> Vector3:
+	if id == "beast_heal" and Tamer.valid(partner):
+		return partner.global_position
+	return global_position if id in Magic.SELF_ARTS or id == "beast_heal" else _spell_point(7.0)
 
 func _tick_cast(dt: float) -> void:
 	if cast.is_empty():
@@ -1105,7 +1198,7 @@ func _tick_cast(dt: float) -> void:
 		var c := cast
 		cast = {}
 		Magic.clear_runes(c.runes)
-		Magic.release(self, int(c.tier), str(c.elem), _spell_point(7.0) if not str(c.id) in Magic.SELF_ARTS else global_position)
+		Magic.release(self, int(c.tier), str(c.elem), _art_point(str(c.id)))
 		_release_spell(str(c.id))
 
 # a hit lands on a caster mid-chant (tier 3 and up): a hard one breaks the spell, unless a Barrier covers the caster
@@ -1173,6 +1266,10 @@ func _release_spell(id: String) -> void:
 			FX.flash(get_parent(), _cast_from(), Projectile.COLORS.ki, 1.0, 0.3)
 			_bolt("ki", 2.0, func(m):
 				m.stagger = maxf(m.stagger, 0.6))
+		"tame":
+			Tamer.tame(self)
+		"beast_heal":
+			Tamer.heal(self)
 # run `f` after `sec` seconds (a spell released once its circle has formed)
 func _after(sec: float, f: Callable) -> void:
 	get_tree().create_timer(sec).timeout.connect(func():
@@ -1859,6 +1956,8 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", cri
 	if counter:
 		counter_t = 0.0
 	m.take_hit(round(dmg), crit, global_position, type, push, lift)
+	last_hit = m
+	last_hit_t = Time.get_ticks_msec() * 0.001
 	play.hits += 1
 	chain_n += 1
 	chain_t = 2.5

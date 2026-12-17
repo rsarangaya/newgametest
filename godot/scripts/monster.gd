@@ -8,6 +8,9 @@ extends CharacterBody3D
 const Stats := preload("res://scripts/stats.gd")
 const FX := preload("res://scripts/fx.gd")
 const Character := preload("res://scripts/character.gd")
+const Tamer := preload("res://scripts/tamer.gd")
+const Icons := preload("res://scripts/icons.gd")
+const World := preload("res://scripts/world.gd")
 const UAL := preload("res://assets/anim/ual_standard.glb")
 const UAL2 := preload("res://assets/anim/ual2_standard.glb")
 
@@ -16,7 +19,7 @@ const KINDS := {
 	"slime": {"model": "slime", "h": 0.75, "lv": 1, "st": {"STR": 4, "VIT": 2}, "walk": 1.2, "run": 2.6, "sight": 7.0, "range": 1.3, "mult": 1.0,
 		"xp": 12, "money": 3, "res": {"blunt": 0.5, "slash": -0.15, "fire": -0.3}, "shy": true, "hue": 0.57, "jelly": true},
 	"wolf": {"model": "wolf", "h": 0.95, "lv": 3, "st": {"STR": 7, "VIT": 4, "AGI": 10}, "walk": 1.8, "run": 7.0, "sight": 16.0, "range": 1.7, "mult": 1.0,
-		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true, "color": Color(0.46, 0.43, 0.47), "turn": -PI * 0.5},
+		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true, "color": Color(0.46, 0.43, 0.47), "fur": true, "turn": -PI * 0.5},
 	"goblin": {"model": "goblin", "h": 1.0, "model_h": 1.3, "lv": 4, "st": {"STR": 8, "VIT": 6, "DEX": 8}, "walk": 1.6, "run": 4.6, "sight": 14.0, "range": 1.5, "mult": 1.1,
 		"xp": 34, "money": 9, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.3, "hunch": 1.0,
 		"weapons": ["Goblin_Club", "Goblin_Knife"], "atk_speed": 1.0,                  # Sword_Attack lands its blow 0.40 s in, the strike moment below (45% of 0.9 s)
@@ -24,12 +27,13 @@ const KINDS := {
 	"skeleton": {"model": "skeleton", "h": 1.8, "lv": 5, "st": {"STR": 10, "VIT": 6}, "walk": 1.4, "run": 3.8, "sight": 13.0, "range": 1.8, "mult": 1.2,
 		"xp": 44, "money": 6, "res": {"pierce": 0.4, "slash": 0.15, "blunt": -0.4, "light": -0.5, "dark": 0.5}},
 	"bat": {"model": "bat", "h": 0.55, "lv": 2, "st": {"STR": 5, "VIT": 2, "AGI": 12}, "walk": 2.5, "run": 5.0, "sight": 12.0, "range": 1.4, "mult": 0.8,
-		"xp": 16, "money": 1, "res": {"wind": -0.4, "earth": 0.5}, "fly": 2.2},
+		"xp": 16, "money": 1, "res": {"wind": -0.4, "earth": 0.5}, "fly": 2.2, "lift": 2.4},
 	"yeti": {"model": "yeti", "h": 4.4, "lv": 10, "st": {"STR": 22, "VIT": 30}, "walk": 1.5, "run": 4.2, "sight": 22.0, "range": 3.4, "mult": 1.7,
 		"xp": 420, "money": 140, "res": {"ice": 0.8, "fire": -0.5}, "big": true},
 }
 
 var kind := ""
+var seed_v := 0                    # the seed it was set up with (a saved partner is made again with it: the same colour, size and weapon)
 var spec: Dictionary
 var stats
 var player
@@ -73,11 +77,41 @@ var hips_i := -1
 var hips_rest := Vector3.ZERO
 var leg_drop := 0.0                    # how far the bent knees lower the hips (metres, skeleton space)
 
+# the partner (tamer.gd): a tamed monster is in the group "allies", not "monsters", so the player's blows, arrows, spells, traps, lock-on,
+# steal and smoke cannot touch it; it follows the player and fights what the player fights
+var tamed := false
+var foe: Node3D = null                 # partner: what it is fighting
+var cmd_foe: Node3D = null             # partner: what Command sent it after (kept until it is dead)
+var cmd_t := 0.0                       # partner: seconds of Command's +30% damage left
+var heel_hold := false                 # partner: told to heel; it stays out of fights until the player hits something again
+var heel_hits := 0
+var foe_tick := 0.0
+var attacked_by: Node3D = null         # partner: the last monster that hit it, and when (seconds)
+var attacked_t := -99.0
+var calm_t := 0.0                      # partner: seconds since it last fought or was hit (it heals when calm)
+var fainted := false
+var faint_t := 0.0
+var stuck_t := 0.0
+var last_p := Vector3.ZERO
+var slot_yaw := 0.0
+var moving := false                    # partner: on its way to its place beside the player
+var leaving := false                   # a partner let go: walking off
+var mark: Sprite3D                     # Command's marker over the target
+var name_lbl: Label3D
+var lbl_sig := ""
+# a wild monster the partner hit: it may turn on the partner (for FOE_SECS), then goes for whichever of the two is closer
+var ally_hit := false
+var foe_t := 0.0
+const EYE_BONE := "Bone.003"                         # the wolf's head bone
+const EYE_AT := Vector3(2.55, 3.1, 0.24)                # skeleton space: forward, up, and half the distance between the eyes
+const FOE_SECS := 4.0
+
 # the humanoid clips each rigged kind uses, built once per kind against its own skeleton (the pack's posture corrected for it)
 static var rig_libs := {}
 
 func setup(k: String, at: Vector3, seed: int) -> void:
 	kind = k
+	seed_v = seed
 	spec = KINDS[k]
 	rng.seed = seed
 	stats = Stats.new(spec.lv, spec.st)
@@ -145,10 +179,58 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 				a.loop_mode = Animation.LOOP_LINEAR
 	if not spec.has("jelly"):
 		_toon(model)
+	if spec.has("fur"):
+		_eyes(s)
 	set_process(spec.has("rig"))
 	_make_bar()
 	_anim("idle")
 	target = _wander_point()
+
+# eyes for the wolf (its mesh has none): two small spheres on the head bone, so they turn with the head
+func _eyes(scale_s: float) -> void:
+	var sk := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if sk == null:
+		return
+	var bi := sk.find_bone(EYE_BONE)
+	if bi < 0:
+		return
+	var sc := scale_s                                    # world metres per unit of the skeleton's space
+	var nd: Node = sk
+	while nd != null and nd != model:
+		sc *= (nd as Node3D).transform.basis.get_scale().x
+		nd = nd.get_parent()
+	scale_s = sc
+	var att := BoneAttachment3D.new()
+	att.bone_name = EYE_BONE
+	sk.add_child(att)
+	var rest := sk.get_bone_global_rest(bi)
+	var mat := StandardMaterial3D.new()                   # one mesh for all four spheres (amber eyes, dark pupils in the vertex colours): one draw
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.0, 1.0]:
+		var at: Vector3 = EYE_AT * Vector3(1.0, 1.0, side)
+		var out: Vector3 = rest.basis.inverse() * (at - rest.origin)
+		for k in 2:
+			var sp := SphereMesh.new()
+			var r: float = 0.021 / scale_s * (1.0 if k == 0 else 0.55)
+			sp.radius = r
+			sp.height = r * 2.0
+			sp.radial_segments = 8
+			sp.rings = 4
+			var arr := sp.get_mesh_arrays()
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			var off: Vector3 = out + (rest.basis.inverse() * Vector3(0.35, 0.0, side * 0.9).normalized()) * (0.0 if k == 0 else r * 1.4)      # the pupil sits out on the front of the eye
+			st.set_color(Color(0.95, 0.72, 0.2) if k == 0 else Color(0.04, 0.03, 0.03))
+			for i in idx:
+				st.add_vertex(vs[i] + off)
+	var e := MeshInstance3D.new()
+	e.mesh = st.commit()
+	e.material_override = mat
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	att.add_child(e)
 
 # a rigged kind (the goblin): keep one of its two meshes (the same goblin with a club, or with a knife), give it the humanoid clips, and work out its hunch
 func _rig(m: Node3D) -> void:
@@ -293,8 +375,14 @@ func _toon(n: Node) -> void:
 			if spec.has("vcol"):                       # colours painted in the vertices; a few shared materials differing in skin shade
 				m.set_surface_override_material(s, Toon.mat(Color.WHITE, false, {"use_vcol": true, "vcol_tint": skin_tint, "width": 1.6, "rim": 0.4}))
 				continue
+			if spec.has("fur"):                          # the wolf: a coat painted from the surface direction, three light bands (shaders/fur.gdshader)
+				m.set_surface_override_material(s, Toon.fur())
+				continue
 			var src = m.mesh.surface_get_material(s)
 			var col: Color = src.albedo_color if src is StandardMaterial3D else Color(0.7, 0.7, 0.7)
+			if spec.has("lift"):                         # the bat's own colours are nearly black: the cel shading's shadow made it a silhouette
+				var lf: float = spec.lift
+				col = Color(minf(col.r * lf, 1.0), minf(col.g * lf, 1.0), minf(col.b * lf, 1.0))
 			var tex: Texture2D = src.albedo_texture if src is StandardMaterial3D else null
 			if spec.has("hue") and col.s > 0.25:          # recolour (e.g. blue slimes that stand out from the grass)
 				col = Color.from_hsv(spec.hue, maxf(col.s, 0.55), col.v)
@@ -363,7 +451,10 @@ func _wander_point() -> Vector3:
 	return home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(2.0, 9.0)
 
 func alive() -> bool:
-	return dead_t < 0.0
+	return dead_t < 0.0 and not fainted
+
+func is_alive() -> bool:                       # what a wild monster asks of its target (the player has the same)
+	return alive()
 
 # `push`: knockback (m/s) away from `from`; `lift`: launch speed upwards (juggles). Big monsters barely move.
 func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.5, lift := 0.0) -> void:
@@ -380,13 +471,19 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 	var away := (global_position - from)
 	away.y = 0
 	var heavy: bool = spec.get("big", false)
-	FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.2), str(int(dmg)) + ("!" if crit else ""), Color(1.0, 0.85, 0.2) if crit else Color.WHITE, 1.3 if crit else 1.0)
-	bar_t = 6.0
-	aggro = true
-	state = "chase"
+	var pc := Color(1.0, 0.85, 0.2) if crit else Color.WHITE
+	if tamed:
+		pc = Color(1.0, 0.35, 0.3)                          # a soft red, like the damage you take
+	FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.2), str(int(dmg)) + ("!" if crit else ""), pc, 1.3 if crit else 1.0)
+	bar_t = 4.0 if tamed else 6.0
+	if not tamed:
+		aggro = true
+		state = "chase"
+	else:
+		calm_t = 0.0
 	if stats.hp <= 0.0:
 		velocity += away.normalized() * push * (0.2 if heavy else 1.4) + Vector3.UP * (lift + 2.0 if not heavy else 0.0)   # sent flying
-		_die()
+		_down()
 		return
 	if not heavy:
 		stagger = 0.35 + push * 0.04 + lift * 0.08
@@ -463,6 +560,13 @@ func _squash(k: float) -> void:
 	squash_tw = model.create_tween()
 	squash_tw.tween_property(model, "scale", base_scale, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+# at 0 HP: a wild monster dies, the partner faints
+func _down() -> void:
+	if tamed:
+		_faint()
+	else:
+		_die()
+
 func _die() -> void:
 	dead_t = 0.0
 	stats.hp = 0.0
@@ -482,7 +586,10 @@ var far_n := 0
 var far_step := false
 
 func _physics_process(dt: float) -> void:
-	if not alive():
+	if fainted:
+		_faint_step(dt)
+		return
+	if dead_t >= 0.0:
 		dead_t += dt
 		if spec.has("jelly"):                            # a slime melts into a puddle
 			pivot.scale = pivot.scale.lerp(Vector3(1.6, 0.12, 1.6), 1.0 - exp(-dt * 4.0))
@@ -529,7 +636,7 @@ func _physics_process(dt: float) -> void:
 			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.1), str(int(bd)), Color(1.0, 0.55, 0.2), 0.8)
 			FX.burst(get_parent(), global_position + Vector3.UP * spec.h * 0.5, Color(1.0, 0.45, 0.1), 8, 2.0)
 			if stats.hp <= 0.0:
-				_die()
+				_down()
 				return
 	if slow_t > 0.0:
 		slow_t -= dt
@@ -539,7 +646,13 @@ func _physics_process(dt: float) -> void:
 			_flash(Color(0.45, 0.75, 1.0), 0.45)
 	blind_t -= dt
 	bar_t -= dt
-	var pp: Vector3 = player.global_position if player else global_position + Vector3(999, 0, 0)
+	if tamed:
+		_ally_step(dt)
+		return
+	var tgt: Node3D = player                                  # who it is after: the player, or the partner that hit it
+	if ally_hit:
+		tgt = _wild_foe(dt)
+	var pp: Vector3 = tgt.global_position if tgt else global_position + Vector3(999, 0, 0)
 	var to_p := pp - global_position
 	to_p.y = 0
 	var dist := to_p.length()
@@ -549,7 +662,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if ap and not ap.active:
 		ap.active = true
-	var player_ok: bool = player != null and player.is_alive()
+	var player_ok: bool = tgt != null and tgt.is_alive()
 	var want := Vector3.ZERO
 	var speed: float = spec.walk
 	# notice the player (shy monsters only when close or when hit)
@@ -569,7 +682,8 @@ func _physics_process(dt: float) -> void:
 				_anim("attack", float(spec.get("atk_speed", 1.0)), true)
 			else:
 				_bite()
-			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.35), "!", Color(1.0, 0.3, 0.2), 1.4)   # the tell: block or dodge now
+			if tgt == player:                                    # the tell: block or dodge now (not when it is after the partner)
+				FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.35), "!", Color(1.0, 0.3, 0.2), 1.4)
 			if spec.get("lunge", false):
 				lunge = 0.25
 		elif dist > spec.range * 0.8:
@@ -607,10 +721,19 @@ func _physics_process(dt: float) -> void:
 		if not atk_hit and atk_t > dur * 0.45:
 			atk_hit = true
 			if player_ok and dist < spec.range * 1.3:
-				var r: Array = Stats.roll(stats, player.stats, spec.mult, "blunt")
-				player.take_hit(r[0], r[1], global_position, self)
+				var r: Array = Stats.roll(stats, tgt.stats, spec.mult, "blunt")
+				if tgt == player:
+					player.take_hit(r[0], r[1], global_position, self)
+				else:                                          # the partner: a monster's hit, and it fights back
+					tgt.take_hit(r[0], r[1], global_position, "blunt", 3.5)
+					tgt.on_attacked(self)
 		if atk_t > dur:
 			atk_t = -1.0
+	_locomote(dt, want, speed)
+
+# the end of a physics step, for wild monsters and the partner alike: knock-back grip, gravity or flight, the move, the turn, the hop of
+# a slime, the walk and run clips and the health bar
+func _locomote(dt: float, want: Vector3, speed: float) -> void:
 	if stagger > 0.0:
 		want = Vector3.ZERO
 	var grip := 8.0 if stagger <= 0.0 else 2.5                # staggered: the knockback slides them further
@@ -655,7 +778,12 @@ func _physics_process(dt: float) -> void:
 		else:
 			_anim("idle")
 	var vcam := get_viewport().get_camera_3d()
-	bar.visible = (bar_t > 0.0 or (player and player.lock_target == self)) and (vcam == null or vcam.global_position.distance_to(bar.global_position) > 2.0)   # not in your face when knocked at the camera
+	var showbar: bool = bar_t > 0.0 or (player != null and player.lock_target == self)
+	if tamed:                                            # the HUD frame has its HP: the bar only in a fight or just after a hurt or a heal
+		showbar = not leaving and not fainted and (bar_t > 0.0 or (Tamer.valid(foe) and foe.alive()))
+	bar.visible = showbar and (vcam == null or vcam.global_position.distance_to(bar.global_position) > 2.0)   # not in your face when knocked at the camera
+	if tamed:
+		_label_pose(vcam, bar.visible)
 	if bar.visible:
 		var f := clampf(stats.hp / stats.max_hp(), 0.0, 1.0)
 		if vcam:
@@ -672,3 +800,434 @@ func _physics_process(dt: float) -> void:
 			chip_wait = 0.45
 		bar_chip.scale.x = maxf(chip, 0.001)
 		bar_chip.position.x = -(1.0 - chip) * bar_w * 0.5
+
+# ---------- the partner (tamer.gd) ----------
+
+# a wild monster the partner hit goes for it for FOE_SECS, then for whichever of the two is nearer
+func _wild_foe(dt: float) -> Node3D:
+	var pt = player.get("partner") if player else null
+	if not Tamer.valid(pt) or not pt.alive():
+		ally_hit = false
+		return player
+	if foe_t > 0.0:
+		foe_t -= dt
+		return pt
+	if player == null:
+		return pt
+	return pt if global_position.distance_squared_to(pt.global_position) < global_position.distance_squared_to(player.global_position) else player
+
+# this monster becomes the player's partner: calm, out of the group of enemies, its own level and stats; `d` is saved data (or {})
+func become_partner(plr: Node3D, d: Dictionary) -> void:
+	tamed = true
+	player = plr
+	if is_in_group("monsters"):
+		remove_from_group("monsters")
+	add_to_group("allies")
+	if plr.get("lock_target") == self:                         # no longer a target
+		plr.lock_target = null
+	if plr.get("aim_mon") == self:
+		plr.aim_mon = null
+	collision_layer = 8                                       # the player and the enemies pass through it; it still stands on the world
+	collision_mask = 1 | 4
+	foe = null
+	aggro = false
+	ally_hit = false
+	atk_t = -1.0
+	stagger = 0.0
+	burn_t = 0.0
+	slow_t = 0.0
+	blind_t = 0.0
+	state = "follow"
+	home = global_position
+	var frac: float = stats.hp / maxf(stats.max_hp(), 1.0)       # the same share of its health once its stats are the level's own
+	_set_level(int(d.get("level", int(stats.level))))
+	stats.hp = frac * stats.max_hp()
+	stats.xp = int(d.get("xp", 0))
+	if d.has("hp"):
+		stats.hp = clampf(float(d.hp), 1.0, stats.max_hp())
+	(bar_fg.material_override as StandardMaterial3D).albedo_color = Color(0.3, 0.85, 0.4)
+	if name_lbl == null:
+		name_lbl = Label3D.new()
+		name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		name_lbl.no_depth_test = true
+		name_lbl.fixed_size = true
+		name_lbl.pixel_size = 0.0009
+		name_lbl.font_size = 40
+		name_lbl.outline_size = 10
+		name_lbl.outline_modulate = Color(0.03, 0.06, 0.04)
+		name_lbl.render_priority = 15
+		name_lbl.outline_render_priority = 14
+		name_lbl.position.y = float(spec.h) + 0.72
+		add_child(name_lbl)
+	_label()
+	if float(d.get("faint", -1.0)) >= 0.0:
+		_faint(false)
+		faint_t = float(d.faint)
+
+# the name and the bar of a partner stay together at every distance: the bar is a world-size quad, so it is scaled with the distance to keep
+# its size on the screen; the name sits just over it (or, with no bar, small, a little over the head)
+func _label_pose(vcam: Camera3D, with_bar: bool) -> void:
+	if name_lbl == null or fainted:
+		return
+	var d := 6.0
+	if vcam:
+		d = vcam.global_position.distance_to(bar.global_position)
+	var k := clampf(d / 6.0, 0.55, 1.6)
+	bar.scale = Vector3.ONE * k
+	name_lbl.position.y = float(spec.h) + (0.35 + 0.27 * k if with_bar else 0.25)
+	var fs := 34 if with_bar else 26
+	if name_lbl.font_size != fs:
+		name_lbl.font_size = fs
+
+func _label() -> void:
+	if name_lbl == null:
+		return
+	var s := "%s  Lv %d%s" % [Tamer.name_of(kind), int(stats.level), "  (fainted)" if fainted else ""]
+	if s != lbl_sig:
+		lbl_sig = s
+		name_lbl.text = s
+		name_lbl.modulate = Color(0.55, 0.95, 0.6) if not fainted else Color(0.6, 0.75, 0.62)
+		name_lbl.position.y = float(spec.h) + 0.25 if not fainted else 0.6
+
+# stats for a level: the kind's own, grown (tamer.gd)
+func _set_level(lv: int) -> void:
+	var before: float = stats.max_hp()
+	var b: Dictionary = Tamer.base_stats(spec, lv)
+	for k in b:
+		stats.base[k] = b[k]
+	stats.level = lv
+	stats.hp += stats.max_hp() - before
+	stats.hp = clampf(stats.hp, 0.0, stats.max_hp())
+
+# the XP of a kill the player made (player.gd gain_xp): its level cannot pass the player's
+func gain_pxp(n: int) -> void:
+	if not tamed or fainted or player == null:
+		return
+	var cap: int = int(player.stats.level)
+	if int(stats.level) >= cap:
+		return
+	stats.xp += n
+	var ups := 0
+	while int(stats.level) < cap and stats.xp >= stats.xp_next():
+		stats.xp -= stats.xp_next()
+		_set_level(int(stats.level) + 1)
+		ups += 1
+	if int(stats.level) >= cap:
+		stats.xp = mini(stats.xp, stats.xp_next() - 1)
+	if ups > 0:
+		_label()
+		FX.popup(get_parent(), global_position + Vector3.UP * (float(spec.h) + 0.9), "Lv %d!" % int(stats.level), Color(0.6, 1.0, 0.65), 1.3)
+		FX.burst(get_parent(), global_position + Vector3.UP * float(spec.h) * 0.6, Color(0.6, 1.0, 0.65), 18, 3.0)
+		if player.has_method("system"):
+			player.system("%s grew to level %d" % [Tamer.name_of(kind), int(stats.level)])
+
+func heal_frac(f: float) -> void:
+	bar_t = 4.0
+	var amount := minf(stats.max_hp() - stats.hp, round(stats.max_hp() * f))
+	stats.hp += amount
+	FX.popup(get_parent(), global_position + Vector3.UP * (float(spec.h) + 0.5), "+%d" % int(amount), Color(0.45, 1.0, 0.55), 1.1)
+
+func on_attacked(m: Node3D) -> void:
+	attacked_by = m
+	attacked_t = Time.get_ticks_msec() * 0.001
+	calm_t = 0.0
+
+# out of HP: it lies in its death pose and gets up by itself after FAINT_SECS with 30% HP
+func _faint(announce := true) -> void:
+	fainted = true
+	faint_t = 0.0
+	stats.hp = 0.0
+	foe = null
+	cmd_foe = null
+	cmd_t = 0.0
+	heel_hold = false
+	atk_t = -1.0
+	_set_mark(null)
+	bar.visible = false
+	_anim("death", 1.0, true)
+	_label()
+	if announce:
+		FX.popup(get_parent(), global_position + Vector3.UP * (float(spec.h) + 0.5), "Fainted", Color(0.8, 0.85, 0.8), 1.1)
+		if player and player.has_method("system"):
+			player.system("%s has fainted" % Tamer.name_of(kind))
+
+func _faint_step(dt: float) -> void:
+	faint_t += dt
+	if spec.has("jelly"):
+		pivot.scale = pivot.scale.lerp(Vector3(1.6, 0.12, 1.6), 1.0 - exp(-dt * 4.0))
+		pivot.position.y = 0.0
+	elif not clips.has("death"):
+		model.rotation.z = lerpf(model.rotation.z, PI * 0.5, 1.0 - exp(-dt * 6.0))
+	velocity.y = velocity.y - 19.0 * dt if not is_on_floor() or velocity.y > 0.0 else 0.0
+	var damp := exp(-dt * (2.0 if not is_on_floor() else 7.0))
+	velocity.x *= damp
+	velocity.z *= damp
+	move_and_slide()
+	if faint_t >= Tamer.FAINT_SECS:
+		get_up(Tamer.FAINT_HP)
+
+func get_up(frac: float) -> void:
+	if not fainted:
+		return
+	fainted = false
+	faint_t = -1.0
+	stats.hp = maxf(1.0, round(stats.max_hp() * frac))
+	if spec.has("jelly"):
+		pivot.scale = Vector3.ONE
+	elif not clips.has("death"):
+		model.rotation.z = 0.0
+	_anim("idle", 1.0, true)
+	calm_t = 0.0
+	stuck_t = 0.0
+	_label()
+	FX.popup(get_parent(), global_position + Vector3.UP * (float(spec.h) + 0.5), "%s stands up" % Tamer.name_of(kind), Color(0.6, 1.0, 0.65), 1.0)
+	FX.burst(get_parent(), global_position + Vector3.UP * float(spec.h) * 0.5, Color(0.6, 1.0, 0.65), 12, 2.5)
+
+# Command: go for this one (the +30% and the marker last 6 s), or heel
+func order_attack(t: Node3D) -> void:
+	cmd_foe = t
+	cmd_t = 6.0
+	heel_hold = false
+	foe = t
+	_set_mark(t)
+
+func order_heel() -> void:
+	cmd_foe = null
+	cmd_t = 0.0
+	foe = null
+	heel_hold = true
+	heel_hits = int(player.play.hits)
+	atk_t = -1.0
+	_set_mark(null)
+
+# a small golden whistle badge over the target, bobbing
+func _set_mark(t: Node3D) -> void:
+	if mark != null and is_instance_valid(mark):
+		mark.queue_free()
+	mark = null
+	if t == null or not is_instance_valid(t):
+		return
+	var s := Sprite3D.new()
+	s.texture = Icons.tex("command")
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.shaded = false
+	s.no_depth_test = true
+	s.render_priority = 12
+	s.modulate = Color(1.0, 0.78, 0.3)
+	s.pixel_size = 0.006
+	s.position.y = float(t.spec.h) + 1.0
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	t.add_child(s)
+	mark = s
+	var tw := s.create_tween().set_loops()
+	tw.tween_property(s, "position:y", float(t.spec.h) + 1.2, 0.5).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(s, "position:y", float(t.spec.h) + 1.0, 0.5).set_trans(Tween.TRANS_SINE)
+
+# brought back to the player: behind and beside, on ground that can be stood on, never in a wall
+func warp_to_player(puff := true) -> void:
+	if player == null:
+		return
+	var at := Tamer.spot_near(player, 0)
+	if puff:
+		FX.burst(get_parent(), global_position + Vector3.UP * 0.4, Color(0.75, 0.9, 0.8), 10, 2.0)
+	global_position = at
+	velocity = Vector3.ZERO
+	stuck_t = 0.0
+	foe = null
+	moving = false
+	last_p = at
+	slot_yaw = float(player.yaw)
+	yaw = float(player.yaw) + PI
+	rotation.y = yaw
+	if puff:
+		FX.burst(get_parent(), at + Vector3.UP * 0.4, Color(0.75, 0.9, 0.8), 12, 2.5)
+		FX.ring(get_parent(), at, Color(0.7, 0.95, 0.75), 1.3, 0.3)
+
+# a partner let go (another was tamed): it turns away, walks off and fades
+var leave_t := 0.0
+var leave_puffed := false
+const LEAVE_WALK := 2.5
+const LEAVE_SHRINK := 0.3
+func walk_off() -> void:
+	leaving = true
+	if is_in_group("allies"):
+		remove_from_group("allies")
+	foe = null
+	cmd_foe = null
+	_set_mark(null)
+	atk_t = -1.0
+	if name_lbl:
+		name_lbl.visible = false
+	var away := Vector3.ZERO
+	if player:
+		away = global_position - player.global_position
+		away.y = 0.0
+	if away.length() < 0.1:
+		away = Vector3(1, 0, 0)
+	target = away.normalized()
+	if fainted:                                              # let go while down: it gets up first
+		fainted = false
+		stats.hp = 1.0
+
+func _leave_step(dt: float) -> void:
+	leave_t += dt
+	_locomote(dt, target, float(spec.walk))
+	# (GeometryInstance3D.transparency does nothing in the Compatibility renderer: it walks off, then shrinks into a puff)
+	if leave_t > LEAVE_WALK:
+		var k := clampf(1.0 - (leave_t - LEAVE_WALK) / LEAVE_SHRINK, 0.0, 1.0)
+		scale = Vector3.ONE * maxf(k, 0.02)
+		if not leave_puffed:
+			leave_puffed = true
+			FX.burst(get_parent(), global_position + Vector3.UP * 0.5, Color(0.75, 0.9, 0.8), 10, 2.2)
+			FX.ring(get_parent(), global_position, Color(0.7, 0.95, 0.75), 1.0, 0.3)
+		if k <= 0.02:
+			queue_free()
+
+# every physics step of the partner (the timers, burn and chill ran before this)
+func _ally_step(dt: float) -> void:
+	if leaving:
+		_leave_step(dt)
+		return
+	if player == null or not is_instance_valid(player):
+		_locomote(dt, Vector3.ZERO, 0.0)
+		return
+	var pp: Vector3 = player.global_position
+	var to_pl := pp - global_position
+	to_pl.y = 0.0
+	var dpl := to_pl.length()
+	calm_t += dt
+	if calm_t > 3.0 and stats.hp < stats.max_hp():                  # out of combat: full again in about 40 s
+		stats.hp = minf(stats.max_hp(), stats.hp + stats.max_hp() / 40.0 * dt)
+	if dpl > Tamer.FAR or global_position.y < World.SEA_Y - 1.2 or global_position.y < pp.y - 25.0 or stuck_t >= 3.0:
+		warp_to_player(true)
+		return
+	foe_tick -= dt
+	if foe_tick <= 0.0:
+		foe_tick = 0.25
+		_choose_foe(dpl)
+	if cmd_t > 0.0:
+		cmd_t -= dt
+		if cmd_t <= 0.0:
+			_set_mark(null)
+	var want := Vector3.ZERO
+	var speed: float = spec.walk
+	var fw: bool = Tamer.valid(foe) and foe.alive()
+	var to_f := Vector3.ZERO
+	var df := 0.0
+	if fw:
+		to_f = foe.global_position - global_position
+		to_f.y = 0.0
+		df = to_f.length()
+		calm_t = 0.0
+		home.y = foe.global_position.y
+	else:
+		home.y = pp.y                                              # a flier keeps its height over the ground by the player
+	if atk_t >= 0.0:
+		pass
+	elif fw:
+		state = "chase"
+		var reach: float = float(spec.range) + float(foe.radius)
+		if df <= reach and atk_cd <= 0.0 and stagger <= 0.0:
+			atk_t = 0.0
+			atk_hit = false
+			atk_cd = 1.1 + rng.randf() * 0.5
+			if clips.has("attack"):
+				_anim("attack", float(spec.get("atk_speed", 1.0)), true)
+			else:
+				_bite()
+			if spec.get("lunge", false):
+				lunge = 0.25
+		elif df > reach * 0.8:
+			want = to_f.normalized()
+			speed = spec.run
+	else:
+		state = "heel" if heel_hold else "follow"
+		slot_yaw = lerp_angle(slot_yaw, float(player.yaw), 1.0 - exp(-dt * 1.5))
+		var fwd := Basis(Vector3.UP, slot_yaw) * Vector3.FORWARD
+		var right := Basis(Vector3.UP, slot_yaw) * Vector3.RIGHT
+		var side: float = Tamer.FOLLOW_SIDE + maxf(radius - 0.5, 0.0) * 1.5      # wide kinds stand further out
+		var hv := Vector3(player.velocity.x, 0.0, player.velocity.z)
+		var slot := pp + hv * Tamer.FOLLOW_LEAD + right * side + fwd * Tamer.FOLLOW_AHEAD     # where you will be, so it runs beside you in view
+		var ts := slot - global_position
+		ts.y = 0.0
+		var ds := ts.length()
+		var pf := Basis(Vector3.UP, float(player.yaw)) * Vector3.FORWARD
+		var in_front: bool = dpl < 5.0 and pf.dot(-to_pl) > 0.93       # ahead of the player is the middle of the screen
+		if moving:
+			if ds < 0.45 and not in_front and dpl > 1.0:
+				moving = false
+		elif ds > 1.7 or dpl > 4.5 or in_front or dpl < 1.0:
+			moving = true
+		if moving:
+			want = ts.normalized() if ds > 0.05 else Vector3.ZERO
+			speed = clampf(ds * 3.0, float(spec.walk) * 0.8, maxf(float(spec.run), minf(float(player.hspeed()) * 1.15, 7.4)))   # keeps up with a run, may lag in a sprint
+		elif atk_t < 0.0:
+			yaw = lerp_angle(yaw, float(player.yaw) + PI, 1.0 - exp(-dt * 3.0))
+	if atk_t >= 0.0:                                                # attacking: wind-up, strike at 45%, recover
+		atk_t += dt
+		if fw and df > 0.1:
+			yaw = lerp_angle(yaw, atan2(to_f.x, to_f.z), 1.0 - exp(-dt * 8.0))
+		if lunge > 0.0:
+			lunge -= dt
+			if fw:
+				want = to_f.normalized() * 2.2
+				speed = spec.run
+		var dur := 0.9 if not spec.get("big", false) else 1.4
+		if not atk_hit and atk_t > dur * 0.45:
+			atk_hit = true
+			if fw and df < (float(spec.range) + float(foe.radius)) * 1.3:
+				_ally_strike()
+		if atk_t > dur:
+			atk_t = -1.0
+	var moved := (global_position - last_p).length()
+	last_p = global_position
+	if want.length() > 0.1 and dpl > 4.0 and stagger <= 0.0 and atk_t < 0.0 and moved < speed * dt * 0.15:
+		stuck_t += dt                                               # trying to get to you and going nowhere
+	else:
+		stuck_t = maxf(stuck_t - dt * 2.0, 0.0)
+	_locomote(dt, want, speed)
+
+# what to fight: what Command named, else what the player hit or what hit the player or it (within 14 m of the player), kept until it dies
+# or the player is more than 18 m away
+func _choose_foe(dpl: float) -> void:
+	if Tamer.valid(cmd_foe) and cmd_foe.alive() and dpl <= Tamer.FAR:
+		foe = cmd_foe
+		return
+	if cmd_foe != null:
+		cmd_foe = null
+		_set_mark(null)
+	if heel_hold:
+		if int(player.play.hits) > heel_hits:
+			heel_hold = false
+		else:
+			foe = null
+			return
+	if Tamer.valid(foe) and foe.alive() and dpl <= Tamer.FIGHT_FAR:
+		return
+	foe = null
+	if dpl > Tamer.FIGHT_NEAR:
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	var bt := -1.0
+	var ppos: Vector3 = player.global_position
+	for e in [[player.last_hit, player.last_hit_t], [player.last_hurter, player.last_hurter_t], [attacked_by, attacked_t]]:
+		var c = e[0]
+		if Tamer.valid(c) and c.alive() and not c.tamed and now - float(e[1]) < 10.0 and float(e[1]) > bt and c.global_position.distance_to(ppos) <= Tamer.FIGHT_NEAR:
+			foe = c
+			bt = float(e[1])
+
+# the blow of the partner lands on its foe
+func _ally_strike() -> void:
+	var k := 1.0
+	if cmd_t > 0.0:
+		k *= 1.3
+	if player.stats.has_passive("pack_leader"):
+		k *= 1.2
+	var r: Array = Stats.roll(stats, foe.stats, float(spec.mult) * k, "blunt")
+	var f: Node3D = foe
+	f.take_hit(r[0], r[1], global_position, "blunt", 3.5)
+	if is_instance_valid(f) and f.alive():
+		f.ally_hit = true
+		f.foe_t = FOE_SECS
+	if player.has_method("_snd"):
+		player._snd("hit", -9.0, 1.15)

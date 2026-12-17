@@ -17,6 +17,7 @@ const MapDraw := preload("res://scripts/mapdraw.gd")
 const MapView := preload("res://scripts/mapview.gd")
 const BagView := preload("res://scripts/bagview.gd")
 const Items := preload("res://scripts/items.gd")
+const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
 const Settings := preload("res://scripts/settings.gd")
 
@@ -83,6 +84,12 @@ var status_title: Label
 var status_lines: Label
 var stat_rows := {}
 var lock_ui: Control
+var aim_root: Node2D                      # the aiming reticle: a Node2D that is moved and turned (a Control redraws when moved or turned), its child drawn only when `on` changes
+var aim_ui: Node2D
+var aim_on := false
+var aim_key := 0
+var aim_has := false
+var aim_rot := 0.0
 var aim_shown := false                    # the aiming reticle is on screen this frame
 var shot := false                          # ?shot=1: no click-to-play box or hint, for screenshots
 var prompt := ""                         # "E  Talk to the receptionist": what the player can do here (shown)
@@ -101,6 +108,8 @@ var hint_rect := Rect2()
 var hits: Array = []                      # circles the mouse can point at: {kind, id, c, r, ...} (filled while drawing)
 var hover: Dictionary = {}
 var slot_info: Array = []                 # per skill circle, as last drawn: {id, icon, cd, sweep, dim, locked} (tests read it)
+var partner_shown := false                # the Tamer's partner frame is on screen
+var partner_rect := Rect2()               # where it is (tests read it)
 var target_shown := false                 # the target frame is on screen
 var target_name := ""
 var pulses := {}                          # art id -> seconds left of the "ready" flash
@@ -190,6 +199,12 @@ func _ready() -> void:
 	lock_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lock_ui.draw.connect(_draw_lock)
 	root.add_child(lock_ui)
+	aim_root = Node2D.new()
+	aim_root.visible = false
+	root.add_child(aim_root)
+	aim_ui = Node2D.new()
+	aim_ui.draw.connect(_draw_aim)
+	aim_root.add_child(aim_ui)
 	quest_box = VBoxContainer.new()
 	quest_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	quest_box.visible = false
@@ -339,6 +354,7 @@ func _process(dt: float) -> void:
 	var vs := root.get_viewport_rect().size
 	_set_scale(clampf(vs.y / 800.0, 0.9, 1.5))
 	lock_ui.queue_redraw()
+	_aim_update(dt)
 	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not bag_open and not map_open:
 		toggle_status()
 	if status_box.visible:
@@ -583,6 +599,7 @@ func _draw_ui() -> void:
 	var vs := ui.size
 	_draw_gold(vs)
 	_draw_frame(vs)
+	_draw_partner(vs)
 	_draw_target(vs)
 	_draw_menu_buttons(vs)
 	if not ui_open():
@@ -615,6 +632,16 @@ func _draw_bars() -> void:
 	var xr := Rect2(x, o.y + 76.0 * u, bw, 5.0 * u)
 	cv.draw_rect(xr, Color(0, 0, 0, 0.5))
 	cv.draw_rect(Rect2(xr.position, Vector2(xr.size.x * clampf(float(st.xp) / float(st.xp_next()), 0.0, 1.0), xr.size.y)), Color("8fd8ff"))
+	var pv: Dictionary = player.partner_view()
+	if not pv.is_empty():
+		var pr := _partner_geo(vs)
+		var bx := pr.position.x + 46.0 * u
+		var br := Rect2(bx, pr.position.y + 23.0 * u, pr.end.x - 10.0 * u - bx, 13.0 * u)
+		var pf: float = clampf(float(pv.hp) / maxf(float(pv.max), 1.0), 0.0, 1.0)
+		if pv.fainted:
+			_bar(br, 0.0, Color("5a6a5a"), "Fainted %d s" % int(ceilf(float(pv.left))), 10.5 * u)
+		else:
+			_bar(br, pf, Color("57b04a") if pf > 0.3 else Color("d83a3a"), "%d / %d" % [int(ceilf(float(pv.hp))), int(pv.max)], 10.0 * u)
 	var t = _target_now()
 	if t != null:
 		var w := 280.0 * u
@@ -646,8 +673,12 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 	var tsig = 0
 	if t != null:
 		tsig = [t.get_instance_id(), t.stats.level, str(t.kind), t.spec.get("big", false)]
+	var pv: Dictionary = player.partner_view()                        # the partner frame: what it shows (the bar is on ui_bars)
+	var psig = 0
+	if not pv.is_empty():
+		psig = [str(pv.kind), int(pv.level), pv.fainted]
 	var s1 := hash([base, int(player.money), st.cls, st.level, st.points, str(player.player_name), st.hp > 0.0, tsig, aim_shown, prompt,
-			str(hover.get("kind", "")), str(hover.get("id", "")), status_box.visible, map_open, bag_open, map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany])
+			str(hover.get("kind", "")), str(hover.get("id", "")), status_box.visible, map_open, bag_open, map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
 	var force: bool = player.cash_t > 0.0 or hint_t > 0.0
 	if force:
 		s1 = hash([s1, Engine.get_process_frames()])
@@ -664,6 +695,8 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 			int(st.xp), int(st.xp_next())])
 	if t != null:
 		s2 = hash([s2, t.get_instance_id(), int(ceilf(t.stats.hp)), int(t.stats.hp / maxf(t.stats.max_hp(), 1.0) * 400.0)])
+	if not pv.is_empty():
+		s2 = hash([s2, int(ceilf(float(pv.hp))), int(pv.max), int(float(pv.hp) / maxf(float(pv.max), 1.0) * 200.0), int(ceilf(float(pv.left)))])
 	bars_age += dt
 	if s2 != bars_sig or bars_age >= REDRAW_MAX:
 		bars_sig = s2
@@ -755,6 +788,35 @@ func _draw_frame(vs: Vector2) -> void:
 	_t(Vector2(x, o.y + 30.0 * u), nm, 16.0 * u, Color(1, 0.95, 0.82), font_head, HORIZONTAL_ALIGNMENT_LEFT, bw * 0.6)
 	var cname: String = str(st.info().get("name", ""))
 	_t(Vector2(x, o.y + 30.0 * u), "Lv %d %s" % [st.level, cname], 14.0 * u, Color(0.72, 0.88, 1.0), font, HORIZONTAL_ALIGNMENT_RIGHT, bw)
+
+# the partner frame: above the player's own (the bottom of the screen has no room below it); only for the Tamer line with a partner
+func _partner_geo(vs: Vector2) -> Rect2:
+	var pr: Rect2 = _frame_geo(vs).pr
+	var h := 42.0 * u
+	return Rect2(pr.position.x, pr.position.y - 5.0 * u - h, 236.0 * u, h)
+
+# a paw print: one pad and four toes
+func _paw(c: Vector2, r: float, col: Color) -> void:
+	cv.draw_circle(c + Vector2(0, r * 0.3), r * 0.5, col)
+	for k in 4:
+		cv.draw_circle(c + Vector2(-0.62 + k * 0.41, -0.32 - (0.2 if k == 1 or k == 2 else 0.0)) * r, r * 0.2, col)
+
+func _draw_partner(vs: Vector2) -> void:
+	var v: Dictionary = player.partner_view()
+	partner_shown = not v.is_empty()
+	if v.is_empty():
+		partner_rect = Rect2()
+		return
+	var r := _partner_geo(vs)
+	partner_rect = r
+	var fainted: bool = v.fainted
+	_panel(r, Color(0.45, 0.85, 0.5, 0.55))
+	var c := r.position + Vector2(24.0, 21.0) * u
+	var col: Color = Tamer.KIND_COL.get(str(v.kind), Color("a8a8b8"))
+	_disc(c, 16.0 * u, col.darkened(0.35) if fainted else col, Color(0.55, 0.95, 0.6, 0.9), 2.0 * u)
+	_paw(c, 10.0 * u, Color(1, 1, 1, 0.55 if fainted else 0.92))
+	_t(Vector2(r.position.x + 46.0 * u, r.position.y + 17.0 * u), Tamer.name_of(str(v.kind)), 14.0 * u, Color(0.78, 0.95, 0.8, 0.7 if fainted else 1.0), font_head, HORIZONTAL_ALIGNMENT_LEFT, r.size.x * 0.55)
+	_t(Vector2(r.position.x + 46.0 * u, r.position.y + 17.0 * u), "Lv %d" % int(v.level), 13.0 * u, Color(1.0, 0.8, 0.5), font, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 56.0 * u)
 
 # top centre: the monster you are locked on to, or the one the aim assist has (its bar is on ui_bars)
 func _draw_target(vs: Vector2) -> void:
@@ -1197,6 +1259,11 @@ func _collect_marks(me: Vector2) -> void:
 		if at.distance_to(c) > lim:
 			continue
 		marks.append({"id": "claw_big" if m.spec.get("big", false) else "claw", "world": w, "at": at, "rim": false, "name": "monster"})
+	if Tamer.valid(player.partner) and not player.partner.leaving and Tamer.line(player.stats.cls):       # the partner: a green paw badge
+		var pw := Vector2(player.partner.global_position.x, player.partner.global_position.z)
+		var pat := map_to_local(pw, me)
+		if pat.distance_to(c) <= lim:
+			marks.append({"id": "partner", "world": pw, "at": pat, "rim": false, "name": "partner"})
 	if quest_target != null:
 		var at := map_to_local(quest_target, me)
 		var off := at.distance_to(c) > lim
@@ -1251,42 +1318,60 @@ func _draw_ring() -> void:
 
 # A soft aiming reticle for classes with bolts, arrows or ground spells: at the screen centre (at the cursor when the mouse is free),
 # shown in combat or while an art key is held. Warm gold when the aim assist has a monster.
-func _draw_aim() -> void:
-	aim_shown = false
-	if not playing or ui_open() or player.dead_t >= 0.0:
-		return
-	var has := false
-	for e in player.arts_bar():
-		if e[0] in P.AIMED_ARTS:
-			has = true
-			break
-	if not has:
-		return
-	var held := false
-	for i in range(1, 10):
-		if Input.is_action_pressed("art%d" % i):
-			held = true
-	if player.combat_t <= 0.0 and not held:
+func _aim_update(dt: float) -> void:
+	var want := _aim_wanted()
+	aim_shown = want
+	if aim_root.visible != want:                         # (hiding and showing it in one frame would redraw it)
+		aim_root.visible = want
+	if not want:
 		return
 	player._aim_point()
 	var c: Vector2 = player.aim_screen()
 	var on: bool = player.aim_mon != null
+	aim_rot += dt * (0.6 if on else 0.25)
+	aim_root.position = c
+	aim_root.rotation = aim_rot
+	if on != aim_on:
+		aim_on = on
+		aim_ui.queue_redraw()
+
+# the reticle shows in combat or while an art key is held, for classes with aimed arts
+func _aim_wanted() -> bool:
+	if not playing or ui_open() or player.dead_t >= 0.0:
+		return false
+	var key := hash([str(player.stats.cls), int(player.stats.level), int(player.tier_override)])      # the bar changes with these only
+	if key != aim_key:
+		aim_key = key
+		aim_has = false
+		for e in player.arts_bar():
+			if e[0] in P.AIMED_ARTS:
+				aim_has = true
+				break
+	if not aim_has:
+		return false
+	if player.combat_t > 0.0:
+		return true
+	for i in range(1, 10):
+		if Input.is_action_pressed("art%d" % i):
+			return true
+	return false
+
+func _draw_aim() -> void:
+	var c := Vector2.ZERO
+	var on := aim_on
 	var col := Color(1.0, 0.82, 0.38, 1.0) if on else Color(0.92, 0.97, 1.0, 0.92)
 	var r := 16.0 if on else 19.5                                                    # 1.5x the first size
-	var k := Time.get_ticks_msec() * 0.001
 	var dark := Color(0.05, 0.04, 0.1, 0.6)
-	aim_shown = true
-	lock_ui.draw_arc(c, r + 3.0, 0, TAU, 32, Color(0.0, 0.0, 0.0, 0.2), 4.5)           # a faint shadow so it reads on bright sky
+	aim_ui.draw_arc(c, r + 3.0, 0, TAU, 32, Color(0.0, 0.0, 0.0, 0.2), 4.5)           # a faint shadow so it reads on bright sky
 	for pass_i in 2:                                                                 # a thin dark outline first, then the bright arcs on it
-		for q in 4:                                                                  # four short arcs round a gap, turning slowly
-			var a0 := q * PI * 0.5 + k * (0.6 if on else 0.25) + 0.3
-			lock_ui.draw_arc(c, r, a0, a0 + PI * 0.38, 10, dark if pass_i == 0 else col, 5.0 if pass_i == 0 else 2.6)
-	lock_ui.draw_circle(c, 4.2, dark)
-	lock_ui.draw_circle(c, 2.6, col)
+		for q in 4:                                                                  # four short arcs round a gap (the node turns slowly)
+			var a0 := q * PI * 0.5 + 0.3
+			aim_ui.draw_arc(c, r, a0, a0 + PI * 0.38, 10, dark if pass_i == 0 else col, 5.0 if pass_i == 0 else 2.6)
+	aim_ui.draw_circle(c, 4.2, dark)
+	aim_ui.draw_circle(c, 2.6, col)
 
 # the lock-on mark over the target
 func _draw_lock() -> void:
-	_draw_aim()
 	var t = player.lock_target
 	if t == null or not is_instance_valid(t):
 		return

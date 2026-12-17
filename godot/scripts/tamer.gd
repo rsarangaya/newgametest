@@ -1,0 +1,217 @@
+extends RefCounted
+# The Tamer's partner (classes.gd "tamer"): the rules of Tame, Command and Beast Heal, the partner's growth, and bringing it into and out of
+# the world. The partner itself is a monster.gd node with `tamed` set (it lives in the group "allies", so nothing the player swings,
+# shoots or casts can touch it); player.gd keeps `partner` (the node) and `partner_data` (what is saved, also while it rests).
+
+const Classes := preload("res://scripts/classes.gd")
+const FX := preload("res://scripts/fx.gd")
+const SFX := preload("res://scripts/spellfx.gd")
+const World := preload("res://scripts/world.gd")
+const Stats := preload("res://scripts/stats.gd")
+const Arts := preload("res://scripts/arts.gd")
+
+const TAME_RANGE := 7.0              # m from you to the monster Tame is cast on
+const TAME_HP := 0.35                # at or below this share of its HP taming always works
+const TAME_LEVELS := 2               # a monster this many levels above you can still be tamed
+const COMMAND_RANGE := 25.0
+const HEAL_FRAC := 0.45              # Beast Heal
+const REVIVE_HEAL := 0.5             # Beast Heal on a fainted partner: it stands up with this much
+const GROW := 0.05                   # each stat grows by this share of the kind's base per level above the kind's own
+const FOLLOW_SIDE := 2.4             # m to your right, level with you (the camera is over your right shoulder: behind you it would be against the lens)
+const FOLLOW_AHEAD := 0.2            # and a little ahead; while you run it aims at where you will be (velocity x FOLLOW_LEAD)
+const FOLLOW_LEAD := 0.3
+const FAR := 30.0                    # farther than this and it is brought back to you
+const FIGHT_NEAR := 14.0             # it joins a fight within this of you
+const FIGHT_FAR := 18.0              # and leaves it when you are farther than this from it
+const FAINT_SECS := 30.0
+const FAINT_HP := 0.3
+const KIND_COL := {"slime": Color("5aa8f0"), "wolf": Color("a8a8b8"), "goblin": Color("7ac060"), "skeleton": Color("e0dcc8"), "bat": Color("a070d0"), "yeti": Color("a8d8f0")}
+
+static func line(cls: String) -> bool:
+	return "tamer" in Classes.lineage(cls)
+
+# the base stats of a kind at a level: its own at its own level, `GROW` more of each per level above (a level-8 slime is still worth keeping)
+static func base_stats(spec: Dictionary, level: int) -> Dictionary:
+	var out := {}
+	var k: float = 1.0 + GROW * float(level - int(spec.lv))
+	for s in spec.st:
+		out[s] = maxf(snappedf(float(spec.st[s]) * k, 0.1), 1.0)
+	return out
+
+# the most HP a partner of this kind and level has (for the HUD while the node is away)
+static func max_hp_of(kind: String, level: int) -> float:
+	var Monster = load("res://scripts/monster.gd")
+	var spec: Dictionary = Monster.KINDS[kind]
+	return Stats.new(level, base_stats(spec, level)).max_hp()
+
+static func valid(n) -> bool:
+	return n != null and is_instance_valid(n) and not n.is_queued_for_deletion()
+
+# what the partner is called on the HUD and in messages
+static func name_of(kind: String) -> String:
+	return kind.capitalize()
+
+# ---------- the arts' own checks (before anything is spent): "" when the art may go ahead ----------
+
+# the target of Tame or Command: the locked one, else the one the crosshair is on (aim assist), else null
+static func pick_target(p) -> Node3D:
+	p._aim_point()
+	if valid(p.lock_target) and p.lock_target.alive():
+		return p.lock_target
+	if valid(p.aim_mon) and p.aim_mon.alive():
+		return p.aim_mon
+	return null
+
+static func check(p, id: String) -> String:
+	match id:
+		"tame":
+			var m := pick_target(p)
+			if m == null:
+				return "Aim at a monster to tame"
+			if m.global_position.distance_to(p.global_position) > TAME_RANGE + float(m.radius):
+				return "Too far away"
+			if m.spec.get("big", false):
+				return "Too strong to tame"
+			if int(m.stats.level) > p.stats.level + TAME_LEVELS:
+				return "Its level is too high"
+			if m.stats.hp > m.stats.max_hp() * TAME_HP:
+				return "Weaken it first"
+			p.tame_target = m
+			if valid(p.partner) or not p.partner_data.is_empty():
+				if p.tame_swap_t <= 0.0:                      # the first press only asks; the second, within 4 s, lets go
+					p.tame_swap_t = 4.0
+					return "Press again to let %s go and tame this one" % name_of(str(p.partner_data.get("kind", "")))
+				p.tame_swap_t = 0.0
+			return ""
+		"command":
+			if p.partner_data.is_empty():
+				return "No partner yet"
+			if valid(p.partner) and p.partner.fainted:
+				return "%s has fainted" % name_of(p.partner.kind)
+			p.cmd_target = null
+			var m := pick_target(p)
+			if m != null and m.global_position.distance_to(p.global_position) <= COMMAND_RANGE:
+				p.cmd_target = m
+			return ""
+		"beast_heal":
+			if p.partner_data.is_empty():
+				return "No partner yet"
+			if not valid(p.partner):
+				return "Your partner is not here"
+			var pm = p.partner
+			if not pm.fainted and pm.stats.hp >= pm.stats.max_hp() - 0.5:
+				return "%s is at full health" % name_of(pm.kind)
+			return ""
+	return ""
+
+# ---------- the arts ----------
+
+# the cast of Tame ends: the monster is calm and yours
+static func tame(p) -> void:
+	var m = p.tame_target
+	p.tame_target = null
+	if not valid(m) or not m.alive() or m.tamed or m.global_position.distance_to(p.global_position) > TAME_RANGE + 3.0 or m.stats.hp > m.stats.max_hp() * TAME_HP + 0.5:
+		FX.popup(p.get_parent(), p.global_position + Vector3.UP * 2.0, "It got away", Color(0.8, 0.8, 0.85), 0.9)
+		p.stats.mp = minf(p.stats.max_mp(), p.stats.mp + float(Arts.ARTS.tame.mp))      # it broke off: the MP comes back
+		return
+	if valid(p.partner):
+		release(p)
+	p.partner_data = {}
+	var host: Node = p.get_parent()
+	var at: Vector3 = m.global_position
+	m.become_partner(p, {})
+	m.stats.hp = minf(m.stats.max_hp(), m.stats.hp + m.stats.max_hp() * 0.5)
+	p.partner = m
+	p.partner_data = snapshot(m)
+	p.system("%s is now your partner" % name_of(m.kind))
+	var col := Color(0.55, 1.0, 0.6)
+	FX.popup(host, at + Vector3.UP * (float(m.spec.h) + 0.5), "Tamed!", col, 1.3)
+	SFX.rise(host, at, col, 16, 1.0)
+	FX.burst(host, at + Vector3.UP * float(m.spec.h) * 0.6, col, 22, 3.0)
+	FX.pillar(host, at, col, 0.7, 2.6)
+	FX.ring(host, at, col, 2.2, 0.4)
+	p._snd("tame", -2.0)
+
+# a partner is let go (a new one was tamed): it walks off, fades and is gone
+static func release(p) -> void:
+	var old = p.partner
+	p.partner = null
+	p.partner_data = {}
+	if valid(old):
+		old.walk_off()
+
+static func command(p) -> void:
+	var m = p.partner
+	if not valid(m):
+		return
+	var t = p.cmd_target
+	p.cmd_target = null
+	if valid(t) and t.alive():
+		m.order_attack(t)
+		FX.popup(p.get_parent(), m.global_position + Vector3.UP * (float(m.spec.h) + 0.4), "Attack!", Color(1.0, 0.8, 0.35), 1.1)
+	else:
+		m.order_heel()
+		FX.popup(p.get_parent(), m.global_position + Vector3.UP * (float(m.spec.h) + 0.4), "Heel", Color(0.7, 0.9, 0.75), 1.0)
+	p._snd("swing", -6.0, 1.9)
+
+static func heal(p) -> void:
+	var m = p.partner
+	if not valid(m):
+		return
+	var col := Color(0.5, 1.0, 0.6)
+	var host: Node = p.get_parent()
+	if m.fainted:
+		m.get_up(REVIVE_HEAL)
+	else:
+		m.heal_frac(HEAL_FRAC)
+	FX.pillar(host, m.global_position, col, 0.8, 3.0)
+	SFX.rise(host, m.global_position, col, 14, 0.9)
+	FX.burst(host, m.global_position + Vector3.UP * float(m.spec.h) * 0.6, col, 14, 2.5)
+	p._snd("levelup", -6.0, 1.3)
+
+# ---------- the partner in the world ----------
+
+static func snapshot(m) -> Dictionary:
+	return {"kind": m.kind, "level": int(m.stats.level), "xp": int(m.stats.xp), "hp": float(m.stats.hp), "seed": int(m.seed_v),
+		"faint": float(m.faint_t) if m.fainted else -1.0}
+
+static func data_ok(d) -> bool:
+	if not (d is Dictionary) or d.is_empty():
+		return false
+	var Monster = load("res://scripts/monster.gd")
+	return str(d.get("kind", "")) in Monster.KINDS
+
+# a node for saved data, next to the player; null when the data is not a partner
+static func spawn(p, d: Dictionary) -> Node3D:
+	if not data_ok(d):
+		return null
+	var Monster = load("res://scripts/monster.gd")
+	var m: Node3D = Monster.new()
+	p.get_parent().add_child(m)
+	m.setup(str(d.kind), p.global_position, int(d.get("seed", 1)))
+	m.become_partner(p, d)
+	m.warp_to_player(false)
+	return m
+
+# a spot behind and beside the player that can be stood on and is not through a wall; the player's own spot when none is
+static func spot_near(p, slot := 0) -> Vector3:
+	var fwd := Basis(Vector3.UP, p.yaw) * Vector3.FORWARD
+	var right := Basis(Vector3.UP, p.yaw) * Vector3.RIGHT
+	var offs := [right * 1.2 - fwd * 2.0, -right * 1.2 - fwd * 2.0, -fwd * 2.4, right * 2.0, -right * 2.0, -fwd * 1.0]
+	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
+	var chest: Vector3 = p.global_position + Vector3.UP * 0.9
+	for k in offs.size():
+		var o: Vector3 = offs[(k + slot) % offs.size()]
+		var c: Vector3 = p.global_position + o
+		var wall := PhysicsRayQueryParameters3D.create(chest, c + Vector3.UP * 0.9, 1)
+		if not space.intersect_ray(wall).is_empty():
+			continue
+		var down := PhysicsRayQueryParameters3D.create(c + Vector3.UP * 3.0, c + Vector3.DOWN * 6.0, 1)
+		var hit := space.intersect_ray(down)
+		if hit.is_empty():
+			continue
+		var at: Vector3 = hit.position
+		if hit.normal.y < 0.7 or at.y < World.SEA_Y + 0.1 or absf(at.y - p.global_position.y) > 3.5:
+			continue
+		return at + Vector3.UP * 0.05
+	return p.global_position

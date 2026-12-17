@@ -587,7 +587,8 @@ func leave() -> void:
 		var yaw: float = player.outside_yaw
 		_close_room()
 		_show_world()
-		_place(spot, yaw))
+		_place(spot, yaw)
+		player.partner_rejoin())                                    # the partner waited outside: it stands beside you again
 	tw.tween_property(fade, "color:a", 0.0, 0.3)
 	tw.tween_callback(func(): busy = false)
 

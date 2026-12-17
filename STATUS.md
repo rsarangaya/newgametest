@@ -4,13 +4,13 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-16): the Tamer, stage 1** (item 1), with the builder: one tamed partner that follows and fights, and the arts Tame, Command and Beast Heal.
+**IN PROGRESS (2026-12-17): the Tamer, stage 2** (item 1), with the builder: a real whip with its own moves; with it the bridge road bug and the skeleton's flat look.
 
 **Queue, in order:**
-1. The Tamer, stage 1: the partner and the three arts. Stage 2: a real whip with its own moves (a dagger stands in for it now). Selling loot comes with the shops (Phase 3).
+1. The Tamer, stage 2: a real whip with its own moves (a dagger stands in for it now). Stage 1 (the partner and the three arts) is live. Selling loot comes with the shops (Phase 3).
 2. Small armour look fixes, see "Small flaws left" in the two armour entries.
 3. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
-4. The bridge's road surface sometimes does not show from its south end (seen in old and new builds). Cause not looked into.
+4. The bridge's road surface sometimes does not show from its south end (seen in old and new builds). Likely cause: the ground under it flickers through (grass stripes in the stones in a picture from 2026-12-17). Going with item 1.
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes. **All building goes to Sonnet, including fixes found in review (owner, 2026-12-16):** the main session finds the cause and sends it back.
 
@@ -27,6 +27,23 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-17: The Tamer, stage 1: a tamed partner (deployed `docs/index-37e79ab.pck`)
+
+Built by the Sonnet builder in two passes, reviewed here. The Tamer was the last first class without arts.
+
+- **Tame** (1): works on a monster at 35% HP or less, up to 2 levels above you, never on the yeti. One partner at a time. With a partner already, a second press within 4 s swaps. A refusal costs nothing.
+- **Command** (2): sends the partner at the target with +30% damage for 6 s; with no target it comes to heel.
+- **Beast Heal** (3): 45% HP, or stands a fainted partner up with half.
+- **The partner** (slime, wolf, goblin, skeleton, bat) runs beside you in view, fights what you hit or what hits you, and draws attacks. At 0 HP it faints and gets up after 30 s. It gets your XP, up to your level. It waits outside buildings, rests while you play another class, and is in the save (version 8; older saves load without one).
+- **Where:** the rules are in `tamer.gd`; the partner is a `monster.gd` node with `tamed` set, in the group "allies" instead of "monsters", so nothing of yours can hit it. `player.gd` has `partner` and `partner_data`.
+- **Damage it adds to a same-level Tamer (builder's numbers):** slime 22-26%, wolf 30-35%, goblin 36-42%.
+- **Wolves have fur now** (`fur.gdshader`: dark back, pale belly and muzzle, eyes), wild ones too; the bat is lighter.
+- **HUD:** the partner frame sits above yours, a green paw marks it on the minimap. The aim reticle no longer redraws every frame.
+- **Learned:** `GeometryInstance3D.transparency` does nothing in the Compatibility renderer; scale things away instead.
+- **Cost (builder's runs, desktop):** a partner adds about 0.7 ms a frame in a fight (about 10%), an extra wild wolf about 0.4 ms. Nothing for other classes. Not measured on the web.
+- **Not yet:** the whip still looks like a dagger; the big map does not show the partner; the skeleton looks flat pink.
+- **Tests:** new `tamertest.gd` (139), `tamershots.gd`, `wolfshots.gd`; fourteen older suites pass here as well.
 
 ## 2026-12-16: Heavier armour and cloaks on the body, stage 2 (deployed `docs/index-4aa0d6e.pck`)
 

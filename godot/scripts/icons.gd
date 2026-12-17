@@ -15,7 +15,7 @@ const CLASS_COL := {
 # arts with an element (or a clear mood) of their own
 const ART_COL := {
 	"fire_bolt": Color("ff7a2a"), "meteor": Color("ff7a2a"), "ice_lance": Color("6fd3ff"), "blizzard": Color("6fd3ff"), "absolute_zero": Color("6fd3ff"),
-	"thunder": Color("ffe05a"), "chain_lightning": Color("ffe05a"), "heal": Color("6fe08a"), "beast_heal": Color("6fe08a"), "purify": Color("8ae8c0"),
+	"thunder": Color("ffe05a"), "chain_lightning": Color("ffe05a"), "heal": Color("6fe08a"), "beast_heal": Color("6fe08a"), "tame": Color("7ad06a"), "command": Color("e8b040"), "purify": Color("8ae8c0"),
 	"barrier": Color("ffd76a"), "holy_smite": Color("fff1a8"), "divine_light": Color("fff1a8"), "earth_spike": Color("b8925a"), "earthsplitter": Color("b8925a"),
 	"starfall": Color("c8b0ff"), "smoke_bomb": Color("a8b0c0"), "venom_blade": Color("8ad04a"),
 }

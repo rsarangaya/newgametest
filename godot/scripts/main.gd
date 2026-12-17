@@ -296,7 +296,7 @@ func _spawn_monsters() -> void:
 func _fill_camp(i: int, initial: bool) -> void:
 	var c: Dictionary = camps[i]
 	var def: Array = c.def
-	c.alive = c.alive.filter(func(m): return is_instance_valid(m) and m.alive())
+	c.alive = c.alive.filter(func(m): return is_instance_valid(m) and m.alive() and not m.tamed)     # a tamed one is the player's: its camp fills as if it had died
 	var cc: Vector2 = def[1]
 	if not initial and Vector2(player.global_position.x, player.global_position.z).distance_to(cc) < 35.0:
 		return                                             # never respawn in plain sight

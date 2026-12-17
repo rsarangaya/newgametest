@@ -3,10 +3,11 @@ extends RefCounted
 # money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date.
 
 static var PATH: String = _path("save.json")
-const VERSION := 7                    # 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog; 6: the bag, the Item Box and the quick-use item; 7: the gear worn
+const VERSION := 8                    # 8: the Tamer's partner; 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog; 6: the bag, the Item Box and the quick-use item; 7: the gear worn
 const Classes := preload("res://scripts/classes.gd")
 const MapDraw := preload("res://scripts/mapdraw.gd")
 const Items := preload("res://scripts/items.gd")
+const Tamer := preload("res://scripts/tamer.gd")
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -33,6 +34,7 @@ static func save(player) -> bool:
 		"class": s.cls, "class_levels": s.class_levels, "play": player.play,
 		"name": player.player_name, "guild": player.guild, "fog": MapDraw.fog_pack(player.fog),
 		"bag": player.inv.to_dict(), "quick": player.quick, "equip": player.eq.to_dict(),
+		"partner": player.partner_snapshot(),
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
@@ -104,6 +106,13 @@ static func load_into(player) -> bool:
 	s.hp = minf(float(d.get("hp", s.max_hp())), s.max_hp())         # the gear's HP and MP count: set again now that it is on
 	s.mp = minf(float(d.get("mp", s.max_mp())), s.max_mp())
 	player.fog = MapDraw.fog_unpack(str(d.get("fog", "")))          # an older save has no fog: Aldwick revealed, the rest blank
+	var pd = d.get("partner", {})                                   # version 8: the Tamer's partner (an older save has none); it appears with the next sync
+	if is_instance_valid(player.partner):
+		player.partner.remove_from_group("allies")
+		player.partner.queue_free()
+	player.partner = null
+	player.partner_data = pd if pd is Dictionary and Tamer.data_ok(pd) else {}
+	player.partner_sync()
 	return true
 
 # A test run (godot -s res://tests/...) uses its own files under user://test/, so a test that is killed half-way
