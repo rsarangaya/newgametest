@@ -7,6 +7,7 @@ extends Node3D
 const Toon := preload("res://scripts/toon.gd")
 const World := preload("res://scripts/world.gd")
 const Props := preload("res://scripts/props.gd")
+const Settings := preload("res://scripts/settings.gd")
 const Town := preload("res://scripts/town.gd")
 const Outskirts := preload("res://scripts/outskirts.gd")
 
@@ -44,12 +45,20 @@ const HOUSES := {"house_cottage": [4, 6, 1], "house_small": [4, 4, 1], "house_ti
 	"house_balcony": [6, 8, 2], "house_manor": [8, 10, 2], "house_cottage2": [4, 6, 1], "barn": [8, 12, 1]}
 const NEW_KITS := ["house_balcony", "house_manor", "house_cottage2", "barn"]
 const ROOF_H := {4: 3.7, 6: 4.9, 8: 6.1}
-# scattered nature: file -> [visible from, visible to, casts shadow]. A MultiMesh cell measures its range from the cell centre (cells are 64 or 128 m),
-# so the near end must stay above half a cell diagonal plus the distance you want to see: shorter ranges swapped near trees for their far models.
-const VIS := {"tree": [0.0, 115.0, true], "tree_far": [105.0, 700.0, false], "tree_dense": [0.0, 115.0, true], "tree_dfar": [105.0, 700.0, false], "bush": [0.0, 95.0, true], "rock": [0.0, 220.0, true],
+# scattered nature: file -> [visible from, visible to, casts shadow]. A MultiMesh cell measures its range from the centre of its box (cells are 40, 64 or 128 m).
+# The tree ranges here are only the first values: _set_tree_range replaces them per cell and preset (TREE_SWAP).
+const VIS := {"tree": [0.0, 115.0, true], "tree_far": [105.0, 700.0, false], "tree_vfar": [105.0, 700.0, false], "tree_dense": [0.0, 115.0, true], "tree_dfar": [105.0, 700.0, false], "bush": [0.0, 95.0, true], "rock": [0.0, 220.0, true],
 	"grass": [0.0, 48.0, false], "flower": [0.0, 62.0, false], "pebble": [0.0, 45.0, false]}
 var scatter := {}                                   # "file|kind|swap|cell" -> [file, kind, swap, transforms]
 var detail_nodes: Array = []                         # [MultiMeshInstance3D, kind], for the quality setting
+var _cells: Array = []                               # per scattered node: [node, centre of its box, radius of its box, kind], see _cull_scatter
+var _kind_off := {}                                  # kind -> true: not drawn at this preset (grass on Low) ; webbench.gd also hides kinds here
+var _cull_i := 0
+# A level built at High on the desktop keeps the trees as they were: 128 m cells, a random model per tree, the dense woods as their own nodes, no very simple copy. The small cells and the extra nodes of the
+# lower presets cost the desktop about 0.5 ms of render time per frame (measured 2026-12-17), and High must look and run as before.
+var _legacy: bool = Settings.quality >= 2 and not OS.has_feature("web")   # the web always uses the cells and the node switch (it blanks past ~600 nodes)
+var _cull_on: bool = OS.has_feature("web")              # only the web build needs the node switch; on the desktop it only costs script time
+var _cull_prev := Vector3(1e9, 0, 0)
 var outline_nodes: Array = []                        # the outline meshes of the merged boxes and cylinders (switched off on Low)
 
 var sea_near: MeshInstance3D
@@ -290,11 +299,36 @@ func _ocean() -> void:
 	sea_far.position.y = SEA_Y
 	add_child(sea_far)
 
+# The web build (WebGL, measured 2026-12-17 on Intel UHD) draws nothing at all, not even the ground, once about 600 scattered nodes are switched on
+# at the same time, even when every one of them is out of its visibility range. So a node is only on while the camera can come within reach of it
+# (its range plus a margin), a sixth of the nodes checked every frame, all of them after a jump. The visibility ranges still decide what is drawn.
+const CULL_SLACK := 25.0
+func _cull_scatter(c: Vector3) -> void:
+	var n := _cells.size()
+	if n == 0:
+		return
+	var jump := c.distance_to(_cull_prev) > 20.0
+	_cull_prev = c
+	var cnt := n if jump else ceili(n / 6.0)
+	for k in cnt:
+		_cull_i = (_cull_i + 1) % n
+		var e: Array = _cells[_cull_i]
+		var m: MultiMeshInstance3D = e[0]
+		var kind: String = e[3]
+		var d := c.distance_to(e[1] as Vector3)
+		var r: float = e[2]
+		var on: bool = not _kind_off.get(kind, false) and d + r >= m.visibility_range_begin - CULL_SLACK \
+			and (m.visibility_range_end <= 0.0 or d - r <= m.visibility_range_end + CULL_SLACK)
+		if m.visible != on:
+			m.visible = on
+
 func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or sea_near == null:
 		return
 	var c := cam.global_position
+	if _cull_on:
+		_cull_scatter(c)
 	var sx := floorf(c.x / 4.0) * 4.0
 	var sz := floorf(c.z / 4.0) * 4.0
 	sea_near.position = Vector3(sx, SEA_Y, sz)
@@ -688,12 +722,19 @@ static func _fill_mat() -> StandardMaterial3D:
 # kind 0 broadleaf, 1 pine, 2 cherry blossom (broadleaf with pink leaves)
 func tree(p: Vector3, s: float, kind: int, dense := false) -> void:
 	p.y = World.height(p.x, p.z)
-	var f: String = ("pine_%d" % (rng.randi() % 2 + 1)) if kind == 1 else ("commontree_%d" % [1, 3, 5][rng.randi() % 3])     # few models: fewer batches
+	var pick := rng.randi()
+	# one model per cell and species: a cell then needs one batch per species, not one per model (the web draws nothing past about 600 batches)
+	var hc := absi(int(floorf(p.x / TREE_CELL)) * 73856093 ^ int(floorf(p.z / TREE_CELL)) * 19349663)
+	if _legacy:
+		hc = pick                                                 # High: a random model per tree, as it was
+	var f: String = ("pine_%d" % (hc % 2 + 1)) if kind == 1 else ("commontree_%d" % [1, 3, 5][hc % 3])
 	var swap := {"Leaves_NormalTree": "Blossom"} if kind == 2 else {}
 	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p)
 	map_trees.append([Vector2(p.x, p.z), s, kind])
-	_add_scatter(NAT + f + ".glb", "tree_dense" if dense else "tree", swap, xf)           # in thick woods the full model only shows nearby
-	_add_scatter(NAT + f + "_far.glb", "tree_dfar" if dense else "tree_far", swap, xf)
+	_add_scatter(NAT + f + ".glb", "tree_dense" if (dense and _legacy) else "tree", swap, xf)
+	_add_scatter(NAT + f + "_far.glb", "tree_dfar" if (dense and _legacy) else "tree_far", swap, xf)
+	if not _legacy:                                                    # High never shows it, and the extra nodes cost render time even when hidden
+		_add_scatter(NAT + f + "_vfar.glb", "tree_vfar", swap, xf)     # a third, very simple copy for the distance (Low and Medium only)
 	var cs := CollisionShape3D.new()
 	var sh := CylinderShape3D.new()
 	sh.radius = 0.35 * s
@@ -788,7 +829,7 @@ func _rock(p: Vector3, s: float, lift := -0.2) -> void:
 	solid_body.add_child(cs)
 
 func _add_scatter(file: String, kind: String, swap: Dictionary, xf: Transform3D) -> void:
-	var sz := 128.0 if kind.begins_with("tree") or kind == "rock" or kind == "bush" else 64.0      # big cells for big things: fewer draw calls
+	var sz := (128.0 if _legacy else TREE_CELL) if kind.begins_with("tree") else (128.0 if kind == "rock" or kind == "bush" else 64.0)      # big cells for big things: fewer draw calls; trees get small ones so the swap to the simple model can start close (see TREE_SWAP)
 	var cell := "%d,%d" % [int(floorf(xf.origin.x / sz)), int(floorf(xf.origin.z / sz))]
 	var key := file + "|" + kind + "|" + str(swap) + "|" + cell
 	if not scatter.has(key):
@@ -812,28 +853,78 @@ func _flush_scatter() -> void:
 		mmi.visibility_range_begin = v[0]
 		mmi.visibility_range_end = v[1]
 		mmi.visibility_range_end_margin = 8.0
+		if kind.begins_with("tree") and not _legacy:
+			# Godot measures the range from the centre of the node's box. The full and the simple model get the same box (from the trees' positions, grown by
+			# the crowns), so their centres agree. Every tree of the cell stands within r of the centre, so a tree is at least (distance to the centre - r)
+			# from the camera: the swap distance is TREE_SWAP + r, and then no tree within TREE_SWAP is swapped.
+			var lo: Vector3 = (xs[0] as Transform3D).origin
+			var hi := lo
+			for x in xs:
+				lo = lo.min((x as Transform3D).origin)
+				hi = hi.max((x as Transform3D).origin)
+			mmi.custom_aabb = AABB(lo - Vector3(10, 2, 10), hi - lo + Vector3(20, 26, 20))
+			var c: Vector3 = mmi.custom_aabb.get_center()
+			var r := 0.0
+			for x in xs:
+				r = maxf(r, ((x as Transform3D).origin - c).length())
+			mmi.set_meta("swap_r", r + TREE_PAD)
+			mmi.visibility_range_begin_margin = 0.0
+			mmi.visibility_range_end_margin = 0.0
 		if not v[2]:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 		detail_nodes.append([mmi, kind])
+		var box: AABB = mmi.custom_aabb if mmi.custom_aabb.size != Vector3.ZERO else mm.get_aabb()
+		if not _legacy:
+			_cells.append([mmi, box.get_center(), box.size.length() * 0.5, kind])
+			mmi.visible = false                          # _cull_scatter switches it on when the camera comes within reach
+			if kind.begins_with("tree"):
+				_set_tree_range(mmi, kind, 2)
 	scatter.clear()
 
 # graphics quality (Options): 0 Low = no grass, flowers or pebbles, no ink outlines on the scenery, the far
 # forest ends at 380 m; 1 Medium = grass etc. to 65% of the distance, far forest to 520 m; 2 High = all (the VIS table).
-# The distance where full trees give way to simple ones stays the same on every preset: it is measured from the centre of a 128 m cell (see VIS), so a shorter
-# one swaps, and halving the far trees removes, trees that stand right next to the player.
+# The distance where full trees give way to simple ones is TREE_SWAP per preset, counted from the nearest tree of a cell (not its centre).
 # Each triangle on screen costs the integrated graphics about 25 ns (Intel UHD in a browser: 60 ms of card time in the town square), and the
 # outlines double every opaque piece, so these cut the card's work, not the processor's.
 const TREE_FAR_END := [380.0, 520.0, 700.0]
+# Trees sit in 40 m cells. No tree within TREE_SWAP metres of the camera is drawn as its simple model or left out (tests/treegrid.gd checks it).
+# High keeps the old look: the swap lies around 110 m and beyond.
+const TREE_CELL := 40.0
+const TREE_SWAP := [45.0, 60.0, 85.0]
+const TREE_VFAR := [170.0, 210.0, 0.0]               # from the nearest tree of a cell: the very simple model (about a third of the triangles); High has none
+const TREE_PAD := 6.0                                # the crown reaches past the trunk's position
+func _set_tree_range(mmi: MultiMeshInstance3D, kind: String, q: int) -> void:
+	if _legacy:                                       # built at High: the ranges of the VIS table, only the far forest ends sooner on the lower presets
+		if kind == "tree_far" or kind == "tree_dfar":
+			mmi.visibility_range_end = TREE_FAR_END[q]
+		return
+	var r := float(mmi.get_meta("swap_r"))
+	var sw: float = TREE_SWAP[q] + r
+	var vsw: float = TREE_VFAR[q] + r
+	if kind == "tree":
+		mmi.visibility_range_end = sw + 1.0               # the models overlap by 2 m, so there is never a hole
+	elif kind == "tree_far":
+		mmi.visibility_range_begin = sw - 1.0
+		mmi.visibility_range_end = vsw + 1.0 if q < 2 else TREE_FAR_END[q]
+	else:
+		mmi.visibility_range_begin = vsw - 1.0 if q < 2 else TREE_FAR_END[q] - 1.0
+		mmi.visibility_range_end = TREE_FAR_END[q]
+
 func set_detail(q: int) -> void:
 	for d in detail_nodes:
 		var kind: String = d[1]
 		var mmi: MultiMeshInstance3D = d[0]
+		if kind.begins_with("tree"):
+			_set_tree_range(mmi, kind, q)
 		if kind in ["grass", "flower", "pebble"]:
-			mmi.visible = q > 0
+			_kind_off[kind] = q == 0
 			mmi.visibility_range_end = VIS[kind][1] * (0.65 if q == 1 else 1.0)
-		elif kind == "tree_far" or kind == "tree_dfar":
-			mmi.visibility_range_end = TREE_FAR_END[q]
+	_kind_off["tree_vfar"] = q == 2
+	_cull_prev = Vector3(1e9, 0, 0)                      # redo every node at the next frame
+	if not _cull_on:
+		for d in detail_nodes:
+			(d[0] as MultiMeshInstance3D).visible = not _kind_off.get(d[1], false)
 	for ol in outline_nodes:
 		(ol as Node3D).visible = q > 0
 	Props.set_outlines(q > 0)

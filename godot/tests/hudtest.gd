@@ -211,8 +211,20 @@ func _run() -> void:
 	await click(sb.c)
 	await wait(0.3)
 	check(hud.status_box.visible, "clicking Status opens the status window")
+	# the click only reaches the button while the HUD's hover (set once a frame from the last mouse position) is on it, so put the mouse
+	# back and wait for that, as a player's hand would; then the click is judged on its own
+	await mouse_to(sb.c)
+	var tries := 0
+	while hud.hover.get("id", "") != "status" and tries < 20:
+		await wait(0.1)
+		tries += 1
 	await click(sb.c)
-	await wait(0.3)
+	tries = 0
+	while hud.status_box.visible and tries < 20:
+		await wait(0.1)
+		tries += 1
+	if hud.status_box.visible:
+		print("  (second click lost: hover %s, mouse mode %d, modal %s)" % [str(hud.hover.get("id", "")), Input.mouse_mode, str(hud.modal != null and hud.modal.is_open())])
 	check(not hud.status_box.visible, "clicking it again closes it")
 	# ---- target frame: shown when locked on, hidden when not ----
 	await clear()

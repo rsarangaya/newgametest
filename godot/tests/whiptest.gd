@@ -326,6 +326,24 @@ func _run() -> void:
 		p.combat_t = 99.0
 		var dummy := spawn("goblin", base + Vector3(0, 0, -2.0), true, 6)
 		await frames(3)
+		# The damage roll (0.9 to 1.1 a hit) and the crit roll come from the global random numbers, which sounds and wander also draw from:
+		# a hit sometimes crit (94 for 47) and the dagger's total moved 10% between runs. So the generator is reset every frame to a seed
+		# whose first draw is a roll of 1.00 and whose second is no crit: every hit then deals the plain damage, for both weapons.
+		var steady := 1
+		var probe := RandomNumberGenerator.new()
+		while steady < 100000:
+			probe.seed = steady
+			var r1 := probe.randf_range(0.9, 1.1)
+			var r2 := probe.randf()
+			if absf(r1 - 1.0) < 0.005 and r2 > 0.97:
+				break
+			steady += 1
+		var chain: int = 3 if w == "tamer_whip" else 4     # hits in one full chain
+		var chains: int = 8 if w == "tamer_whip" else 6    # 24 hits each, which averages the roll out
+		var t_a := -1.0
+		var d_a := 0.0
+		var t_b := -1.0
+		var d_b := 0.0
 		var total := 0.0
 		var swings := 0
 		var drops: Array = []
@@ -333,12 +351,16 @@ func _run() -> void:
 		var t0 := Time.get_ticks_msec()
 		var tn := 0.0
 		var last := Time.get_ticks_msec()
-		while tn < 12.0:                                   # game seconds (the hit stops are not counted)
+		# measured over whole chains only: from the start of the first swing to the start of the swing after the last chain (a fixed 12 s held
+		# one swing more or less: 86 to 92% in five runs). The cap only ends a chain that never comes.
+		while tn < 40.0 and t_b < 0.0:                     # game seconds (the hit stops are not counted)
 			await process_frame
+			seed(steady)
 			var now := Time.get_ticks_msec()
-			tn += minf((now - last) / 1000.0, 0.05) * Engine.time_scale
+			var fdt := minf((now - last) / 1000.0, 0.05) * Engine.time_scale
+			tn += fdt
 			last = now
-			tap(0.0167)
+			tap(fdt)                                           # the real frame time, so the button is pressed at the same game moments at any frame rate
 			p.stats.sp = p.stats.max_sp()
 			var lost: float = dummy.stats.max_hp() - dummy.stats.hp
 			if lost > 0.0:
@@ -348,10 +370,22 @@ func _run() -> void:
 			if p.action_id != lid and p.atk_t >= 0.0:
 				lid = p.action_id
 				swings += 1
+				if swings == 1:
+					t_a = tn
+					d_a = total
+				elif swings == 1 + chains * chain:
+					t_b = tn
+					d_b = total
 		Input.action_release("attack")
-		dps[w] = total / tn
+		if t_b < 0.0:                                      # the chains did not finish: say so (the check below will most likely fail as well)
+			print("  WARNING: ", chains, " chains did not finish in ", tn, " s; ", swings, " swings")
+			t_a = 0.0
+			d_a = 0.0
+			t_b = tn
+			d_b = total
+		dps[w] = (d_b - d_a) / (t_b - t_a)
 		print("  hits: ", drops, " weapon ", p.stats.weapon_kind, " ", p.eq.get_id("main"), " whip? ", p._whip())
-		print("  %s: %.1f damage in %.1f s = %.1f /s, %d swings" % [w, total, tn, total / tn, swings])
+		print("  %s: %.1f damage in %.2f s (%d chains of %d) = %.1f /s, %d swings" % [w, d_b - d_a, t_b - t_a, chains, chain, dps[w], swings])
 		await clear()
 	var ratio: float = dps["tamer_whip"] / maxf(dps["iron_dagger"], 0.01)
 	print("  measured whip / dagger = %.3f" % ratio)

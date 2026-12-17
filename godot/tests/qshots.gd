@@ -1,6 +1,7 @@
 extends SceneTree
 # Screenshots of one spot at Low, Medium and High (and optionally the tree/outline settings): the quality presets side by side.
 # Run: godot --path godot --quit-after 3000 -s res://tests/qshots.gd -- <out dir> [spot] [q ...]
+# Walk: godot --path godot --quit-after 3000 -s res://tests/qshots.gd -- <out dir> walk [q]: ten pictures every 10 m along a line into the Whisperwood (to see that nothing near pops)
 const Settings := preload("res://scripts/settings.gd")
 const World := preload("res://scripts/world.gd")
 var main: Node
@@ -12,6 +13,9 @@ const SPOTS := {
 	"meadow": [Vector3(-70, 0, 20), Vector3(-110, 0, -20), -0.08],
 	"forest": [Vector3(0, 0, -108), Vector3(0, 4, -134), -0.02],
 	"far": [Vector3(0, 0, 95), Vector3(0, 8, -40), 0.12],
+	"street": [Vector3(-26, 0, 44), Vector3(-5, 1.5, 22), -0.03],
+	"forestedge": [Vector3(-30, 0, -96), Vector3(-10, 4, -140), 0.0],
+	"inforest": [Vector3(20, 0, -150), Vector3(20, 4, -190), 0.0],
 }
 func _initialize() -> void:
 	Engine.set_meta("no_capture", true)
@@ -26,6 +30,9 @@ func _initialize() -> void:
 
 func _run(a: PackedStringArray) -> void:
 	var spot := a[1] if a.size() > 1 else "square"
+	if spot == "walk":
+		await _walk(a)
+		return
 	var qs: Array = []
 	for i in range(2, a.size()):
 		qs.append(int(a[i]))
@@ -49,4 +56,24 @@ func _run(a: PackedStringArray) -> void:
 		var img := root.get_viewport().get_texture().get_image()
 		img.save_png(out.path_join("%s_q%d.png" % [spot, q]))
 		print("saved ", spot, " q", q)
+	quit(0)
+
+func _walk(a: PackedStringArray) -> void:
+	var q := int(a[2]) if a.size() > 2 else 0
+	await create_timer(2.0, true, false, true).timeout
+	Settings.quality = q
+	Settings.apply_graphics(main)
+	var p = main.player
+	for i in 10:
+		var z := -100.0 - 10.0 * i
+		var x := 20.0 + 4.0 * sin(i * 0.9)
+		p.global_position = Vector3(x, World.height(x, z) + 0.3, z)
+		p.prev_pos = p.global_position
+		p.cur_pos = p.global_position
+		p.velocity = Vector3.ZERO
+		p.yaw = 0.0
+		p.pitch = 0.0
+		await create_timer(1.2, true, false, true).timeout
+		root.get_viewport().get_texture().get_image().save_png(out.path_join("walk_q%d_%02d.png" % [q, i]))
+		print("saved walk ", i)
 	quit(0)

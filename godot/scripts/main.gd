@@ -44,6 +44,10 @@ var res_cap := 1.0
 func _ready() -> void:
 	Settings.load_file()
 	if OS.has_feature("web"):
+		var qs0 := str(JavaScriptBridge.eval("location.search"))          # ?bench=1&q=0..2: start at that quality (for measuring the web build)
+		if qs0.contains("bench=1") and qs0.contains("q="):
+			Settings.quality = clampi(int(qs0.split("q=")[1].substr(0, 1)), 0, 2)
+	if OS.has_feature("web"):
 		Engine.max_physics_steps_per_frame = 4                      # a slow browser gets slow motion, not a spiral of catch-up steps (default 8)
 	Settings.apply_gpu_preference()                    # high-performance graphics card where there is one (next launch)
 	Settings.apply_audio()

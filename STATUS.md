@@ -2,15 +2,15 @@
 
 Where the game stands. Newest first; update with every change. The long log from the ComboTest days is in `history/`.
 
-## NEXT: Phase 2 (classes and gear). Resume from here.
+## NEXT: Phase 3 (money and shops). Resume from here.
 
-**IN PROGRESS (2026-12-17): more web frame rate** (item 1), with the builder.
+**IN PROGRESS (2026-12-17): the shops** (item 1), with the builder.
 
 **Queue, in order:**
-1. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
-2. Then Phase 3 (money and shops), see PLANS.md.
-
-Selling loot comes with the shops (Phase 3).
+1. Shops: buy, sell and buy back at Aldwick Goods and Ironhand Smithy.
+2. Smith upgrades. Gear has no state of its own yet (a piece is only its id), so this needs a design first.
+3. The church: healing and a stat respec.
+4. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes. **All building goes to Sonnet, including fixes found in review (owner, 2026-12-16):** the main session finds the cause and sends it back.
 
@@ -27,6 +27,17 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-17: Lighter web version; the blank world fixed (deployed `docs/index-a4f3be4.pck`)
+
+Built by the Sonnet builder in two passes, reviewed here. Desktop High keeps its old trees.
+
+- **Blank world:** on the web nothing but sky and HUD is drawn once about 600 scattered nodes (MultiMeshInstance3D) are switched on, even when all are out of range (594 worked, 640 failed on Intel UHD). The old build had 560, and its goblin fight on Medium came out blank once; probably the same cause, not proven. Now `_cull_scatter()` in `level.gd` switches on only what is within reach: at most 368 of 790 in the spots measured. **Keep the number of switched-on scatter nodes well under 600.**
+- **Trees:** 40 m cells instead of 128 m, so simple models can start at 45 m (Low) and 60 m (Medium) without touching near trees. A third, very simple model (`*_vfar.glb`, from `make_vfar.py`) takes over from 170 and 210 m. Desktop started at High keeps the old layout (`_legacy`): the small cells made it 5 to 10% slower.
+- **Gain (Intel UHD, in the browser), triangles:** Low 16% fewer in the square, 38% at the gate, 41% at the bridge, 17% in the meadow; Medium 15, 33, 36 and 19%. Frame rate: small. It moved by 1 to 4 frames in some places and not at all in others, and the card's own speed drifts 20 to 40% between minutes.
+- **Costs measured on Low:** terrain, sea, sky and HUD are under 1 ms each, so they are not worth more work. On Medium the scenery outlines cost about 6 ms and shadows 4 ms.
+- **Not settled:** desktop High looked 3 to 5% slower in the meadow and forest with the same triangles and draws; probably noise.
+- **Tests:** new `treegrid.gd` walks a grid and proves no simple or missing tree within 40 m. whiptest now measures damage without luck; hudtest waits for the mouse hover before its second click. Nine suites pass here. Checked in the browser by the builder at Low, Medium and High, and switching between them; no long play session.
 
 ## 2026-12-17: Armour look fixes; the partner on the big map (deployed `docs/index-678869a.pck`)
 

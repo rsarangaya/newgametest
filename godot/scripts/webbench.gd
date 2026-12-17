@@ -31,6 +31,10 @@ const SPOTS := {
 	"fight": [Vector3(0, 0, 13), Vector3(0, 1, -14), -0.04],
 	"gate": [Vector3(0, 0, 68), Vector3(0, 4, 55), 0.0],
 	"meadow": [Vector3(-70, 0, 20), Vector3(-110, 0, -20), -0.08],
+	"inforest": [Vector3(20, 0, -150), Vector3(20, 4, -190), 0.0],
+	"forestedge": [Vector3(-30, 0, -96), Vector3(-10, 4, -140), 0.0],
+	"farwest": [Vector3(-200, 0, 0), Vector3(-240, 0, -30), 0.0],
+	"farsouth": [Vector3(60, 0, 200), Vector3(60, 0, 160), 0.0],
 }
 
 func setup(m: Node) -> void:
@@ -59,6 +63,7 @@ func _call(a: Array) -> void:
 			Settings.auto_res = false
 			main.get_viewport().scaling_3d_scale = float(arg)
 		"autores": Settings.auto_res = (arg == "1")
+		"shadowdist": main.sun.directional_shadow_max_distance = float(arg)
 		"steps": Engine.max_physics_steps_per_frame = int(arg)
 		"hz": Engine.physics_ticks_per_second = int(arg)
 		"kids": win.gbOut = JSON.stringify(_kids(main.level_node if arg == "" else main.level_node.get_node(arg)))
@@ -72,9 +77,21 @@ func _call(a: Array) -> void:
 				if c.is_class(arg) and c is Node3D:
 					(c as Node3D).visible = arg2 != "1"
 		"hidekind":                                 # the level's scattered nature by kind (tree, tree_far, bush, rock, grass ...)
+			main.level_node._kind_off[arg] = arg2 == "1"
+			main.level_node._cull_prev = Vector3(1e9, 0, 0)
+		"mmiset":                                   # mmiset <kind> <property> <number or "noaabb">: set a property on every scattered MultiMeshInstance of a kind
+			var idx := 0
 			for d in main.level_node.detail_nodes:
 				if d[1] == arg:
-					(d[0] as Node3D).visible = arg2 != "1"
+					idx += 1
+					if arg2.begins_with("only"):                # only<N>=<K>: of every N cells keep K visible
+						var nk := arg2.substr(4).split("=")
+						(d[0] as MultiMeshInstance3D).visible = (idx % int(nk[0])) < int(nk[1])
+					elif arg2.begins_with("custom_aabb"):
+						(d[0] as MultiMeshInstance3D).custom_aabb = AABB()
+					else:
+						var parts := arg2.split("=")
+						(d[0] as MultiMeshInstance3D).set(parts[0], float(parts[1]))
 		"kinds":
 			var kd := {}
 			var cam: Vector3 = main.player.global_position
@@ -83,6 +100,7 @@ func _call(a: Array) -> void:
 				var e: Dictionary = kd.get(d[1], {"cells": 0, "inst": 0, "near_inst": 0, "tris_inst": 0, "mi": 0})
 				var mm: MultiMesh = mmi.multimesh
 				e.cells += 1
+				e.on = int(e.get("on", 0)) + (1 if mmi.visible else 0)
 				e.inst += mm.instance_count
 				var tp := 0
 				for si in mm.mesh.get_surface_count():

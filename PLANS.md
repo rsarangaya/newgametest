@@ -223,6 +223,8 @@ Isekai anime grade spells in ranks: the bigger the spell, the longer the chant a
 - Quest log with tracking, map markers and objective steps.
 
 ### Economy
+- **First shops (planned 2026-12-17, being built):** one currency, gold (G), as the game shows now; copper and silver only if prices ever need them. Usables cost their value and sell for 40%; gear costs three times its value and sells for its value; materials sell at full value. Aldwick stocks levels 1 to 8, common and uncommon; rarer pieces stay drops. Aldwick Goods has potions, food, cloth, cloaks, accessories and magic gear (until the magic shop); Ironhand Smithy has the rest.
+- **Build order for Phase 3:** 1 shops, 2 smith upgrades, 3 church (healing, respec).
 - Currency: copper, silver and gold (100 copper = 1 silver, 100 silver = 1 gold).
 - Prices vary a little by town, and some goods are regional (furs sell well in the south).
 - Sources: monster materials sold to the guild or shops, quest rewards, treasure chests, bounties.
