@@ -79,6 +79,8 @@ func ready_up(cls: String) -> void:
 	await clear()
 	game_cam.make_current()
 	p.stats.set_class(cls)
+	p.eq.clear()                      # start each class from its own starter gear (a kept staff would make the Monk a caster)
+	p.stats.weapon_kind = ""
 	p.equip_class()
 	p.stats.full()
 	p.lock_target = null

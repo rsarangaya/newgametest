@@ -10,6 +10,7 @@ const Items := preload("res://scripts/items.gd")
 const World := preload("res://scripts/world.gd")
 const FX := preload("res://scripts/fx.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Gear := preload("res://scripts/gear.gd")
 
 const MAX_PICKUPS := 40
 const LIFE := 240.0                      # seconds on the ground
@@ -27,6 +28,19 @@ const TABLES := {
 	"bat": [["bat_wing", 0.80, 1, 2], ["stone", 0.08, 1, 1]],
 	"yeti": [["yeti_fur", 1.0, 2, 3], ["frost_core", 0.5, 1, 1], ["stone", 1.0, 1, 2], ["potion_hp", 0.6, 1, 2], ["potion_mp", 0.4, 1, 1]],
 }
+
+# gear: kind -> [chance of a piece, the kinds of gear it may be (gear.gd tags; none = anything)]. A piece is matched to the monster's
+# level (gear.gd pool). Goblins carry weapons; the yeti nearly always leaves something good.
+const GEAR := {
+	"slime": [0.04, ["cloth", "accessory", "wand", "staff", "tome"]],
+	"wolf": [0.05, ["light", "cloak", "dagger", "bow", "shortbow"]],
+	"goblin": [0.12, ["weapon"]],
+	"skeleton": [0.06, ["heavy", "medium", "mace", "shield", "sword"]],
+	"bat": [0.04, ["accessory", "cloak", "wand"]],
+	"yeti": [0.7, []],
+}
+const GEAR_WEIGHT := [1.0, 0.6, 0.25, 0.06]                     # a common piece is likelier than an epic one
+const GEAR_WEIGHT_BIG := [0.2, 1.0, 1.2, 0.5]                   # ... except from the yeti
 
 var player
 var hud
@@ -46,10 +60,31 @@ static func roll(kind: String, level: int, rng: RandomNumberGenerator) -> Array:
 			out.append([id, rng.randi_range(int(e[2]), int(e[3]))])
 	return out
 
+# the piece of gear a monster of this kind and level leaves, or "" (its own roll, so the material tables above stay as they were)
+static func gear_roll(kind: String, level: int, rng: RandomNumberGenerator) -> String:
+	if not GEAR.has(kind) or rng.randf() >= float(GEAR[kind][0]):
+		return ""
+	var pool: Array = Gear.pool(GEAR[kind][1], level)
+	if pool.is_empty():
+		return ""
+	var w: Array = GEAR_WEIGHT_BIG if kind == "yeti" else GEAR_WEIGHT
+	var total := 0.0
+	for id in pool:
+		total += float(w[Gear.info(id).rar])
+	var r := rng.randf() * total
+	for id in pool:
+		r -= float(w[Gear.info(id).rar])
+		if r <= 0.0:
+			return id
+	return pool[pool.size() - 1]
+
 # the monster died at `at`: roll its table and put what it left on the ground round that spot
 func drop(kind: String, at: Vector3, level: int, rng: RandomNumberGenerator) -> Array:
 	var made: Array = []
 	var items := roll(kind, level, rng)
+	var g := gear_roll(kind, level, rng)
+	if g != "":
+		items.append([g, 1])
 	for i in items.size():
 		var a := rng.randf() * TAU + i * 2.1
 		var r := 0.0 if items.size() == 1 else rng.randf_range(0.5, 1.0)
@@ -62,6 +97,8 @@ func spawn(id: String, n: int, at: Vector3) -> Dictionary:
 	while pickups.size() >= MAX_PICKUPS:
 		_remove(0)
 	var col: Color = Items.info(id).get("col", Color.WHITE)
+	if Gear.has(id):
+		col = Items.rarity_col(id)                                # gear lies as a gem in its rarity's colour
 	var m: Array = _mat_for(col, Items.rarity(id) >= 2)
 	var root := Node3D.new()
 	var gem := MeshInstance3D.new()
@@ -212,7 +249,9 @@ func _got(id: String, n: int) -> void:
 	FX.popup(get_parent(), player.global_position + Vector3.UP * 2.1, "+%d %s" % [n, Items.item_name(id)], col, 0.85)
 	if player.has_method("_snd"):
 		player._snd("cash", -9.0, 1.6)
-	if Items.rarity(id) >= 2:
+	if Gear.has(id):
+		player.system("Found: %s (%s %s)" % [Items.item_name(id), Items.RARITY_NAMES[Items.rarity(id)].to_lower(), Gear.type_text(id).split("  ·  ")[0].to_lower()])
+	elif Items.rarity(id) >= 2:
 		player.system("Obtained: %s x%d" % [Items.item_name(id), n])
 	if player.quick == "" and Items.usable(id):                    # the first potion you find is ready on the quick-use key
 		player.quick = id

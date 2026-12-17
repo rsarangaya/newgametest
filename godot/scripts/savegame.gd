@@ -3,7 +3,7 @@ extends RefCounted
 # money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date.
 
 static var PATH: String = _path("save.json")
-const VERSION := 6                    # 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog; 6: the bag, the Item Box and the quick-use item
+const VERSION := 7                    # 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog; 6: the bag, the Item Box and the quick-use item; 7: the gear worn
 const Classes := preload("res://scripts/classes.gd")
 const MapDraw := preload("res://scripts/mapdraw.gd")
 const Items := preload("res://scripts/items.gd")
@@ -32,7 +32,7 @@ static func save(player) -> bool:
 		"hp": s.hp, "mp": s.mp, "sp": s.sp,
 		"class": s.cls, "class_levels": s.class_levels, "play": player.play,
 		"name": player.player_name, "guild": player.guild, "fog": MapDraw.fog_pack(player.fog),
-		"bag": player.inv.to_dict(), "quick": player.quick,
+		"bag": player.inv.to_dict(), "quick": player.quick, "equip": player.eq.to_dict(),
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
@@ -72,8 +72,6 @@ static func load_into(player) -> bool:
 			s.class_levels[nid] = e
 	if not s.class_levels.has(s.cls):
 		s.class_levels[s.cls] = {"lv": 1, "xp": 0}
-	if player.has_method("equip_class"):
-		player.equip_class()
 	var pl: Dictionary = d.get("play", {})
 	for k in pl:
 		if player.play.has(k):
@@ -96,6 +94,15 @@ static func load_into(player) -> bool:
 	player.quick = str(d.get("quick", ""))
 	if player.quick != "" and not Items.usable(player.quick):
 		player.quick = ""
+	if d.has("equip") and d.equip is Dictionary:                    # version 7: what was worn comes back as it was
+		player._halt_actions()
+		player.eq.from_dict(d.equip)
+		player.refresh_gear()
+	else:                                                           # an older save: the class's starter weapon on, everything else as it was
+		player.eq.clear()
+		player.equip_class()
+	s.hp = minf(float(d.get("hp", s.max_hp())), s.max_hp())         # the gear's HP and MP count: set again now that it is on
+	s.mp = minf(float(d.get("mp", s.max_mp())), s.max_mp())
 	player.fog = MapDraw.fog_unpack(str(d.get("fog", "")))          # an older save has no fog: Aldwick revealed, the rest blank
 	return true
 

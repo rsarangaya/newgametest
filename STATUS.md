@@ -4,11 +4,11 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 2 (classes and gear). Resume from here.
 
-**IN PROGRESS (2026-12-16): equipment slots** (item 1), with the builder.
+**IN PROGRESS (2026-12-16): visible armour and class outfits** (item 1), with the builder.
 
 **Queue, in order:**
-1. Equipment slots: weapons and armour as items, an equipment panel beside the bag, stats from gear, weapons that show in the hands, gear in the drops.
-2. Class outfits and visible armour; then the Tamer. Selling loot comes with the shops (Phase 3).
+1. Class outfits and visible armour: what is worn in head, body, hands, feet and cloak shows on the character.
+2. The Tamer (tamed monsters). Selling loot comes with the shops (Phase 3).
 3. More web frame rate on weak graphics cards. The card is the limit and its time follows the triangles on screen. Ideas, biggest first: trees in smaller groups so the simple models can start closer; merged or simpler stalls and houses; fewer HUD draws (about 4 ms); a cheaper terrain shader on Low; no outlines on Medium. Bridge and goblin fight on the web are not measured yet.
 4. The bridge's road surface sometimes does not show from its south end (seen in old and new builds). Cause not looked into.
 
@@ -27,6 +27,21 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-16: Equipment slots and gear (deployed `docs/index-903b6b9.pck`)
+
+Built by the Sonnet builder, reviewed here.
+
+- **Nine slots** on an Equipment tab in the bag window (I): main hand, off hand, head, body, hands, feet, cloak, two accessories, with totals. Put gear on or take it off by dragging, double-click, right-click or the button. Tooltips compare with what you wear.
+- **76 pieces** in `gear.gd`: weapons for every class kind, shields, four armour weights in two tiers, cloaks, rings and amulets, for levels 1 to 14. No random stats. The rules are in `equipment.gd`.
+- **Rules:** anyone can wear anything of their level. An off-class weapon hits at 70% and stops your arts; armour too heavy for the class slows you by 10%. Bows and greatswords take both hands. Gear can't be changed in the middle of a swing, draw or cast.
+- **Starter weapons are items now** and have no bonuses, so damage is as before. A class change keeps a weapon the new class can use, else puts on the class's starter. The old one goes to the bag, or the Item Box when the bag is full. The Rogue no longer carries a bow in the off hand.
+- **Getting gear:** the guild gives a linen or hide set with the first class. Drops: 4-6% from ordinary monsters, 12% from goblins (weapons), 70% from the yeti, matched to the monster's level.
+- **Balance, best drops against starter gear at levels 5 and 10:** about 15-30% more damage, 17-38% less taken. At level 1 the first set is worth only a few percent. Measured for the Swordsman and Mage only.
+- **Save version 7** (worn gear). Older saves load with the class's starter weapon on.
+- **Fixed in review:** knuckles poked through the front of the shields. New blades were added to the hand poses (they hung tip-down).
+- **Not yet:** armour does not show on the body (next step); no shops to buy or sell gear.
+- **Tests:** new `equiptest.gd`, `gearshots.gd`, `gearbalance.gd`, `dmgdump.gd`; all suites pass; the frame rate is unchanged.
 
 ## 2026-12-16: The archer draws the bow (deployed `docs/index-385c706.pck`)
 

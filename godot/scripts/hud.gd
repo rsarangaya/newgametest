@@ -1333,9 +1333,16 @@ func _update_status() -> void:
 	status_title.text = "STATUS    Lv %d    %s" % [st.level, ci.get("name", "")] + (" (class Lv %d)" % st.class_level() if ci.get("tier", 0) > 0 else "")
 	var gd: Dictionary = player.guild
 	var card_line := ("Guild rank %s    %s\n" % [gd.rank, gd.get("name", "")]) if gd.has("rank") else "Not registered: see the receptionist at the Adventurer's Guild\n"
+	var gl := ""                                                    # what the gear adds, when it adds anything
+	var gparts: Array = []
+	for e in [["attack", st.weapon_atk], ["magic", st.gear_matk], ["defence", st.armor], ["magic defence", st.gear_mdef]]:
+		if absf(float(e[1])) > 0.001:
+			gparts.append("+%s %s" % [Items.Gear.num(float(e[1])), e[0]])
+	if gparts.size() > 0:
+		gl = "Gear: " + ", ".join(gparts) + "\n"
 	status_lines.text = card_line + "Passive: %s\n" % ci.get("passive", {}).get("name", "-") + "HP %d / %d    MP %d / %d    Stamina %d
 ATK %d   M.ATK %d   DEF %d   M.DEF %d   Crit %d%%
-XP %d / %d    Points: %d" % [st.hp, st.max_hp(), st.mp, st.max_mp(), st.max_sp(), st.patk(), st.matk(), st.pdef(), st.mdef(), int(st.crit() * 100.0), st.xp, st.xp_next(), st.points]
+%sXP %d / %d    Points: %d" % [st.hp, st.max_hp(), st.mp, st.max_mp(), st.max_sp(), st.patk(), st.matk(), st.pdef(), st.mdef(), int(st.crit() * 100.0), gl, st.xp, st.xp_next(), st.points]
 	for k in stat_rows:
 		stat_rows[k][0].text = "%s   %d" % [k, st.base[k]]
 		stat_rows[k][1].disabled = st.points <= 0

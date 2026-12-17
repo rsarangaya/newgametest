@@ -14,7 +14,12 @@ var xp := 0
 var points := 0                       # unspent stat points
 var base := {"STR": 5, "VIT": 5, "AGI": 5, "DEX": 5, "INT": 5, "MND": 5, "LUK": 5}
 var resist := {}                      # type -> fraction (0.3 = takes 30% less; negative = weakness)
-var weapon_atk := 0.0
+var weapon_atk := 0.0                 # attack from the gear worn (player.gd refresh_gear): the weapon and anything else with +attack
+var gear_matk := 0.0                  # the rest of what gear adds (monsters wear none)
+var gear_mdef := 0.0
+var gear_hp := 0.0
+var gear_mp := 0.0
+var gear_crit := 0.0
 var weapon_kind := ""                 # "sword", "bow"... checked against the class's proficiencies
 var armor := 0.0
 var armor_weight := "cloth"           # cloth, light, medium, heavy
@@ -59,8 +64,8 @@ func has_passive(id: String) -> bool:
 	return false
 func _mastery() -> float: return 1.1 if has_passive("mastery") else 1.0
 
-func max_hp() -> float: return (60.0 + base.VIT * 12.0 + level * 8.0) * _mult("hp") * _mastery()
-func max_mp() -> float: return (20.0 + base.INT * 8.0 + base.MND * 3.0) * _mult("mp")
+func max_hp() -> float: return (60.0 + base.VIT * 12.0 + level * 8.0) * _mult("hp") * _mastery() + gear_hp
+func max_mp() -> float: return (20.0 + base.INT * 8.0 + base.MND * 3.0) * _mult("mp") + gear_mp
 func max_sp() -> float: return (80.0 + base.AGI * 4.0) * _mult("sp")
 func patk() -> float:
 	var a: float = (4.0 + base.STR * 2.2 + weapon_atk + level) * atk_buff
@@ -70,11 +75,11 @@ func patk() -> float:
 	if has_passive("battle_spirit") and max_hp() > 0.0:          # Swordsman line: up to +30% as HP falls
 		a *= 1.0 + 0.3 * (1.0 - clampf(hp / max_hp(), 0.0, 1.0))
 	return a
-func matk() -> float: return (4.0 + base.INT * 2.4 + level) * (1.15 if has_passive("spell_mastery") else 1.0) * _mastery()
+func matk() -> float: return (4.0 + base.INT * 2.4 + gear_matk + level) * (1.15 if has_passive("spell_mastery") else 1.0) * _mastery()
 func pdef() -> float: return (base.VIT * 1.2 + armor) * def_buff
-func mdef() -> float: return base.MND * 1.4
+func mdef() -> float: return base.MND * 1.4 + gear_mdef
 func crit() -> float:
-	var c: float = 0.05 + base.DEX * 0.004 + base.LUK * 0.002
+	var c: float = 0.05 + base.DEX * 0.004 + base.LUK * 0.002 + gear_crit
 	for k in [["hawk_eye", 0.05], ["shadow_step", 0.03], ["keen_eye", 0.05], ["lethal", 0.05]]:
 		if has_passive(k[0]):
 			c += k[1]

@@ -280,6 +280,8 @@ const HOLD_R := {
 	"claymore": [Vector3(0.77, -0.634, 0.069), 0.12],           # the grip is a hand above the pommel
 	"axe_small": [Vector3(0.839, -0.494, 0.229), -0.05], "axe_double": [Vector3(0.839, -0.494, 0.229), -0.15],
 	"hammer_small": [Vector3(0.839, -0.494, 0.229), 0.05],
+	"sword_big": [Vector3(0.839, -0.494, 0.229), 0.0], "sword_golden": [Vector3(0.839, -0.494, 0.229), 0.0],
+	"axe": [Vector3(0.839, -0.494, 0.229), -0.1], "hammer_double": [Vector3(0.839, -0.494, 0.229), 0.0],
 	"spear": [Vector3(0.387, -0.721, -0.574), 0.2],
 	"staff": [Vector3(0.483, -0.66, -0.575), 0.27],
 	"wand": [Vector3(0.768, -0.638, 0.058), 0.0],
@@ -303,8 +305,8 @@ func _gear() -> void:
 	if os_ != offhand_now:
 		offhand_now = os_
 		_fill(offhand, os_)
-		var shield := os_.begins_with("shield")      # a shield on the forearm faces out; a bow or book is held upright
-		offhand.position = Vector3(0.0, 0.0, 0.0) if shield else Vector3(0.0, 0.05, 0.02)
+		var shield := os_.begins_with("shield")      # a shield faces out, held clear of the knuckles; a bow or book is held upright
+		offhand.position = Vector3(-0.07, 0.0, 0.0) if shield else Vector3(0.0, 0.05, 0.02)
 		# shield: its height along the upright fist (hand +Z), across the hand, its face (not the straps) outwards
 		offhand.basis = Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)) if shield else SLOT_TURN
 
@@ -1023,8 +1025,10 @@ func _process(dt: float) -> void:
 			# anchored at the left hand
 			var sc := offhand.global_basis.get_scale()
 			offhand.global_basis = (Basis(Vector3.UP, face + SHIELD_TURN) * Basis(Vector3.RIGHT, -0.12)).scaled(sc)
+			offhand.global_position = (offhand.get_parent() as Node3D).global_position + offhand.global_basis.z.normalized() * 0.12      # clear of the knuckles
 		elif offhand_now.begins_with("shield"):
 			offhand.basis = Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0))
+			offhand.position = Vector3(-0.07, 0.0, 0.0)
 		if offhand_now.begins_with("bow") and offhand.get_child_count() > 0:
 			# a bow is held by its middle with the limbs upright (the clip would lay it along the arm); its string side (+X) faces
 			# the archer, its belly forward, the top leaning a little forward

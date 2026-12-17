@@ -311,7 +311,7 @@ func game() -> void:
 	var allowed: Array = ["slime_jelly", "slime_core", "stone_small", "potion_hp"]
 	var low := 0.0
 	for pk in loot.pickups:
-		ok = ok and (pk.id in allowed)
+		ok = ok and (pk.id in allowed or Items.is_gear(str(pk.id)))
 		var node: Node3D = pk.node
 		var gy := World.height(node.global_position.x, node.global_position.z)
 		low = maxf(low, absf(node.global_position.y - gy))
@@ -676,10 +676,10 @@ func saves() -> void:
 	p.inv.box_add("yeti_fur", 777)
 	p.inv.box_seen = true
 	p.quick = "potion_hp"
-	check(SaveGame.VERSION == 6, "the save version is 6")
+	check(SaveGame.VERSION == 7, "the save version is 7")
 	check(SaveGame.save(p), "saving works")
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.PATH))
-	check(int(d.version) == 6 and d.has("bag") and d.quick == "potion_hp", "the file has the bag and the quick slot")
+	check(int(d.version) == 7 and d.has("bag") and d.quick == "potion_hp", "the file has the bag and the quick slot")
 	p.inv.clear()
 	p.quick = ""
 	check(SaveGame.load_into(p), "loading works")

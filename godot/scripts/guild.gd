@@ -531,6 +531,7 @@ func _register() -> void:
 	var g: String = apt.get(picked, "F")
 	player.stats.set_class(picked, g)
 	player.equip_class()                                  # the class's weapons in hand
+	player.give_starter_set()                             # the guild's gift: a cloth or light set matched to the class
 	var learned := 0
 	for ab in player.arts_bar():                           # the system voice announces the class arts
 		if ab[0] != "" and not ab[1].get("todo", false):

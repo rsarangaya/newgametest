@@ -3,8 +3,9 @@ extends RefCounted
 # The icons are drawn here with a few polygons (draw_icon), so there are no art files to credit. Consumables have a "use" effect
 # (apply / can_use): fractions of max HP and MP, and stamina. Monster drop tables are in loot.gd.
 
-const KINDS := ["consumable", "material", "key"]
-const KIND_NAMES := {"consumable": "Consumable", "material": "Material", "key": "Key item"}
+const Gear := preload("res://scripts/gear.gd")      # weapons and armour live in gear.gd; every lookup below finds them too
+const KINDS := ["consumable", "material", "gear", "key"]
+const KIND_NAMES := {"consumable": "Consumable", "material": "Material", "gear": "Gear", "key": "Key item"}
 const RARITY := ["common", "uncommon", "rare", "epic"]
 const RARITY_NAMES := ["Common", "Uncommon", "Rare", "Epic"]
 const RARITY_COL := [Color("c9d1de"), Color("63d36b"), Color("5aa6ff"), Color("c07cff")]
@@ -35,25 +36,28 @@ const DB := {
 }
 
 static func has(id: String) -> bool:
-	return DB.has(id)
+	return DB.has(id) or Gear.has(id)
 
 static func info(id: String) -> Dictionary:
-	return DB.get(id, {})
+	return DB.get(id, Gear.info(id))
 
 static func item_name(id: String) -> String:
-	return str(DB.get(id, {}).get("name", id))
+	return str(info(id).get("name", id))
 
 static func stack(id: String) -> int:
-	return int(DB.get(id, {}).get("stack", 99))
+	return int(info(id).get("stack", 99))
 
 static func value(id: String) -> int:
-	return int(DB.get(id, {}).get("value", 0))
+	return int(info(id).get("value", 0))
 
 static func kind(id: String) -> String:
-	return str(DB.get(id, {}).get("kind", "material"))
+	return str(info(id).get("kind", "material"))
+
+static func is_gear(id: String) -> bool:
+	return Gear.has(id)
 
 static func rarity(id: String) -> int:
-	return clampi(int(DB.get(id, {}).get("rar", 0)), 0, 3)
+	return clampi(int(info(id).get("rar", 0)), 0, 3)
 
 static func rarity_col(id: String) -> Color:
 	return RARITY_COL[rarity(id)]
@@ -138,6 +142,9 @@ static func _circ(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 	c.draw_circle(at, r, col)
 
 static func draw_icon(c: CanvasItem, id: String, at: Vector2, size: float, alpha := 1.0) -> void:
+	if Gear.has(id):
+		Gear.draw_icon(c, id, at, size, alpha)
+		return
 	var d: Dictionary = DB.get(id, {})
 	if d.is_empty():
 		return

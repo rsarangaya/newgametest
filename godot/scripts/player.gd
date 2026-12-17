@@ -75,6 +75,8 @@ const SFX := preload("res://scripts/spellfx.gd")
 const Magic := preload("res://scripts/magic.gd")
 const Inventory := preload("res://scripts/inventory.gd")
 const Items := preload("res://scripts/items.gd")
+const Gear := preload("res://scripts/gear.gd")
+const Equipment := preload("res://scripts/equipment.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
@@ -91,6 +93,7 @@ var outside_yaw := 0.0
 var sys_queue: Array = []              # system messages ("Class acquired: Warrior") for the HUD's feed
 var inv := Inventory.new()             # the bag and the Item Box (inventory.gd); saved
 var quick := ""                        # the consumable on the quick-use key (an item id)
+var eq := Equipment.new()              # what is worn (equipment.gd); saved. refresh_gear() turns it into stats and the models in the hands
 var loot: Node = null                  # the loot node (main.gd): drops on the ground
 var hp: float:                         # proxy for the HUD and fall damage
 	get: return stats.hp
@@ -350,6 +353,7 @@ func _ground(dt: float, ch: bool, ctap: bool) -> void:
 	var target := CROUCH_SPD if crouched else (SPRINT if sprint else RUN)
 	if blocking:
 		target = CROUCH_SPD
+	target *= stats.move_mult()                         # armour heavier than the class allows slows you
 	if roll_t > 0.0:
 		velocity.x = roll_dir.x * 8.5
 		velocity.z = roll_dir.z * 8.5
@@ -570,12 +574,83 @@ func gain_xp(n: int, coins: int, at: Vector3) -> void:
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.2, "LEVEL %d!" % stats.level, Color(1.0, 0.85, 0.25), 1.6)
 		system("Level up! You are now level %d (+%d stat points)" % [stats.level, 3 * ups])
 
-# the class's weapons in hand (until inventory and equipment exist): weapon kind for proficiency, and the models to show
+# A class was taken or changed (the guild) or an old save was loaded: the class's starter weapon goes on unless the weapon in hand
+# is one of its kinds; the old one goes to the bag (or the Item Box when the bag is full). Nothing is lost or copied.
 func equip_class() -> void:
-	var g: Array = Stats.Classes.gear(stats.cls)
-	stats.weapon_kind = g[0]
-	weapon_model = g[1]
-	offhand_model = g[2]
+	_halt_actions()
+	var before := inv.box_total()
+	eq.class_change(inv, stats.cls)
+	if inv.box_total() > before:
+		system("Your bag is full: some gear went to the Item Box")
+	refresh_gear()
+
+# stats and the hands from what is worn (the models show at once, also right after loading)
+func refresh_gear() -> void:
+	var t: Dictionary = eq.totals()
+	stats.weapon_kind = eq.weapon_kind()
+	stats.weapon_atk = float(t.atk)
+	stats.armor = float(t.def)
+	stats.armor_weight = str(t.weight)
+	stats.gear_matk = float(t.matk)
+	stats.gear_mdef = float(t.mdef)
+	stats.gear_hp = float(t.hp)
+	stats.gear_mp = float(t.mp)
+	stats.gear_crit = float(t.crit)
+	var m: Array = eq.models()
+	weapon_model = str(m[0])
+	offhand_model = str(m[1])
+	stats.hp = minf(stats.hp, stats.max_hp())
+	stats.mp = minf(stats.mp, stats.max_mp())
+
+# in the middle of a swing, a draw, a cast, a roll or a slide: gear stays as it is (no stray arrow, string or cast circle)
+func gear_busy() -> bool:
+	return atk_t >= 0.0 or charge_t >= 0.0 or plunging or roll_t > 0.0 or sweep_t > 0.0 or not cast.is_empty() or dead_t >= 0.0
+
+# an action cut short for good (a class change or a load while the body was busy)
+func _halt_actions() -> void:
+	atk_t = -1.0
+	charge_t = -1.0
+	atk_queued = false
+	bow_live = false
+	art_buf_t = 0.0
+	_cancel_cast(false)
+
+# wears a piece from the bag (idx) or the Item Box; "slot" when a slot is asked for (a drag onto it). Returns {"ok", "msg"}
+func equip_item(id: String, src: String, idx := -1, slot := "") -> Dictionary:
+	if gear_busy():
+		return {"ok": false, "msg": "Not now: finish what you are doing first."}
+	var r: Dictionary = eq.equip(inv, id, src, idx, stats.level, slot)
+	if r.ok:
+		refresh_gear()
+		var n: Array = Gear.note(id, stats.cls)
+		if n.size() == 2 and n[1] == "warn":
+			r.msg = "%s %s" % [r.msg, n[0]]
+		_snd("ui_back", -8.0, 1.4)
+	return r
+
+func unequip_slot(slot: String, prefer := -1) -> Dictionary:
+	if gear_busy():
+		return {"ok": false, "msg": "Not now: finish what you are doing first."}
+	var r: Dictionary = eq.unequip(inv, slot, prefer)
+	if r.ok:
+		refresh_gear()
+		_snd("ui_back", -8.0, 1.1)
+	return r
+
+# the guild's gift with the first class: a full tier-1 set of cloth or light armour, matched to the class
+func give_starter_set() -> void:
+	var wt: String = str(Gear.GIFT.get(stats.cls, "light"))
+	var names: Array = []
+	for id in Gear.set_ids(wt, 1):
+		var slot := Gear.slot_of(str(id))
+		if eq.get_id(slot) == "":
+			eq.slots[slot] = id
+		else:
+			Equipment.stow(inv, str(id))
+		names.append(Gear.name_of(str(id)))
+	refresh_gear()
+	if names.size() > 0:
+		system("Guild issue: %s" % ", ".join(names))
 
 # the isekai "system voice": a message for the HUD's feed
 func system(text: String) -> void:
@@ -882,6 +957,16 @@ func _use_art(slot: int) -> void:
 		return
 	if float(art_cd.get(id, 0.0)) > 0.0:
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "%.0f s" % ceilf(art_cd[id]), Color(0.7, 0.75, 0.85), 0.8)
+		return
+	if stats.proficiency() < 1.0 and stats.cls != "wanderer":        # arts need a class weapon in hand (PLANS.md "Proficiency")
+		var kinds: Array = []
+		for k in stats.info().weapons:
+			var kn := str(Gear.KIND_NAMES.get(k, "")).to_lower()
+			if kn != "" and not kinds.has(kn):
+				kinds.append(kn)
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "%s needs a class weapon" % a.name, Color(1.0, 0.7, 0.4), 1.2)
+		system("%s needs a class weapon in hand: %s" % [a.name, ", ".join(kinds.slice(0, 4))])
+		_snd("ui_back", -6.0)
 		return
 	var mp_need: float = float(a.mp) * stats.mp_cost()
 	if stats.sp < float(a.sp) or stats.mp < mp_need:
