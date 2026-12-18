@@ -82,7 +82,7 @@ Plan (Opus, 2026-12-17). Size: Milestone (new window, new world objects, an outd
 - Regression risks: guild talk flow (registration, class upgrade) unchanged; modal rules with the new window; old saves with `first_steps` load; loot interact key and herb interact must not fight (nearest wins); scatter count unchanged; feed changes must keep non-quest messages as they are.
 - Not verifiable here: the tracker during real play beyond the test run (QA plays it in the running game).
 
-QA 2026-12-18: approved first pass (all 19 suites pass; shots read). Not verified: hand play and the web build (herb glow in web Compatibility): check in M4.3 QA. Minor issues recorded in STATUS "Known bugs".
+QA 2026-12-18: approved first pass (all 19 suites pass; shots read). Web build smoke-checked in M4.3a QA (loads, old save, town renders); a full hand play of the chapter in the browser is still not done. Minor issues recorded in STATUS "Known bugs".
 
 ### M4.3 Opening chapter end and the E-rank exam
 
