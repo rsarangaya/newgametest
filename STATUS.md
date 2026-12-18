@@ -7,7 +7,7 @@ Where the game stands. Newest first; update with every change. The long log from
 **Phase 3 (money and shops) is done (2026-12-17).** Next: ask the owner how the prices feel, then plan Phase 4 (guild and quests) from PLANS.md.
 
 **Queue, in order:**
-1. shoptest fails about 1 run in 3 ("Esc closes it", "a teleport closes it": the shop window was already closed). Seen since the smith work, before the church. Find out whether the game closes a shop by itself (a real bug) or only the test.
+1. ~~shoptest flake~~ fixed 2026-12-17: the test only. The general store's walking old lady sometimes passed closer than the keeper, so E talked to her and no shop opened. The test now moves walkers aside; 12 clean runs. Nothing in the game closes a shop by itself.
 2. Phase 4 plan (guild and quests).
 3. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
 

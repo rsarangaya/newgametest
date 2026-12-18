@@ -177,6 +177,13 @@ func stand_by_keeper() -> void:
 	p.global_position = who.global_position - to.normalized() * 0.9 + Vector3.UP * 0.1
 	p.yaw = atan2(-to.x, -to.z)
 	p.velocity = Vector3.ZERO
+	# a walker (the old lady) can pass closer than the keeper, and the talk key goes to whoever is nearest: send her off and hold her
+	for s in I.rooms[I.inside].people:
+		if s != who and not s.path.is_empty() and s.global_position.distance_to(p.global_position) < 3.5:
+			var away: Vector3 = s.global_position - p.global_position
+			away.y = 0
+			s.global_position += away.normalized() * 4.0
+			s.wait = 3.0
 	await wait(0.5)
 
 func reopen() -> void:
