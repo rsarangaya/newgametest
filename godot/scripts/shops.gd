@@ -2,16 +2,18 @@ extends RefCounted
 # Shops as data (PLANS.md "Shops, Economy"): who sells what, what they say, and every price. The window is shopview.gd; the talking is
 # interior.gd. A new town is a new rule set and new shops here: no code.
 # A shop: title, keeper (who speaks), lines (greetings, in order), replies (what the keeper says after a deal), stock (fixed item ids),
-# gear (which pieces of gear: `tags` any of gear.gd's tags, `max_lv` and `max_rar` as the town allows) and chips (the filters on Buy).
+# gear (which pieces of gear: `tags` any of gear.gd's tags, `max_lv` and `max_rar` as the town allows), chips (the filters on Buy) and
+# `upgrade` (a smith: the window has the Upgrade tab).
 # Prices (one place, below): usables buy = value, sell = 40% of value (at least 1); gear buy = 3 x value, sell = value; materials are not
 # sold by shops and are bought at their full value; a class's starter piece cannot be bought and sells for 1 G; key items do not sell.
 
 const Items := preload("res://scripts/items.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Classes := preload("res://scripts/classes.gd")
+const Upgrades := preload("res://scripts/upgrades.gd")
 
 const SELL_USABLE := 0.4              # a usable item sells for this share of its value
-const GEAR_BUY := 3                   # a piece of gear costs this many times its value
+const GEAR_BUY := Gear.BUY_MULT       # a piece of gear costs this many times its value
 const STARTER_SELL := 1               # a class's starter piece fetches this
 const BUYBACK_MAX := 10               # things that can be bought back, newest first
 const MAX_BUY := 99                   # most of one thing in one purchase
@@ -38,7 +40,10 @@ const SHOPS := {
 			"Bring me monster materials and coin, and I'll make that blade sing.",
 			"That weapon of yours... we'll fix it up one day."],
 		"replies": {"buy": ["Treat it well and it'll treat you well.", "Good steel, that.", "Swing it true."], "sell": ["I can melt that down.", "Scrap or not, it's coin.", "Aye, I'll take it."],
-			"poor": ["Steel costs coin, friend.", "Come back with more gold."], "back": ["Aye, take it back."]},
+			"poor": ["Steel costs coin, friend.", "Come back with more gold."], "back": ["Aye, take it back."],
+			"upgrade": ["Hear that ring? That's good work.", "Better than new. Mind the edge.", "She'll hold now. Go on, test her.", "A little more steel in her. Aye."],
+			"upgrade_poor": ["I need the right materials for that, and the coin.", "Not enough to work with, friend."]},
+		"upgrade": true,                                  # the Upgrade tab (the numbers are in upgrades.gd)
 		"stock": [],
 		"gear": {"tags": ["sword", "greatsword", "axe", "battleaxe", "mace", "shield", "dagger", "whip", "bow", "shortbow", "gauntlets", "light", "medium", "heavy"],
 			"max_lv": ALDWICK.max_lv, "max_rar": ALDWICK.max_rar},
@@ -170,3 +175,32 @@ static func shop_for_class(cls: String, not_id: String) -> String:
 # does selling this ask first?
 static func asks(id: String) -> bool:
 	return Items.rarity(id) >= ASK_RARITY
+
+# ---------- the smith's upgrades (the numbers are in upgrades.gd) ----------
+
+# what the next level of a piece costs: {"to": the level, "gold", "mats": {item id: count}}; {} when it cannot be raised (a starter piece, or +5)
+static func upgrade_cost(id: String) -> Dictionary:
+	if not Items.is_gear(id) or not Gear.can_raise(id) or Gear.plus(id) >= Upgrades.MAX:
+		return {}
+	var n := Gear.plus(id) + 1
+	var base := Gear.base_id(id)
+	var group := Upgrades.group_of(Gear.info(base).tags)
+	return {"to": n, "gold": Upgrades.gold(buy_price(base), n), "mats": Upgrades.mats(group, n, Items.stone_for(Gear.lv(base)))}
+
+# why a piece cannot be raised: "start" (a class's starter piece), "max" (+5) or "" (it can)
+static func upgrade_block(id: String) -> String:
+	if not Gear.can_raise(id):
+		return "start"
+	return "max" if Gear.plus(id) >= Upgrades.MAX else ""
+
+# every material that could still go into this piece, from its next level to +5: item id -> true
+static func upgrade_uses(id: String) -> Dictionary:
+	var out := {}
+	if upgrade_block(id) != "":
+		return out
+	var base := Gear.base_id(id)
+	var group := Upgrades.group_of(Gear.info(base).tags)
+	for n in range(Gear.plus(id) + 1, Upgrades.MAX + 1):
+		for m in Upgrades.mats(group, n, Items.stone_for(Gear.lv(base))):
+			out[m] = true
+	return out

@@ -628,6 +628,14 @@ func _slot(c: CanvasItem, r: Rect2, id: String, n: int, selected_: bool, hov: bo
 		var fs := int(round(13.0 * k))
 		c.draw_string_outline(hud.font, r.position + Vector2(0, r.size.y - 4.0 * k), s, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4.0 * k, fs, 4, Color(0, 0, 0, 0.9))
 		c.draw_string(hud.font, r.position + Vector2(0, r.size.y - 4.0 * k), s, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 4.0 * k, fs, Color(1, 1, 1))
+	var up := Gear.plus(id)
+	if up > 0:                                                          # a raised piece (the smith's upgrade): "+N" on a small plate, bottom right
+		var bs := int(round(12.0 * k))
+		var bw: float = hud.font.get_string_size("+%d" % up, HORIZONTAL_ALIGNMENT_LEFT, -1, bs).x + 6.0 * k
+		var br := Rect2(r.end - Vector2(bw + 2.0 * k, 16.0 * k), Vector2(bw, 14.0 * k))
+		c.draw_rect(br, Color(0.04, 0.03, 0.02, 0.88))
+		c.draw_rect(br, Color(1.0, 0.72, 0.3, 0.9) if up >= 5 else Color(0.84, 0.68, 0.34, 0.8), false, maxf(k, 1.0))
+		c.draw_string(hud.font, br.position + Vector2(3.0 * k, 11.5 * k), "+%d" % up, HORIZONTAL_ALIGNMENT_LEFT, -1, bs, Color(1.0, 0.78, 0.35) if up >= 5 else Color(1.0, 0.92, 0.6))
 	if Items.is_gear(id) and Gear.lv(id) > hud.player.stats.level:      # not yet wearable: a small red mark in the corner
 		c.draw_colored_polygon(PackedVector2Array([r.position + Vector2(r.size.x - 15.0 * k, 3.0 * k), r.position + Vector2(r.size.x - 3.0 * k, 3.0 * k), r.position + Vector2(r.size.x - 3.0 * k, 15.0 * k)]), Color(0.95, 0.25, 0.25))
 	if hud.player.quick == id:                                           # the quick-use key's item wears a small gold dot

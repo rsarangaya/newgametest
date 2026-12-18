@@ -1057,7 +1057,7 @@ func _armour() -> void:
 		return
 	var key := str(Settings.show_headgear)
 	for s in WORN_SLOTS:
-		key += "|" + str(eq.get_id(s))
+		key += "|" + Gear.base_id(str(eq.get_id(s)))                  # a raised piece looks like its base
 	if key == worn_key:
 		return
 	worn_key = key

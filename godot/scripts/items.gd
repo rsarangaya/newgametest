@@ -39,7 +39,9 @@ static func has(id: String) -> bool:
 	return DB.has(id) or Gear.has(id)
 
 static func info(id: String) -> Dictionary:
-	return DB.get(id, Gear.info(id))
+	if DB.has(id):
+		return DB[id]
+	return Gear.info(id)
 
 static func item_name(id: String) -> String:
 	return str(info(id).get("name", id))

@@ -626,7 +626,7 @@ func refresh_gear() -> void:
 	var m: Array = eq.models()
 	weapon_model = str(m[0])
 	offhand_model = str(m[1])
-	weapon_look_key = str(eq.slots.main)
+	weapon_look_key = Gear.base_id(str(eq.slots.main))             # a raised piece looks like its base: the hand is not refilled for it
 	weapon_look = {}
 	if weapon_look_key != "":
 		var gi: Dictionary = Gear.info(weapon_look_key)

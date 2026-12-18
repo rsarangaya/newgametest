@@ -513,6 +513,12 @@ func _process(dt: float) -> void:
 		if Input.is_action_just_pressed("interact"):
 			_talk(best)
 
+# the flourish after an upgrade at the smith (shopview.gd): the forge throws sparks and the anvil rings
+func forge_strike() -> void:
+	if inside == "smithy" and rooms.has("smithy") and (rooms.smithy as Dictionary).has("sparks"):
+		(rooms.smithy.sparks as CPUParticles3D).restart()
+	_snd("clang", -3.0, 0.85)
+
 func _talk(s: Node3D) -> void:
 	var to: Vector3 = s.global_position - player.global_position
 	player.yaw = atan2(-to.x, -to.z)

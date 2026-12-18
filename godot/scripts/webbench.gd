@@ -6,11 +6,15 @@ extends Node
 #   tog <name> <0|1>             switch a part off (1) or back on (0): see TOGGLES below
 #   reset / stats                clear the counters / write them to window.gbOut
 #   quality <0|1|2>, scale <f>, steps <n> (max physics steps a frame), hz <n> (physics rate)
+#   give <gold|item id> <n>      add gold or items (the bag, what does not fit goes to the Item Box); a new character has none, so this is
+#                                how the shops and the smith get tested in the browser
+#   peek                         write gold, bag, Item Box, worn gear and attack to window.gbOut (to check a save after a reload)
 
 const Monster := preload("res://scripts/monster.gd")
 const Loot := preload("res://scripts/loot.gd")
 const World := preload("res://scripts/world.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Items := preload("res://scripts/items.gd")
 
 var main: Node
 var win: JavaScriptObject
@@ -56,6 +60,8 @@ func _call(a: Array) -> void:
 		"tog": _tog(arg, arg2 == "1")
 		"reset": _reset()
 		"stats": win.gbOut = JSON.stringify(_stats())
+		"give": _give(arg, int(arg2) if arg2 != "" else 1)
+		"peek": win.gbOut = JSON.stringify(_peek())
 		"quality":
 			Settings.quality = int(arg)
 			Settings.apply_graphics(main)
@@ -218,6 +224,23 @@ func _hide(path: String, on: bool) -> void:
 	var n: Node = main.level_node.get_node_or_null(path)
 	if n:
 		n.visible = not on
+
+func _give(what: String, n: int) -> void:
+	var p = main.player
+	if what == "gold":
+		p.money = maxi(int(p.money) + n, 0)
+	elif Items.has(what) and n > 0:
+		var left: int = p.inv.add(what, n)
+		if left > 0:
+			p.inv.box_add(what, left)
+
+func _peek() -> Dictionary:
+	var p = main.player
+	var bag := {}
+	for s in p.inv.slots:
+		if s != null:
+			bag[s.id] = int(bag.get(s.id, 0)) + int(s.n)
+	return {"gold": int(p.money), "bag": bag, "box": p.inv.box.duplicate(), "worn": p.eq.to_dict(), "atk": p.stats.weapon_atk, "def": p.stats.armor, "hp": p.stats.hp, "level": p.stats.level}
 
 func _goto(name: String) -> void:
 	clear_fight()

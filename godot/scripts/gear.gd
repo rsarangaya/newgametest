@@ -7,8 +7,13 @@ extends RefCounted
 # stats: atk (physical attack), matk, def (physical defence), mdef, hp, mp, crit (a fraction: 0.02 = +2%).
 # The class starter weapons carry no stats (the same damage as before gear existed); better pieces come from drops (loot.gd).
 # The rules of wearing are in equipment.gd; the panel is in bagview.gd.
+# A piece the smith has raised carries its level in its id: "steel_sword+2" (+1 to +5; the plain id is +0). info() builds it from the
+# base piece (name, stats and value change, everything else is the base's), so bags, worn gear, buy back and saves need no new format.
+# all_ids(), pool() and every list of gear give base pieces only. The numbers are in upgrades.gd.
 
 const Classes := preload("res://scripts/classes.gd")
+const Upgrades := preload("res://scripts/upgrades.gd")
+const BUY_MULT := 3                      # a piece costs this many times its value in a shop (shops.gd GEAR_BUY is this)
 
 const SLOTS := ["main", "off", "head", "body", "hands", "feet", "cloak", "acc1", "acc2"]
 const SLOT_NAMES := {"main": "Main hand", "off": "Off hand", "head": "Head", "body": "Body", "hands": "Hands", "feet": "Feet", "cloak": "Cloak", "acc1": "Accessory", "acc2": "Accessory"}
@@ -41,6 +46,7 @@ const ARCANE := Color(0.62, 0.52, 0.96)
 
 static var DB := {}
 static var order: Array = []
+static var RAISED := {}                  # id with a "+N" -> its info, built when first asked for
 
 static func _db() -> Dictionary:
 	if DB.is_empty():
@@ -165,11 +171,60 @@ static func _armour(wt: String, set_name: String, lvl: int, rar: int, col: Color
 
 # ---------- lookups (items.gd asks these for any id) ----------
 
+# [base id, level] of an id: a raised piece is "<base>+<1 to 5>" in exactly that form; anything else is [id, 0]
+static func _split(id: String) -> Array:
+	var i := id.rfind("+")
+	if i > 0 and id.length() - i == 2:
+		var n := id.substr(i + 1)
+		if n in ["1", "2", "3", "4", "5"]:
+			return [id.substr(0, i), int(n)]
+	return [id, 0]
+
+# the plain id of a raised piece (an id that is not one comes back as it was)
+static func base_id(id: String) -> String:
+	return str(_split(id)[0])
+
+# the level of a raised piece: 0 for a plain one
+static func plus(id: String) -> int:
+	return int(_split(id)[1])
+
+static func with_plus(id: String, n: int) -> String:
+	var b := base_id(id)
+	return b if n <= 0 else "%s+%d" % [b, mini(n, Upgrades.MAX)]
+
+# is this a plain piece that the smith can raise (not a starter piece)?
+static func _raisable(base: String) -> bool:
+	var d: Dictionary = _db().get(base, {})
+	return not d.is_empty() and not d.get("start", false)
+
+# can the smith raise this piece (plain or already raised)? not a starter piece, not an unknown id
+static func can_raise(id: String) -> bool:
+	return _raisable(base_id(id))
+
 static func has(id: String) -> bool:
-	return _db().has(id)
+	if _db().has(id):
+		return true
+	var sp := _split(id)
+	return int(sp[1]) > 0 and _raisable(str(sp[0]))
 
 static func info(id: String) -> Dictionary:
-	return _db().get(id, {})
+	var d: Dictionary = _db().get(id, {})
+	if not d.is_empty():
+		return d
+	if RAISED.has(id):
+		return RAISED[id]
+	var sp := _split(id)
+	if int(sp[1]) > 0 and _raisable(str(sp[0])):
+		var b: Dictionary = DB[sp[0]]
+		var r := b.duplicate(true)
+		r["name"] = "%s +%d" % [b.name, int(sp[1])]
+		r["stats"] = Upgrades.stats(b.stats, int(sp[1]), str(b.slot))
+		r["value"] = Upgrades.value(int(b.value), int(b.value) * BUY_MULT, int(sp[1]))
+		r["plus"] = int(sp[1])
+		r["base"] = str(sp[0])
+		RAISED[id] = r
+		return r
+	return {}
 
 static func all_ids() -> Array:
 	_db()

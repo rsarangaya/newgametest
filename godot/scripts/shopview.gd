@@ -5,6 +5,9 @@ extends Control
 # keeper says and every price are in shops.gd; this only shows it and does the exchange. hud.gd owns it: it opens and closes it, freezes
 # the player and frees the mouse (like the bag); Esc, the talk key and the X close it. Drawn here in screen pixels times k, like the bag,
 # and only when something changed. Tests read `list`, `hits` and `L` and call the act_* functions.
+# At a smith (shops.gd `upgrade`) there is a fourth tab, Upgrade: any piece you wear or carry goes from +1 to +5 for gold and monster
+# materials (upgrades.gd has the numbers, shops.gd upgrade_cost the glue). It never fails; gold and materials are taken first (the bag
+# before the Item Box), all or nothing, and a worn piece stays worn with your stats updated at once.
 # The exchange is exact: a purchase is all or nothing (gold is checked first, what does not fit the bag goes to the Item Box), a sale takes
 # the items out before it pays, nothing is lost or copied. The things sold in this visit can be bought back at the price they fetched.
 
@@ -12,6 +15,7 @@ const Items := preload("res://scripts/items.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Shops := preload("res://scripts/shops.gd")
+const Upgrades := preload("res://scripts/upgrades.gd")
 const Inventory := preload("res://scripts/inventory.gd")
 
 const W := 940.0                          # the window's size at k = 1
@@ -24,7 +28,7 @@ const LIST_H_SELL := 360.0
 const BRASS := Color(0.84, 0.68, 0.34)
 const GOLD := Color(1.0, 0.84, 0.48)
 const COIN := Color(1.0, 0.82, 0.28)
-const TABS := ["BUY", "SELL", "BUY BACK"]
+const TABS := ["BUY", "SELL", "BUY BACK", "UPGRADE"]
 const SELL_CHIPS := [["All", "all", 44.0], ["Usable", "usable", 66.0], ["Materials", "materials", 88.0], ["Gear", "gear", 54.0]]
 const FAR_AWAY := 12.0                    # the player further from where he stood than this was moved out of the room: the window closes
 
@@ -39,12 +43,12 @@ var win := Rect2()
 var L := {}                               # the layout: named rects in screen pixels
 var hits: Array = []                      # {r, kind, idx, id}: row, tab, chip, btn, sbar, yes, no
 var hover: Dictionary = {}
-var tab := 0                              # 0 Buy, 1 Sell, 2 Buy back
-var filt := [0, 0, 0]                     # the chip chosen on each tab
+var tab := 0                              # 0 Buy, 1 Sell, 2 Buy back, 3 Upgrade (a smith only)
+var filt := [0, 0, 0, 0]                     # the chip chosen on each tab
 var scroll := 0.0                         # in pixels at k = 1
 var sel_key := ""                         # key of the selected entry
 var amount := 1
-var list: Array = []                      # entries: {key, id, src ("shop", "bag", "box", "back"), n (how many to be had), price (each)}
+var list: Array = []                      # entries: {key, id, src ("shop", "bag", "box", "back"; on Upgrade also "worn", with its slot), n (how many to be had), price (each; on Upgrade the gold of the next level)}
 var buyback: Array = []                   # what was sold in this visit, newest first: {id, n, price (each)}
 var confirm: Dictionary = {}              # a question waiting for yes or no: {kind: "sell" | "all", ...}
 var msg := ""
@@ -83,7 +87,7 @@ func open_shop(id: String, greeting := "") -> void:
 	set_process(true)
 	age_open = 0.0
 	tab = 0
-	filt = [0, 0, 0]
+	filt = [0, 0, 0, 0]
 	scroll = 0.0
 	sel_key = ""
 	amount = 1
@@ -107,6 +111,10 @@ func close_shop() -> void:
 	confirm = {}
 	buyback = []
 	sbar_drag = false
+
+# how many tabs this shop has: Buy, Sell and Buy back, and Upgrade at a smith
+func tabs_n() -> int:
+	return 4 if bool(shop.get("upgrade", false)) else 3
 
 func confirming() -> bool:
 	return not confirm.is_empty()
@@ -175,15 +183,36 @@ func _build_list() -> void:
 			if a.id != b.id:
 				return Inventory.item_less(a.id, b.id)
 			return a.src < b.src)
-	else:
+	elif tab == 2:
 		for b in buyback:
 			list.append({"key": "back|%s|%d" % [b.id, int(b.price)], "id": str(b.id), "src": "back", "n": int(b.n), "price": int(b.price)})
+	else:
+		_build_upgrades()
 	scroll = clampf(scroll, 0.0, max_scroll())
 	if selected().is_empty():
 		sel_key = str(list[clampi(maxi(old_i, 0), 0, list.size() - 1)].key) if list.size() > 0 else ""
 		amount = 1
 		_show_sel()
 	amount = clampi(amount, 1, max_amount())
+
+# the Upgrade list: what you wear, then the bag, then the Item Box (any gear, starter pieces too: they show dim)
+func _build_upgrades() -> void:
+	var inv = _inv()
+	for sl in Gear.SLOTS:
+		var id: String = hud.player.eq.get_id(sl)
+		if id != "":
+			_add_up("w|" + sl, "worn", id, 1, {"slot": sl})
+	for i in inv.slots.size():
+		if inv.slots[i] != null and Items.is_gear(str(inv.slots[i].id)):
+			_add_up("b|%d" % i, "bag", str(inv.slots[i].id), 1, {"idx": i})
+	for id in inv.box_ids():
+		if Items.is_gear(str(id)):
+			_add_up("x|" + str(id), "box", str(id), inv.box_count(str(id)), {})
+
+func _add_up(key: String, src: String, id: String, n: int, extra: Dictionary) -> void:
+	var e := {"key": key, "id": id, "src": src, "n": n, "price": int(Shops.upgrade_cost(id).get("gold", 0))}
+	e.merge(extra)
+	list.append(e)
 
 func _add_sell(src: String, id: String, n: int, chip: String) -> void:
 	if n > 0 and Shops.can_sell(id) and Shops.passes(id, chip, hud.player.stats.cls):
@@ -209,7 +238,7 @@ func select_id(id: String, src := "") -> bool:
 	return false
 
 func set_tab(t: int) -> void:
-	tab = posmod(t, 3)
+	tab = posmod(t, tabs_n())
 	scroll = 0.0
 	sel_key = ""
 	amount = 1
@@ -258,7 +287,7 @@ func _step_sel(d: int) -> void:
 # the most of the selected entry one go may take: what you can pay for (at most MAX_BUY) when buying, what you hold when selling
 func max_amount() -> int:
 	var e := selected()
-	if e.is_empty():
+	if e.is_empty() or tab == 3:
 		return 1
 	if e.src == "shop":
 		if Items.stack(e.id) <= 1:
@@ -347,11 +376,103 @@ func take_back(id: String, n: int, unit: int) -> Dictionary:
 			return r
 	return {"ok": false, "msg": "That is not for sale any more."}
 
+# ---------- the smith's upgrade ----------
+
+# is the piece an entry names still where it says?
+func _holds(e: Dictionary) -> bool:
+	var inv = _inv()
+	match str(e.src):
+		"worn":
+			return hud.player.eq.get_id(str(e.slot)) == str(e.id)
+		"bag":
+			var sl = inv.slots[int(e.idx)] if int(e.idx) < inv.slots.size() else null
+			return sl != null and str(sl.id) == str(e.id)
+		"box":
+			return inv.box_count(str(e.id)) >= 1
+	return false
+
+# what is missing for the next level of a piece: [] when nothing; else lines like "20 more gold", "3 more Rusty blade"
+func upgrade_short(id: String) -> Array:
+	var c := Shops.upgrade_cost(id)
+	var out: Array = []
+	if c.is_empty():
+		return out
+	if _money() < int(c.gold):
+		out.append("%s more gold" % _fmt(int(c.gold) - _money()))
+	for m in c.mats:
+		var lack: int = int(c.mats[m]) - _inv().count_all(str(m))
+		if lack > 0:
+			out.append("%d more %s" % [lack, Items.item_name(str(m)).to_lower()])
+	return out
+
+# one level up for the piece an entry names: the gold and materials go first (the bag before the Item Box; nothing is taken unless all
+# of it is there), then the piece changes id where it lies. A worn piece stays worn and your stats follow at once.
+func upgrade(e: Dictionary) -> Dictionary:
+	var pl = hud.player
+	var inv = _inv()
+	var id := str(e.get("id", ""))
+	var block := Shops.upgrade_block(id) if Items.is_gear(id) else "start"
+	if block == "start":
+		_snd("refused")
+		return {"ok": false, "msg": "Not worth the steel: a starter piece cannot be raised."}
+	if block == "max":
+		_snd("refused")
+		return {"ok": false, "msg": "That is finished work: +%d is as far as steel goes." % Upgrades.MAX}
+	if not _holds(e):
+		_snd("refused")
+		return {"ok": false, "msg": "You do not have that piece any more."}
+	var c := Shops.upgrade_cost(id)
+	var short := upgrade_short(id)
+	if not short.is_empty():
+		_reply("upgrade_poor")
+		_snd("refused")
+		return {"ok": false, "msg": "You need %s." % ", ".join(short)}
+	pl.money -= int(c.gold)
+	for m in c.mats:
+		inv.consume(str(m), int(c.mats[m]))
+	var nid := Gear.with_plus(id, int(c.to))
+	match str(e.src):
+		"worn":
+			pl.eq.slots[str(e.slot)] = nid
+			pl.refresh_gear()
+		"bag":
+			inv.slots[int(e.idx)] = {"id": nid, "n": 1}
+		"box":
+			inv.box_remove(id, 1)
+			inv.box_add(nid, 1)
+			sel_key = "x|" + nid
+	_snd("buy")
+	_flourish()
+	_reply("upgrade")
+	pl.system("Upgraded: %s" % Items.item_name(nid))
+	return {"ok": true, "msg": "Raised to %s for %s G." % [Items.item_name(nid), _fmt(int(c.gold))], "id": nid, "gold": int(c.gold)}
+
+# the forge sparks and the anvil rings (interior.gd does the room's part)
+func _flourish() -> void:
+	var m = hud.get_parent()
+	var inter = m.get("interior_node") if m != null else null
+	if inter != null and inter.has_method("forge_strike"):
+		inter.forge_strike()
+	else:
+		_snd("clang")
+
+func act_upgrade() -> Dictionary:
+	var e := selected()
+	if e.is_empty():
+		return {"ok": false, "msg": ""}
+	var r := upgrade(e)
+	say(str(r.msg))
+	_layout()
+	_show_sel()
+	return r
+
 # what the big button does: buy, sell or buy back the picked amount (`one`: just one, as double-click and Enter do)
 func act_main(one := false) -> Dictionary:
 	var e := selected()
 	if e.is_empty():
 		return {"ok": false, "msg": ""}
+	if tab == 3:
+		return act_upgrade()
 	var n := 1 if one else amount
 	var r := {}
 	if e.src == "shop":
@@ -392,6 +513,22 @@ func materials_gold() -> int:
 		t += int(m[2]) * Shops.sell_price(str(m[1]))
 	return t
 
+# the pieces you wear that could still use some of the materials a "sell all" would sell: their names (none: nothing to warn about)
+func worn_need_names() -> Array:
+	var have := {}
+	for m in materials():
+		have[str(m[1])] = true
+	var names: Array = []
+	for sl in Gear.SLOTS:
+		var id: String = hud.player.eq.get_id(sl)
+		if id == "":
+			continue
+		for m in Shops.upgrade_uses(id):
+			if have.has(m):
+				names.append(Items.item_name(id))
+				break
+	return names
+
 func act_sell_all() -> void:
 	if materials().is_empty():
 		_snd("refused")
@@ -400,7 +537,7 @@ func act_sell_all() -> void:
 	var items := 0
 	for m in materials():
 		items += int(m[2])
-	confirm = {"kind": "all", "kinds": materials().size(), "items": items, "gold": materials_gold()}
+	confirm = {"kind": "all", "kinds": materials().size(), "items": items, "gold": materials_gold(), "warn": worn_need_names()}
 	_layout()
 
 func confirm_yes() -> void:
@@ -442,8 +579,10 @@ func _layout() -> void:
 	L.say = Rect2(o + Vector2(16.0, 54.0) * k, Vector2(W - 32.0, 34.0) * k)
 	L.left = Rect2(o + Vector2(16.0, 96.0) * k, Vector2(520.0, 490.0) * k)
 	L.right = Rect2(o + Vector2(548.0, 96.0) * k, Vector2(376.0, 490.0) * k)
-	for i in 3:
-		L["tab%d" % i] = Rect2(L.left.position + Vector2(10.0 + i * 166.0, 8.0) * k, Vector2(158.0, 30.0) * k)
+	var tn := tabs_n()
+	var tw := 158.0 if tn == 3 else 119.0
+	for i in tn:
+		L["tab%d" % i] = Rect2(L.left.position + Vector2(10.0 + i * (tw + 8.0), 8.0) * k, Vector2(tw, 30.0) * k)
 	L.list = Rect2(L.left.position + Vector2(10.0, 80.0) * k, Vector2(LIST_W, list_h()) * k)
 	L.sbar = Rect2(L.left.position + Vector2(502.0, 80.0) * k, Vector2(10.0, list_h()) * k)
 	L.sellall = Rect2(L.left.position + Vector2(10.0, 446.0) * k, Vector2(500.0, 34.0) * k)
@@ -463,7 +602,7 @@ func _layout() -> void:
 		if c.size.x > 4.0 and c.size.y > 4.0:
 			hits.append({"r": c, "kind": "row", "idx": j, "id": list[j].key})
 	hits.append({"r": L.sbar.grow_individual(8.0 * k, 0, 4.0 * k, 0), "kind": "sbar", "idx": 0, "id": ""})
-	for i in 3:
+	for i in tn:
 		hits.append({"r": L["tab%d" % i], "kind": "tab", "idx": i, "id": ""})
 	var cx: float = L.left.position.x + 10.0 * k
 	var ch: Array = _chips()
@@ -472,14 +611,15 @@ func _layout() -> void:
 		L["chip%d" % i] = r
 		hits.append({"r": r, "kind": "chip", "idx": i, "id": ""})
 		cx += (float(ch[i][2]) + 6.0) * k
-	for b in ["act", "amt_minus", "amt_plus", "amt_max", "close"] + (["sellall"] if tab == 1 else []):
+	for b in (["act", "close"] if tab == 3 else ["act", "amt_minus", "amt_plus", "amt_max", "close"]) + (["sellall"] if tab == 1 else []):
 		hits.append({"r": L[b], "kind": "btn", "idx": 0, "id": b})
 	if not confirm.is_empty():                       # a question on the screen: only its two buttons answer
 		hits = []
-		var cr := Rect2(win.get_center() - Vector2(210.0, 80.0) * k, Vector2(420.0, 160.0) * k)
+		var extra := 24.0 if not (confirm.get("warn", []) as Array).is_empty() else 0.0       # one more line when a worn piece could use the materials
+		var cr := Rect2(win.get_center() - Vector2(210.0, 80.0 + extra * 0.5) * k, Vector2(420.0, 160.0 + extra) * k)
 		L.confirm = cr
-		L.c_yes = Rect2(cr.position + Vector2(50.0, 108.0) * k, Vector2(130.0, 36.0) * k)
-		L.c_no = Rect2(cr.position + Vector2(240.0, 108.0) * k, Vector2(130.0, 36.0) * k)
+		L.c_yes = Rect2(cr.position + Vector2(50.0, 108.0 + extra) * k, Vector2(130.0, 36.0) * k)
+		L.c_no = Rect2(cr.position + Vector2(240.0, 108.0 + extra) * k, Vector2(130.0, 36.0) * k)
 		hits.append({"r": L.c_yes, "kind": "yes", "idx": 0, "id": ""})
 		hits.append({"r": L.c_no, "kind": "no", "idx": 0, "id": ""})
 
@@ -503,6 +643,10 @@ func btn_state(id: String) -> String:
 		"act":
 			if e.is_empty():
 				return "off"
+			if tab == 3:
+				if Shops.upgrade_block(str(e.id)) != "":
+					return "off"
+				return "ok" if upgrade_short(str(e.id)).is_empty() else "poor"
 			if e.src == "shop" or e.src == "back":
 				return "poor" if _money() < int(e.price) * amount else "ok"
 			return "ok"
@@ -526,6 +670,13 @@ func act_label() -> String:
 	var e := selected()
 	if e.is_empty():
 		return ""
+	if tab == 3:
+		match Shops.upgrade_block(str(e.id)):
+			"start":
+				return "Not worth the steel"
+			"max":
+				return "Finished work"
+		return "Upgrade to +%d" % (Gear.plus(str(e.id)) + 1)
 	var total: int = int(e.price) * amount
 	if e.src == "shop" or e.src == "back":
 		if _money() < total:
@@ -577,7 +728,7 @@ func _process(dt: float) -> void:
 	var inv_sig: int = inv.box_rev
 	for sl in inv.slots:
 		inv_sig = hash([inv_sig, 0 if sl == null else sl.id, 0 if sl == null else sl.n])
-	var ls := hash([get_viewport_rect().size, tab, filt[tab], scroll, inv_sig, buyback.size(), buyback.hash(), confirm.is_empty(), pl.stats.level, pl.stats.cls, shop_id])
+	var ls := hash([get_viewport_rect().size, tab, filt[tab], scroll, inv_sig, buyback.size(), buyback.hash(), confirm.is_empty(), pl.stats.level, pl.stats.cls, shop_id, hash(pl.eq.to_dict()) if tab == 3 else 0])
 	if ls != layout_sig:
 		layout_sig = ls
 		_layout()
@@ -662,7 +813,7 @@ func _left_down(b: InputEventMouseButton) -> void:
 			_scroll_to(b.position.y)
 		"row":
 			select_key(str(h.id))
-			if b.double_click:                                    # a quick way: one at a time
+			if b.double_click and tab != 3:                       # a quick way: one at a time (not for an upgrade: that spends a lot at once)
 				act_main(true)
 
 func _scroll_to(y: float) -> void:
@@ -760,16 +911,18 @@ func _draw() -> void:
 	_t(self, Vector2(tx, by), _fit("\"%s\"" % say_line, 15.0, L.say.end.x - 14.0 * k - tx, hud.font), 15.0, Color(0.95, 0.93, 0.85), hud.font)
 	# the left panel: tabs, filter chips, the list's frame
 	_box(self, L.left, Color(0.03, 0.045, 0.1, 0.9), Color(0.45, 0.36, 0.18, 0.85), 1.4)
-	for i in 3:
+	for i in tabs_n():
 		var tr: Rect2 = L["tab%d" % i]
 		var on := tab == i
 		var thov: bool = hover.get("kind", "") == "tab" and int(hover.idx) == i
 		_box(self, tr, Color(0.2, 0.26, 0.5) if on else (Color(0.12, 0.16, 0.3) if thov else Color(0.07, 0.09, 0.18)), GOLD if on else Color(0.55, 0.45, 0.24, 0.8), 1.6, 4.0)
-		var label: String = TABS[i] if i < 2 or buyback.is_empty() else "BUY BACK (%d)" % buyback.size()
-		_t(self, tr.position + Vector2(0, tr.size.y * 0.5 + 6.0 * k), label, 16.0, Color(1.0, 0.92, 0.7) if on else Color(0.62, 0.68, 0.82), hud.font_head, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
+		var label: String = TABS[i] if i != 2 or buyback.is_empty() else "BUY BACK (%d)" % buyback.size()
+		_t(self, tr.position + Vector2(0, tr.size.y * 0.5 + 6.0 * k), label, 16.0 if tabs_n() == 3 else 14.0, Color(1.0, 0.92, 0.7) if on else Color(0.62, 0.68, 0.82), hud.font_head, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
 	var chips: Array = _chips()
-	if chips.is_empty():
+	if tab == 2:
 		_t(self, L.left.position + Vector2(14.0, 64.0) * k, "Sold in this visit: buy it back at the price it fetched.", 13.0, Color(0.7, 0.78, 0.92), hud.font)
+	elif tab == 3:
+		_t(self, L.left.position + Vector2(14.0, 64.0) * k, "Raise any piece from +1 to +5 with gold and monster materials. It never fails.", 13.0, Color(0.7, 0.78, 0.92), hud.font)
 	for i in chips.size():
 		var r: Rect2 = L["chip%d" % i]
 		var on: bool = filt[tab] == i
@@ -788,7 +941,10 @@ func _draw() -> void:
 		var mats_gold := materials_gold()
 		var st := btn_state("sellall")
 		_button(self, L.sellall, ("Sell all materials  (%s G)" % _fmt(mats_gold)) if st == "ok" else "No materials to sell", "sellall", st, Color(0.12, 0.17, 0.34), 14.0)
-	_draw_detail()
+	if tab == 3:
+		_draw_upgrade_detail()
+	else:
+		_draw_detail()
 	var hint := ""
 	if msg_t > 0.0 and msg != "":
 		_t(self, Vector2(win.position.x, win.end.y - 9.0 * k), _fit(msg, 14.0, win.size.x - 40.0 * k, hud.font), 14.0, Color(1.0, 0.95, 0.75, clampf(msg_t / 0.6, 0.0, 1.0)), hud.font, HORIZONTAL_ALIGNMENT_CENTER, win.size.x)
@@ -798,6 +954,8 @@ func _draw() -> void:
 
 # the line of keys at the bottom (the talk key is the player's own binding)
 func hint_text() -> String:
+	if tab == 3:
+		return "Enter: upgrade     Arrows: choose and change tab     Esc or %s: leave     Materials come from the bag first, then the Item Box" % Settings.key_name("interact").to_upper()
 	var t := "Enter or double-click: %s one     Arrows: choose and change tab     Esc or %s: leave" % ["sell" if tab == 1 else "buy", Settings.key_name("interact").to_upper()]
 	if tab == 1:
 		t += "     Worn gear and key items cannot be sold"
@@ -822,12 +980,13 @@ func _sub(c: CanvasItem, x: float, y: float, w: float, e: Dictionary) -> void:
 	var part := _fit(txt, 12.5, w * 0.62, hud.font)
 	_t(c, Vector2(x, y), part, 12.5, Color(0.66, 0.74, 0.92), hud.font)
 	x += _width(part, 12.5, hud.font) + 10.0 * k
-	if e.src == "bag" or e.src == "box":
-		var tag := "BAG" if e.src == "bag" else "ITEM BOX"
+	if e.src == "bag" or e.src == "box" or e.src == "worn":
+		var tag := "BAG" if e.src == "bag" else ("ITEM BOX" if e.src == "box" else "WORN")
 		var tw := _width(tag, 11.0, hud.font_head) + 12.0 * k
+		var tone: int = 0 if e.src == "bag" else (1 if e.src == "box" else 2)
 		if x + tw < x0 + w:
-			_box(c, Rect2(x - 1.0 * k, y - 12.0 * k, tw, 16.0 * k), Color(0.12, 0.16, 0.34) if e.src == "bag" else Color(0.26, 0.14, 0.4), Color(0.45, 0.55, 0.85, 0.8) if e.src == "bag" else Color(0.7, 0.5, 0.95, 0.8), 1.0, 3.0)
-			_t(c, Vector2(x + 5.0 * k, y - 0.5 * k), tag, 11.0, Color(0.82, 0.9, 1.0) if e.src == "bag" else Color(0.9, 0.8, 1.0), hud.font_head)
+			_box(c, Rect2(x - 1.0 * k, y - 12.0 * k, tw, 16.0 * k), [Color(0.12, 0.16, 0.34), Color(0.26, 0.14, 0.4), Color(0.12, 0.3, 0.18)][tone], [Color(0.45, 0.55, 0.85, 0.8), Color(0.7, 0.5, 0.95, 0.8), Color(0.45, 0.85, 0.55, 0.85)][tone], 1.0, 3.0)
+			_t(c, Vector2(x + 5.0 * k, y - 0.5 * k), tag, 11.0, [Color(0.82, 0.9, 1.0), Color(0.9, 0.8, 1.0), Color(0.8, 1.0, 0.85)][tone], hud.font_head)
 			x += tw + 8.0 * k
 	if gear and Gear.lv(id) > hud.player.stats.level:
 		var need := "Needs level %d" % Gear.lv(id)
@@ -860,6 +1019,8 @@ func _draw_list() -> void:
 			lines = ["You have nothing the keeper will buy.", "Worn gear and key items cannot be sold."] if _filter_all() else ["Nothing in your bag or Item Box matches."]
 		elif tab == 2:
 			lines = ["Nothing sold yet.", "What you sell is kept here until you leave."]
+		elif tab == 3:
+			lines = ["You wear and carry no gear.", "Bring me a weapon or armour and coin."]
 		var y := 60.0 * k
 		for ln in lines:
 			_t(listc, Vector2(0, y), str(ln), 15.0, Color(0.6, 0.68, 0.85), hud.font, HORIZONTAL_ALIGNMENT_CENTER, L.list.size.x)
@@ -869,7 +1030,10 @@ func _draw_list() -> void:
 		var r := row_rect(j)
 		if r.end.y < L.list.position.y or r.position.y > L.list.end.y:
 			continue
-		_row(listc, Rect2(r.position + off, r.size), list[j], j)
+		if tab == 3:
+			_row_up(listc, Rect2(r.position + off, r.size), list[j], j)
+		else:
+			_row(listc, Rect2(r.position + off, r.size), list[j], j)
 
 func _filter_all() -> bool:
 	return filt[tab] == 0
@@ -986,6 +1150,116 @@ func _draw_detail() -> void:
 	# the button
 	_button(self, L.act, act_label(), "act", btn_state("act"), Color(0.16, 0.3, 0.2) if (e.src != "shop" and e.src != "back") else Color(0.14, 0.22, 0.42), 17.0)
 
+# one row of the Upgrade list: the piece with its +N, where it is, and what the next level costs in gold
+func _row_up(c: CanvasItem, r: Rect2, e: Dictionary, j: int) -> void:
+	var id: String = e.id
+	var on: bool = e.key == sel_key
+	var hov: bool = hover.get("kind", "") == "row" and int(hover.idx) == j
+	var block := Shops.upgrade_block(id)
+	_box(c, r, Color(0.09, 0.12, 0.24, 0.95) if (on or hov) else Color(0.045, 0.06, 0.13, 0.9), GOLD if on else Color(0.3, 0.26, 0.2, 0.9), 2.0 if on else 1.0, 4.0)
+	var sr := Rect2(r.position + Vector2(4.0, 3.0) * k, Vector2(44.0, 44.0) * k)
+	hud.bagview._slot(c, sr, id, int(e.n) if e.src == "box" else 0, false, false)
+	var pw := 112.0 * k
+	var tx: float = r.position.x + 56.0 * k
+	var tw: float = r.size.x - 56.0 * k - pw - 6.0 * k
+	var dim := 0.5 if block == "start" else 1.0
+	var nc := Items.rarity_col(id)
+	nc.a = dim
+	_t(c, Vector2(tx, r.position.y + 21.0 * k), _fit(Items.item_name(id), 15.0, tw, hud.font), 15.0, nc, hud.font)
+	_sub(c, tx, r.position.y + 39.0 * k, tw, e)
+	var px: float = r.end.x - 12.0 * k
+	if block == "":
+		var cost := Shops.upgrade_cost(id)
+		var poor: bool = _money() < int(cost.gold)
+		var ptxt := "%s G" % _fmt(int(cost.gold))
+		_t(c, Vector2(px - 100.0 * k, r.position.y + 21.0 * k), ptxt, 16.0, Color(1.0, 0.5, 0.45) if poor else Color(1.0, 0.86, 0.4), hud.font_money, HORIZONTAL_ALIGNMENT_RIGHT, 100.0 * k)
+		_coin(c, Vector2(px - 100.0 * k - 9.0 * k + (100.0 * k - _width(ptxt, 16.0, hud.font_money)), r.position.y + 16.0 * k), 5.0 * k)
+		_t(c, Vector2(px - 110.0 * k, r.position.y + 39.0 * k), "to +%d" % int(cost.to), 12.0, Color(0.62, 0.7, 0.85), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 110.0 * k)
+	elif block == "max":
+		_t(c, Vector2(px - 110.0 * k, r.position.y + 21.0 * k), "Finished work", 13.0, Color(1.0, 0.78, 0.35), hud.font_head, HORIZONTAL_ALIGNMENT_RIGHT, 110.0 * k)
+	else:
+		_t(c, Vector2(px - 150.0 * k, r.position.y + 21.0 * k), "Not worth the steel", 12.5, Color(0.55, 0.6, 0.72), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 150.0 * k)
+	if block == "start":
+		c.draw_rect(r, Color(0.01, 0.015, 0.04, 0.42))
+
+# the right-hand panel of the Upgrade tab: the piece now and after, what it costs (have / need), and the button
+func _draw_upgrade_detail() -> void:
+	var d: Rect2 = L.right
+	_box(self, d, Color(0.03, 0.045, 0.1, 0.9), Color(0.45, 0.36, 0.18, 0.85), 1.4)
+	var e := selected()
+	if e.is_empty():
+		_box(self, L.icon, Color(0.03, 0.04, 0.09, 0.95), Color(0.3, 0.36, 0.52, 0.55), 1.0, 3.0)
+		_t(self, d.position + Vector2(104.0, 44.0) * k, "Nothing selected", 20.0, Color(0.75, 0.8, 0.95), hud.font_head)
+		_t(self, d.position + Vector2(104.0, 68.0) * k, "Pick a piece from the list.", 14.0, Color(0.62, 0.7, 0.88), hud.font)
+		return
+	var id: String = e.id
+	var inv = _inv()
+	hud.bagview._slot(self, L.icon, id, 0, false, false)
+	var tx: float = d.position.x + 104.0 * k
+	var tw: float = d.size.x - 118.0 * k
+	_t(self, Vector2(tx, d.position.y + 36.0 * k), _fit(Items.item_name(id), 20.0, tw, hud.font_head), 20.0, Items.rarity_col(id), hud.font_head)
+	var where := "Worn" if e.src == "worn" else ("In the bag" if e.src == "bag" else "In the Item Box")
+	_t(self, Vector2(tx, d.position.y + 56.0 * k), _fit("%s  ·  %s" % [Gear.type_text(id).replace("  ·  ", ", "), where], 13.0, tw, hud.font), 13.0, Color(0.7, 0.86, 1.0), hud.font)
+	var block := Shops.upgrade_block(id)
+	var cost := Shops.upgrade_cost(id)
+	var lvl_txt := "+%d" % Gear.plus(id) if Gear.plus(id) > 0 else "plain"
+	var note := "Level %s  ·  needs level %d" % [lvl_txt, Gear.lv(id)]
+	_t(self, Vector2(tx, d.position.y + 78.0 * k), _fit(note, 13.0, tw, hud.font), 13.0, Color(0.62, 0.7, 0.85), hud.font)
+	var x0: float = d.position.x + 16.0 * k
+	var xr: float = d.end.x - 16.0 * k
+	var y: float = d.position.y + 112.0 * k
+	# the stats: now and after
+	var after: Dictionary = Gear.stats(Gear.with_plus(id, Gear.plus(id) + 1)) if block == "" else {}
+	var now: Dictionary = Gear.stats(id)
+	_t(self, Vector2(x0, y), "STATS", 12.0, GOLD, hud.font_head)
+	_t(self, Vector2(x0, y), "Now", 12.0, Color(0.62, 0.7, 0.85), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 196.0 * k)
+	if block == "":
+		_t(self, Vector2(x0, y), "After", 12.0, Color(0.62, 0.7, 0.85), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 270.0 * k)
+	y += 20.0 * k
+	var any := false
+	for key in Gear.STATS:
+		if not now.has(key) and not after.has(key):
+			continue
+		any = true
+		var mul := 100.0 if key == "crit" else 1.0
+		var a := float(now.get(key, 0.0)) * mul
+		var b := float(after.get(key, 0.0)) * mul
+		_t(self, Vector2(x0, y), str(Gear.STAT_NAMES[key]), 14.0, Color(0.78, 0.84, 0.95), hud.font)
+		_t(self, Vector2(x0, y), "%s%s" % [Gear.num(a), "%" if key == "crit" else ""], 14.0, Color.WHITE, hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 196.0 * k)
+		if block == "":
+			_t(self, Vector2(x0, y), "%s%s" % [Gear.num(b), "%" if key == "crit" else ""], 14.0, Color.WHITE, hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 270.0 * k)
+			if b - a > 0.0001:
+				_t(self, Vector2(x0, y), "+%s" % Gear.num(b - a), 13.0, Color(0.45, 1.0, 0.5), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, d.size.x - 32.0 * k)
+		y += 20.0 * k
+	if not any:
+		_t(self, Vector2(x0, y), "No bonuses: standard issue.", 13.0, Color(0.62, 0.7, 0.85), hud.font)
+		y += 20.0 * k
+	y += 8.0 * k
+	draw_line(Vector2(x0, y - 12.0 * k), Vector2(xr, y - 12.0 * k), Color(0.45, 0.36, 0.18, 0.7), 1.2 * k)
+	if block == "start":
+		_t(self, Vector2(x0, y + 4.0 * k), "Not worth the steel.", 15.0, Color(0.8, 0.72, 0.5), hud.font_head)
+		_t(self, Vector2(x0, y + 26.0 * k), "A class's starter piece cannot be raised.", 13.0, Color(0.62, 0.7, 0.85), hud.font)
+	elif block == "max":
+		_t(self, Vector2(x0, y + 4.0 * k), "Finished work.", 16.0, Color(1.0, 0.78, 0.35), hud.font_head)
+		_t(self, Vector2(x0, y + 26.0 * k), "+%d is as far as steel goes." % Upgrades.MAX, 13.0, Color(0.62, 0.7, 0.85), hud.font)
+	else:
+		_t(self, Vector2(x0, y), "COST OF +%d" % int(cost.to), 12.0, GOLD, hud.font_head)
+		_t(self, Vector2(x0, y), "have / need", 12.0, Color(0.62, 0.7, 0.85), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, d.size.x - 32.0 * k)
+		y += 24.0 * k
+		var gold_short: bool = _money() < int(cost.gold)
+		_coin(self, Vector2(x0 + 9.0 * k, y - 5.0 * k), 5.0 * k)
+		_t(self, Vector2(x0 + 24.0 * k, y), "Gold", 14.0, Color(0.85, 0.88, 0.98), hud.font)
+		_t(self, Vector2(x0, y), "%s / %s" % [_fmt(_money()), _fmt(int(cost.gold))], 14.0, Color(1.0, 0.5, 0.45) if gold_short else Color(0.55, 0.95, 0.6), hud.font_money, HORIZONTAL_ALIGNMENT_RIGHT, d.size.x - 32.0 * k)
+		y += 24.0 * k
+		for m in cost.mats:
+			var have: int = inv.count_all(str(m))
+			var need: int = int(cost.mats[m])
+			Items.draw_icon(self, str(m), Vector2(x0 + 9.0 * k, y - 5.0 * k), 22.0 * k)
+			_t(self, Vector2(x0 + 24.0 * k, y), _fit(Items.item_name(str(m)), 14.0, 190.0 * k, hud.font), 14.0, Color(0.85, 0.88, 0.98), hud.font)
+			_t(self, Vector2(x0, y), "%d / %d" % [have, need], 14.0, Color(1.0, 0.5, 0.45) if have < need else Color(0.55, 0.95, 0.6), hud.font_money, HORIZONTAL_ALIGNMENT_RIGHT, d.size.x - 32.0 * k)
+			y += 24.0 * k
+	_button(self, L.act, act_label(), "act", btn_state("act"), Color(0.16, 0.3, 0.2), 17.0)
+
 # the lines under the details: [[text, colour], ...]
 func _extras(id: String, e: Dictionary) -> Array:
 	var out: Array = []
@@ -1047,6 +1321,13 @@ func _draw_over() -> void:
 		title = "Sell all materials?"
 		l1 = "%d kinds, %d items" % [int(confirm.kinds), int(confirm.items)]
 		l2 = "for %s G. You can buy back the last %d things." % [_fmt(int(confirm.gold)), Shops.BUYBACK_MAX]
+		var wn: Array = confirm.get("warn", [])
+		if not wn.is_empty():
+			var who: String = str(wn[0]) if wn.size() == 1 else ("%s and %d more" % [wn[0], wn.size() - 1])
+			var wl: String = "Your worn %s could still use these." % who          # the longest that fits, on one line
+			if _width(wl, 13.5, hud.font) > r.size.x - 30.0 * k:
+				wl = "Worn pieces could still use these."
+			_t(c, r.position + Vector2(0, 108.0 * k), _fit(wl, 13.5, r.size.x - 30.0 * k, hud.font), 13.5, Color(1.0, 0.72, 0.4), hud.font, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	_t(c, r.position + Vector2(0, 34.0 * k), title, 20.0, Color(1.0, 0.92, 0.7), hud.font_head, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	_t(c, r.position + Vector2(0, 64.0 * k), l1, 16.0, col, hud.font, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	_t(c, r.position + Vector2(0, 86.0 * k), _fit(l2, 13.0, r.size.x - 30.0 * k, hud.font), 13.0, Color(0.75, 0.8, 0.95), hud.font, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
