@@ -24,7 +24,7 @@ You wake up in a fantasy world as an adventurer. The world is open in the *Breat
 | 5 | Mirefen | Swamp, poison, sunken temple | Stilt village | Lizardmen, toads, poison slimes, undead | Hydra | Rank B |
 | 6 | Ember Wastes | Volcano, demon ruins | Demon outpost (neutral) | Fire elementals, demons, salamanders | Elder Dragon (final) | Rank A, main quest finale |
 
-- A region is one large streamed terrain with points of interest. The map fills in as you explore: fog clears around everywhere you have been (no watchtowers).
+- **Maps (owner 2026-12-18, like Ragnarok Online):** the world is a set of maps, each loaded on its own. A region is several maps (not one map per town): for example Meadowlands South (Aldwick, farms, cave, den), Meadowlands East (hills, ruins), Brookhaven and its lake. Follow a road to a map's edge and a short loading screen brings you to the matching edge of the next map. Exits are signposted with where they lead and the level range; region gates (rank, a broken bridge, a barrier) block an exit until you qualify. Each map is about 600 m to 1 km across, sized to load in a few seconds on the web, with its own monsters, level range and look; a painted skyline hints at neighbouring regions. The world map shows the regions and their maps. The map fills in as you explore: fog clears around everywhere you have been (no watchtowers).
 - **Town signposts:** every village, town and city has a signpost at its entrance with its name. Reaching it registers the settlement, and fast travel always lands there. There are no fast-travel points outside settlements.
 - Monsters are levelled by region. Straying into a later area is possible in places but dangerous.
 - Day and night: some monsters only come out at night, and shops close.
@@ -327,7 +327,7 @@ Rules: only CC0 or equally free licences; keep each pack's licence text in `godo
 ## Technical plan
 
 - **Animation:** retarget the Quaternius humanoid animations onto the VRoid skeleton in Godot (both are humanoid: BoneMap with SkeletonProfileHumanoid), drive them with an AnimationTree (locomotion blend space, attack state machine, upper-body layer for attacking while moving). The current procedural poses stay as a fallback and for the parkour moves until retargeted clips replace them.
-- **World streaming:** each region is a set of terrain chunks (heightmap mesh plus props, batched like the current level) loaded around the player; far chunks use low-detail meshes; monster spawners only run near the player.
+- **Maps, not streaming (2026-12-18):** one map is loaded at a time (terrain, props, monsters), like entering a building today but at map scale: a road exit, a loading screen, arrival at the matching edge. Only the current map counts against the web budget. The save records the map and the position; the Tamer's partner (later the party and mounts) travels with the player; quest markers on another map point at the right exit.
 - **Data:** items, monsters, skills, quests and shops are data files (JSON or Godot resources), so content can be added without code.
 - **Save:** browser localStorage through Godot's user:// (IndexedDB on the web): player, inventory, quests, unlocked regions, party, mounts. One slot exists (`savegame.gd`); more slots and autosave at inns and signposts later.
 - **Menus (done):** title screen, pause menu, options (rebindable keys, sound, graphics), exit; browser shortcuts blocked during play. Every new system adds its settings and save fields there.

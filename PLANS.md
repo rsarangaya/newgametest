@@ -15,10 +15,10 @@ The roadmap as milestones with acceptance criteria. The game's design (classes, 
 | **4** | **Guild and quests** (milestones below) | **in progress** |
 | **4X** | **Map expansion** (owner 2026-12-18: "map too small ... more things to do/fight"; right after Phase 4, before magic): a bigger Meadowlands, more areas, camps and monsters, no streaming yet | |
 | 5 | Magic and skills: full trees, elements, resistances, hotbar, status effects, magic shop, tier-2 exams, subclasses | |
-| 6 | Open world: Meadowlands region, roaming packs, day/night, map reveal, signposts, Hill Giant | |
+| 6 | Region maps (owner 2026-12-18, Ragnarok Online style): the map system (map changes at road exits with a loading screen; the save keeps the map; partner and later party and mounts come along; a world map of regions), then more maps of the Meadowlands: Brookhaven, the Hill Giant's area; roaming packs, day/night | |
 | 7 | Mounts | |
 | 8 | Party | |
-| 9+ | More world: regions 2-6, dungeons, bosses, story, tier-3, hidden classes | |
+| 9+ | More world: regions 2-6 as maps of their own (several maps per region, not one per town), dungeons, bosses, story, tier-3, hidden classes | |
 | last | Visual polish (last, after content): see "Visual polish" below | |
 
 Full phase contents: DESIGN.md "Roadmap: full contents of each phase".
@@ -216,7 +216,7 @@ Board quests scaled by rank, named-monster bounties, rewards balanced against Ph
 
 ## Phase 4X: Map expansion (after Phase 4, before Phase 5)
 
-Owner, 2026-12-18: "map too small ... doesnt need the full map additions, just expansion so theres more things to do/fight". Not Phase 6: no chunk streaming, no second town, no day/night. Just more world to explore and fight in, around Aldwick. Design: DESIGN.md "World and progression" (region 1, Meadowlands). Phase 6 later turns this into the full streamed region.
+Owner, 2026-12-18: "map too small ... doesnt need the full map additions, just expansion so theres more things to do/fight". Not Phase 6: no chunk streaming, no second town, no day/night. Just more world to explore and fight in, around Aldwick. Design: DESIGN.md "World and progression" (region 1, Meadowlands). The world is split into region maps later (Phase 6, Ragnarok Online style: follow a road to its exit, a loading screen, the next map); this expansion makes the current map, which becomes the first Meadowlands map, big enough on its own (owner: "keep expanding the map anyways. currently too small regardless"). Leave room at the map edges for road exits to later maps.
 
 Target (default, the owner may change it): the world grows from 480 x 480 m (`world.gd` HALF 240) to about 1 x 1 km, about four times the area, still one loaded level. Aldwick stays where it is.
 
