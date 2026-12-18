@@ -393,7 +393,7 @@ func _controls_rows() -> Array:
 		["Slide / crouch", k.call("crouch")], ["Dodge roll", k.call("dodge")], ["Camera view", k.call("view")]]
 	var right := [["Fighting and use", ""], ["Attack / shoot (archer)", "Left click / %s" % k.call("attack")], ["Bow strike (archer)", k.call("bow_strike")], ["Block", "Right click / %s" % k.call("block")],
 		["Lock on", k.call("lockon")], ["Skills", "%s - %s" % [k.call("art1"), k.call("art9")]], ["Talk / use", k.call("interact")],
-		["Status window", k.call("status")], ["Map", k.call("map")], ["Bag and Item Box", k.call("bag")], ["Quick-use item", k.call("quick")], ["Respawn", k.call("respawn")], ["Menu", "Esc"]]
+		["Status window", k.call("status")], ["Map", k.call("map")], ["Bag and Item Box", k.call("bag")], ["Quick-use item", k.call("quick")], ["Quest log", k.call("quests")], ["Respawn", k.call("respawn")], ["Menu", "Esc"]]
 	return [left, right]
 
 func _fill_controls() -> void:

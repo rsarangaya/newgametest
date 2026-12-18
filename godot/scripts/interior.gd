@@ -708,6 +708,7 @@ func _talk(s: Node3D) -> void:
 	var to: Vector3 = s.global_position - player.global_position
 	player.yaw = atan2(-to.x, -to.z)
 	player.play.talks += 1
+	player.quest_talk(str(s.title))
 	if s.has_meta("rest"):
 		_rest(s)
 		return

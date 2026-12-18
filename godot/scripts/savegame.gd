@@ -9,6 +9,7 @@ const MapDraw := preload("res://scripts/mapdraw.gd")
 const Items := preload("res://scripts/items.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const Stats := preload("res://scripts/stats.gd")
+const Quests := preload("res://scripts/quests.gd")
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -35,7 +36,7 @@ static func save(player) -> bool:
 		"class": s.cls, "class_levels": s.class_levels, "play": player.play,
 		"name": player.player_name, "guild": player.guild, "fog": MapDraw.fog_pack(player.fog),
 		"bag": player.inv.to_dict(), "quick": player.quick, "equip": player.eq.to_dict(),
-		"partner": player.partner_snapshot(),
+		"partner": player.partner_snapshot(), "quests": player.quests,
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
@@ -94,6 +95,10 @@ static func load_into(player) -> bool:
 	player.player_name = str(d.get("name", ""))
 	var g = d.get("guild", {})
 	player.guild = g if g is Dictionary else {}
+	if player.guild.has("rank") and not player.guild.has("points"):
+		player.guild["points"] = 0                                    # the guild points came with the quests: an older card has none
+	player.quests = Quests.sanitize(d.get("quests", null))             # an older save has no quests
+	player.quest_rev += 1
 	var p: Array = d.get("pos", [])
 	if p.size() == 3:
 		player.global_position = Vector3(p[0], p[1] + 0.3, p[2])

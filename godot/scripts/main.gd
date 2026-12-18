@@ -375,7 +375,7 @@ func _inputs() -> void:
 	var map := {
 		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C], "view": [KEY_B], "bow_strike": [KEY_V], "respawn": [KEY_F9],
-		"attack": [KEY_F], "attack_m": [-MOUSE_BUTTON_LEFT], "block": [KEY_G], "block_m": [-MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB], "map": [KEY_M], "bag": [KEY_I], "quick": [KEY_H], "interact": [KEY_E], "art1": [KEY_1], "art2": [KEY_2], "art3": [KEY_3], "art4": [KEY_4], "art5": [KEY_5], "art6": [KEY_6], "art7": [KEY_7], "art8": [KEY_8], "art9": [KEY_9],
+		"attack": [KEY_F], "attack_m": [-MOUSE_BUTTON_LEFT], "block": [KEY_G], "block_m": [-MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB], "map": [KEY_M], "bag": [KEY_I], "quick": [KEY_H], "quests": [KEY_J], "interact": [KEY_E], "art1": [KEY_1], "art2": [KEY_2], "art3": [KEY_3], "art4": [KEY_4], "art5": [KEY_5], "art6": [KEY_6], "art7": [KEY_7], "art8": [KEY_8], "art9": [KEY_9],
 	}
 	for action in map:
 		if not InputMap.has_action(action):

@@ -18,6 +18,8 @@ const MapView := preload("res://scripts/mapview.gd")
 const BagView := preload("res://scripts/bagview.gd")
 const ShopView := preload("res://scripts/shopview.gd")
 const ChurchView := preload("res://scripts/churchview.gd")
+const QuestView := preload("res://scripts/questview.gd")
+const Quests := preload("res://scripts/quests.gd")
 const Items := preload("res://scripts/items.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
@@ -61,6 +63,9 @@ var bagview: Control                      # the bag and Item Box window (I)
 var bag_open := false
 var shopview: Control                     # the shop window (talk to a shopkeeper: shopview.gd)
 var churchview: Control                   # the priest's window (churchview.gd): healing and returning your stat points
+var questview: Control                    # the quest log window (J: questview.gd)
+var quest_open := false
+var quest_seen := -1                      # player.quest_rev (and the UI scale) when the tracker was built
 var service: Control                      # which of the two is open while shop_open
 var shop_open := false                    # a shop or the priest's window is open
 var shop_closed_at := -1                  # the frame the shop window closed (the key that closed it must not talk to the keeper again: interior.gd)
@@ -73,7 +78,7 @@ var marks: Array = []                     # the minimap's badges as drawn: {id, 
 var map_scale := 1.0                      # minimap pixels per metre
 var map_arrow_angle := 0.0                # the player's arrow, turned from "up" on the minimap
 var map_open := false
-var quest_target = null                   # a tracked quest's place, a Vector2 (x, z): shown as a gold badge (nothing sets it yet)
+var quest_target = null                   # a tracked quest's place, a Vector2 (x, z): shown as a gold badge (set from the tracked quests, see _quest_tracker)
 var map_places: Array = []
 var quest_box: VBoxContainer              # top left, for the quest tracker (hidden while empty)
 var sub_lbl: Label
@@ -249,6 +254,9 @@ func _ready() -> void:
 	churchview = ChurchView.new()
 	churchview.hud = self
 	root.add_child(churchview)
+	questview = QuestView.new()
+	questview.hud = self
+	root.add_child(questview)
 	service = shopview
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -369,11 +377,14 @@ func _process(dt: float) -> void:
 	_set_scale(clampf(vs.y / 800.0, 0.9, 1.5))
 	lock_ui.queue_redraw()
 	_aim_update(dt)
-	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not bag_open and not map_open and not shop_open:
+	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not bag_open and not map_open and not shop_open and not quest_open:
 		toggle_status()
 	if status_box.visible:
 		_update_status()
-	quest_box.visible = quest_box.get_child_count() > 0
+	_quest_tracker()
+	quest_box.visible = quest_box.get_child_count() > 0 and not quest_open
+	if quest_open and player.dead_t >= 0.0:
+		toggle_quests()
 	if bag_open and player.dead_t >= 0.0:
 		toggle_bag()
 	if shop_open and player.dead_t >= 0.0:
@@ -466,6 +477,15 @@ func _input(e: InputEvent) -> void:
 				if not (e.physical_keycode == KEY_ESCAPE and service.cancel_confirm()):
 					close_shop()
 				return
+		if quest_open and e.physical_keycode == KEY_ESCAPE:             # Esc answers a question in the window first, else closes it
+			get_viewport().set_input_as_handled()
+			if not questview.cancel_confirm():
+				toggle_quests()
+			return
+		if e.physical_keycode == Settings.keys.get("quests", KEY_J) and (quest_open or (not bag_open and not map_open and _can_open_map())):
+			get_viewport().set_input_as_handled()
+			toggle_quests()
+			return
 		if e.physical_keycode == Settings.keys.get("bag", KEY_I) and ((bag_open and not bagview.typing()) or (not bag_open and not map_open and _can_open_map())):
 			get_viewport().set_input_as_handled()
 			toggle_bag()
@@ -480,7 +500,7 @@ func _input(e: InputEvent) -> void:
 			hint_t = 0.0
 			get_viewport().set_input_as_handled()
 			return
-		if bag_open or shop_open:
+		if bag_open or shop_open or quest_open:
 			return
 		if hover.get("kind", "") == "quick":
 			get_viewport().set_input_as_handled()
@@ -493,6 +513,8 @@ func _input(e: InputEvent) -> void:
 				toggle_map()
 			elif hover.id == "bag" and _can_open_map() and not map_open:
 				toggle_bag()
+			elif hover.id == "quests" and (quest_open or (_can_open_map() and not map_open)):
+				toggle_quests()
 
 func toggle_status() -> void:
 	status_box.visible = not status_box.visible
@@ -502,9 +524,52 @@ func toggle_status() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _can_open_map() -> bool:
-	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open or shop_open) and player.dead_t < 0.0
+	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open or shop_open or quest_open) and player.dead_t < 0.0
 
 # the bag and Item Box window: like the map, the mouse is freed and the player stops; I or Esc closes it
+# the quest log: the same freeze and keys as the bag (J or Esc closes it)
+func toggle_quests() -> void:
+	quest_open = not quest_open
+	if quest_open:
+		questview.open_log()
+		player.ui_lock = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		questview.close_log()
+		player.ui_lock = false
+		if playing and not Engine.has_meta("no_capture"):
+			player.click_grace = 0.3
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# the quest box, top left: each tracked quest's title with its objectives and counts (gold once it is finished); rebuilt when the quests or the UI scale change.
+# Also sets quest_target (the map badge) from the tracked quests.
+func _quest_tracker() -> void:
+	var sig := hash([player.quest_rev, int(u * 100.0)])
+	if sig == quest_seen:
+		return
+	quest_seen = sig
+	for c in quest_box.get_children():
+		quest_box.remove_child(c)
+		c.queue_free()
+	var q: Dictionary = player.quests
+	for id in Quests.tracked(q):
+		var done: bool = Quests.ready(q, id)
+		var tl := _label(font_head, int(round(17.0 * u)), GOLD if done else Color(1.0, 0.95, 0.8), 4, quest_box)
+		tl.text = Quests.title(id) + ("  (ready)" if done else "")
+		var os := Quests.objectives(id)
+		for i in os.size():
+			var o: Dictionary = os[i]
+			var have := Quests.progress(q, id, i)
+			var g := Quests.goal(o)
+			var fin: bool = have >= g
+			var l := _label(font, int(round(14.0 * u)), Color(1.0, 0.85, 0.4) if fin else Color(0.9, 0.94, 1.0), 3, quest_box)
+			l.text = "  %s%s" % [Quests.obj_text(o), ("   %d/%d" % [have, g]) if g > 1 else ("   done" if fin else "")]
+		var gap := Control.new()
+		gap.custom_minimum_size.y = 6.0 * u
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		quest_box.add_child(gap)
+	quest_target = Quests.target(q)
+
 func toggle_bag() -> void:
 	bag_open = not bag_open
 	if bag_open:
@@ -572,7 +637,7 @@ func offer(text: String) -> void:
 		prompt_next = text
 
 func ui_open() -> bool:
-	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open
+	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open or quest_open
 
 # ── drawing helpers ────────────────────────────────────────────────────────
 
@@ -734,7 +799,7 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 	if not pv.is_empty():
 		psig = [str(pv.kind), int(pv.level), pv.fainted]
 	var s1 := hash([base, int(player.money), st.cls, st.level, st.points, str(player.player_name), st.hp > 0.0, tsig, aim_shown, prompt,
-			str(hover.get("kind", "")), str(hover.get("id", "")), status_box.visible, map_open, bag_open, map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
+			str(hover.get("kind", "")), str(hover.get("id", "")), status_box.visible, map_open, bag_open, quest_open, map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
 	var force: bool = player.cash_t > 0.0 or hint_t > 0.0
 	if force:
 		s1 = hash([s1, Engine.get_process_frames()])
@@ -1055,20 +1120,20 @@ func _draw_cd() -> void:
 func _draw_menu_buttons(vs: Vector2) -> void:
 	var r := 20.0 * u
 	var cy := vs.y - 24.0 * u - 28.0 * u
-	var defs := [["status", "Status", "status", true], ["map", "Map", "map", true], ["bag", "Bag", "bag", true]]
+	var defs := [["status", "Status", "status", true], ["map", "Map", "map", true], ["bag", "Bag", "bag", true], ["quests", "Quests", "quest", true]]
 	var x := vs.x - 24.0 * u - r
 	for d in defs:
 		var c := Vector2(x, cy)
 		x -= r * 2.0 + 14.0 * u
 		var on: bool = d[3]
 		var hov: bool = hover.get("kind", "") == "menu" and hover.get("id", "") == d[0]
-		var open: bool = (d[0] == "status" and status_box != null and status_box.visible) or (d[0] == "map" and map_open) or (d[0] == "bag" and bag_open)
+		var open: bool = (d[0] == "status" and status_box != null and status_box.visible) or (d[0] == "map" and map_open) or (d[0] == "bag" and bag_open) or (d[0] == "quests" and quest_open)
 		var base := Color(0.1, 0.16, 0.32) if on else Color(0.14, 0.15, 0.2)
 		var ring := Color(GOLD.r, GOLD.g, GOLD.b, 0.95) if (hov or open) else (Color(0.6, 0.78, 1.0, 0.7) if on else Color(0.5, 0.52, 0.58, 0.4))
 		_disc(c, r, base.lightened(0.15 if hov else 0.0), ring, 2.0 * u, 1.0 if on else 0.6)
-		if d[0] == "map":
+		if d[0] == "map" or d[0] == "quests":
 			if md != null and md.atlas != null:
-				var cr := MapDraw.cell_rect("map")
+				var cr := MapDraw.cell_rect("map" if d[0] == "map" else "quest")
 				cv.draw_texture_rect_region(md.atlas, Rect2(c - Vector2(r, r) * 0.95, Vector2(r, r) * 1.9), cr)
 		else:
 			_icon(c, d[0], r * 1.15, 1.0 if on else 0.3)
@@ -1200,8 +1265,8 @@ func _update_tip(vs: Vector2) -> void:
 
 # system messages ("Class acquired: Warrior"): blue isekai text boxes stacked at the top centre, each for ~4.5 s (under the target frame)
 func _feed(dt: float, vs: Vector2) -> void:
-	feed.visible = not shop_open                     # the shop window owns the top of the screen: messages wait (queue and timers stay) and show after it closes
-	if shop_open:
+	feed.visible = not shop_open and not quest_open  # the shop and quest windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
+	if shop_open or quest_open:
 		return
 	while player.sys_queue.size() > 0:
 		var text: String = player.sys_queue.pop_front()

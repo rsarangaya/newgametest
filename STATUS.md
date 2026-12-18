@@ -8,7 +8,7 @@ Where the game stands. Newest first; update with every change. The long log from
 
 **Queue, in order:**
 1. ~~shoptest flake~~ fixed 2026-12-17: the test only. The general store's walking old lady sometimes passed closer than the keeper, so E talked to her and no shop opened. The test now moves walkers aside; 12 clean runs. Nothing in the game closes a shop by itself.
-2. Phase 4 plan (guild and quests). Phase 3 follow-ups are listed in PLANS.md (Economy).
+2. Phase 4 step 2: guild board and receptionist (take quests by rank, turn in, first F-rank jobs). Step 1 (engine) is done; steps are in PLANS.md "Quests".
 3. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes. **All building goes to Sonnet, including fixes found in review (owner, 2026-12-16):** the main session finds the cause and sends it back.
@@ -26,6 +26,16 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+
+## 2026-12-17: Phase 4 step 1, the quest engine (not deployed yet)
+
+Built by the Sonnet builder, reviewed here. No board yet: nothing in the game hands out quests until step 2.
+
+- **`quests.gd`** (data and rules) with 3 test quests (slime_farm, herbs with turn-in, first_steps); kill, collect, talk and reach objectives; rewards of gold, XP, guild points and items; refuses a reward that does not fit the bag. **`questview.gd`**: the J quest log (Active with Track and Abandon, Done tab). Tracker in the HUD's top-left box; `quest_target` now set from the tracked quest; a "Quests" round menu button. New item `healing_herb`.
+- Save: optional `quests` key (version still 8); guild `points` default 0.
+- **Known gaps for step 2:** nothing calls `complete(id)` (the board must); rank is stored but not enforced; collect counts the bag only, not the Item Box; points earned before registering are lost.
+- **Tests:** `questtest` 87, `questshots`; guild, hud, menu, bag, map, class, shop all 0 fail.
 
 ## 2026-12-17: The church: healing and a stat respec (deployed `docs/index-35e9a68.pck`)
 

@@ -412,6 +412,7 @@ func talk() -> void:
 	player.yaw = atan2(-to.x, -to.z)                     # face her
 	receptionist.act("talk")
 	player.play.talks += 1
+	player.quest_talk("receptionist")
 	if registered():
 		var nxt: Array = Classes.next_classes(player.stats.cls)
 		var ready: bool = nxt.size() > 0 and player.stats.class_level() >= Classes.promote_level(player.stats.cls)

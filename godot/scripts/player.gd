@@ -79,6 +79,7 @@ const Items := preload("res://scripts/items.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Equipment := preload("res://scripts/equipment.gd")
 const Tamer := preload("res://scripts/tamer.gd")
+const Quests := preload("res://scripts/quests.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
@@ -95,6 +96,9 @@ var outside_yaw := 0.0
 var sys_queue: Array = []              # system messages ("Class acquired: Warrior") for the HUD's feed
 var inv := Inventory.new()             # the bag and the Item Box (inventory.gd); saved
 var quick := ""                        # the consumable on the quick-use key (an item id)
+var quests := Quests.blank()           # the quest log (quests.gd); saved
+var quest_rev := 0                     # counts changes to it (the HUD tracker and the quest window redraw on it)
+var quest_t := 0.0                     # seconds to the next check of the places and the bag
 var eq := Equipment.new()              # what is worn (equipment.gd); saved. refresh_gear() turns it into stats and the models in the hands
 var loot: Node = null                  # the loot node (main.gd): drops on the ground
 var hp: float:                         # proxy for the HUD and fall damage
@@ -592,6 +596,10 @@ func gain_xp(n: int, coins: int, at: Vector3) -> void:
 	money += coins
 	play.kills += 1
 	FX.popup(get_parent(), at, "+%d XP" % n + ("   +%d G" % coins if coins > 0 else ""), Color(0.55, 0.9, 1.0), 0.9)
+	add_xp(n)
+
+# XP from anywhere (a kill, a finished quest): the partner shares it, and a level up shows and sounds
+func add_xp(n: int) -> void:
 	var ups: int = stats.gain_xp(n)
 	if Tamer.valid(partner):
 		partner.gain_pxp(n)                                  # the partner gets the same XP while it is up, up to your level
@@ -600,6 +608,16 @@ func gain_xp(n: int, coins: int, at: Vector3) -> void:
 		_snd("levelup")
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.2, "LEVEL %d!" % stats.level, Color(1.0, 0.85, 0.25), 1.6)
 		system("Level up! You are now level %d (+%d stat points)" % [stats.level, 3 * ups])
+
+# events the quests count (quests.gd): a monster of this kind died by your hand, something entered the bag, you talked to this person
+func quest_kill(kind: String) -> void:
+	Quests.on_kill(self, kind)
+
+func quest_item(id: String, n: int) -> void:
+	Quests.on_item(self, id, n)
+
+func quest_talk(key: String) -> void:
+	Quests.on_talk(self, key)
 
 # A class was taken or changed (the guild) or an old save was loaded: the class's starter weapon goes on unless the weapon in hand
 # is one of its kinds; the old one goes to the bag (or the Item Box when the bag is full). Nothing is lost or copied.
@@ -2170,6 +2188,10 @@ func _process(_dt: float) -> void:
 	var real := 0.0 if last_us == 0 else minf((now - last_us) / 1000000.0, 0.1)
 	last_us = now
 	stop_left -= real
+	quest_t -= real
+	if quest_t <= 0.0:
+		quest_t = 0.25
+		Quests.tick(self)
 	slow_left -= real
 	hurt_flash = maxf(hurt_flash - real * 2.5, 0.0)
 	if bubble == null:                                     # Barrier: a faint blue bubble while it holds

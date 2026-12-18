@@ -235,6 +235,7 @@ func _collect(p: Dictionary, asked: bool) -> bool:
 	var got: int = int(p.n) - left
 	if got > 0:
 		_got(p.id, got)
+		player.quest_item(str(p.id), got)
 	p.n = left
 	if left <= 0:
 		return true

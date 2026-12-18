@@ -31,6 +31,8 @@ const DB := {
 		"use": {"hp_pct": 0.4}, "effect": "Restores 40% of your max HP."},
 	"potion_mp": {"name": "Mana potion", "desc": "A blue draught that clears the head and refills the mana.", "kind": "consumable", "rar": 0, "stack": 20, "value": 30, "glyph": "potion", "col": Color("4a8cf0"),
 		"use": {"mp_pct": 0.4}, "effect": "Restores 40% of your max MP."},
+	"healing_herb": {"name": "Healing herb", "desc": "A soft green herb that grows at the meadow's edge. Chewed raw, it eases a wound a little.", "kind": "consumable", "rar": 0, "stack": 20, "value": 8, "glyph": "leaf", "col": Color("5fae4e"),
+		"use": {"hp_pct": 0.1}, "effect": "Restores 10% of your max HP."},
 	"jerky": {"name": "Dried meat", "desc": "Salted, chewy and filling. A good snack on the road.", "kind": "consumable", "rar": 0, "stack": 20, "value": 6, "glyph": "meat", "col": Color("c0603c"),
 		"use": {"hp_pct": 0.15, "sp": 40.0}, "effect": "Restores 15% of your max HP and 40 stamina."},
 }
@@ -229,6 +231,12 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, size: float, alpha
 			c.draw_circle(at + Vector2(0, 0.34) * h, h * 0.52, col)
 			c.draw_circle(at + Vector2(-0.2, 0.14) * h, h * 0.12, lite)
 			_poly(c, [Vector2(-0.3, -0.68), Vector2(0.3, -0.68), Vector2(0.3, -0.5), Vector2(-0.3, -0.5)], at, h, Color(0.82, 0.9, 1.0, 0.9 * alpha))
+		"leaf":
+			c.draw_line(at + Vector2(0.0, 0.95) * h, at + Vector2(0.05, 0.1) * h, OUT, h * 0.22, true)
+			c.draw_line(at + Vector2(0.0, 0.95) * h, at + Vector2(0.05, 0.1) * h, dark, h * 0.11, true)
+			_poly(c, [Vector2(0.05, -0.95), Vector2(0.62, -0.5), Vector2(0.7, 0.05), Vector2(0.05, 0.25), Vector2(-0.55, 0.0), Vector2(-0.6, -0.5)], at, h, col)
+			c.draw_line(at + Vector2(0.05, -0.8) * h, at + Vector2(0.05, 0.2) * h, dark, maxf(h * 0.07, 1.0), true)
+			c.draw_circle(at + Vector2(-0.3, -0.4) * h, h * 0.1, lite)
 		"meat":
 			c.draw_line(at + Vector2(0.1, 0.1) * h, at + Vector2(0.78, 0.78) * h, OUT, h * 0.32, true)
 			c.draw_line(at + Vector2(0.1, 0.1) * h, at + Vector2(0.78, 0.78) * h, Color(0.93, 0.88, 0.75, alpha), h * 0.2, true)

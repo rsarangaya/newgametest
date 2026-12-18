@@ -221,6 +221,7 @@ Isekai anime grade spells in ranks: the bigger the spell, the longer the chant a
 - **Guild board:** hunts (kill N), bounties (a named monster), gathering, escort, delivery and investigation. Repeatable, scaled by rank.
 - **NPC side quests:** small stories with choices and rewards.
 - Quest log with tracking, map markers and objective steps.
+- **Phase 4 build order (planned 2026-12-17):** (1) quest engine: `quests.gd` data, state in the save, objectives (kill kind, collect item, talk, reach place), the tracker in the HUD's quest box, a quest log window, system messages, map marker via `quest_target`; (2) guild board and receptionist: take quests by rank, guild points and rewards, the first F-rank jobs (herbs, slimes, delivery); (3) the rest of the opening chapter (rat cellar, goblin scouts) and the E-rank exam; (4) rank badge in HUD and status window, rank gates on promotion (D, B) and the exam quests; (5) repeatable hunts and bounties; (6) NPC side quests and class quests; (7) main quest 1 and the first region gate.
 
 ### Economy
 - **First shops (done 2026-12-17):** one currency, gold (G), as the game shows now; copper and silver only if prices ever need them. Usables cost their value and sell for 40%; gear costs three times its value and sells for its value; materials sell at full value. Aldwick stocks levels 1 to 8, common and uncommon; rarer pieces stay drops. Aldwick Goods has potions, food, cloth, cloaks, accessories and magic gear (until the magic shop); Ironhand Smithy has the rest.
