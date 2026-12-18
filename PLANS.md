@@ -143,6 +143,41 @@ QA 2026-12-18: revisions once (feed over the turn-in text, cone fire, floating s
 
 Rank badge in the HUD and status window; rank gates on class promotion (D for tier 2, B for tier 3; `classes.gd` ADVANCED_REQ / MASTER_REQ); exam quests for promotion; NPC reactions to rank (tavern bully at F).
 
+Split (Opus, 2026-12-18): M4.4a rank in the UI, promotion gates and the class trial; M4.4b the tavern bully (planned in its own session).
+
+#### M4.4a Rank badge, promotion gates and the class trial
+
+Plan (Opus, 2026-12-18). Size: Milestone (a promotion rule change, new quest rules, HUD, NPC lines across several files).
+
+Files: classes.gd (ADVANCED_REQ / MASTER_REQ get `rank` and `trial`; one helper for the first unmet requirement), guild.gd (talk() "ready" lines, `_upgrades()` requirement rows), quests.gd (`trial_adv`; `min_rank`, `min_class_level`, `tier` in `can_accept`/`board`), boardview.gd (pass the new context, "Class trial" line), hud.gd (`_draw_frame` badge, `_update_status` rank line), standee.gd (rank-dependent lines), interior.gd and shops.gd (line sets by rank).
+
+Requirements:
+- **HUD badge:** registered players get a small rank badge on the player frame (gold-rimmed shield or disc with the letter; colour per rank: F grey-brown, E green, D blue, C purple, B silver, A gold, S red-gold), placed so it overlaps neither the stat-points badge, the name, the level text nor the partner frame. Unregistered: no badge. Drawn in the existing `_draw_frame` canvas pass (no new nodes per frame).
+- **Status window:** the rank line reads "Rank E Apprentice    Guild points 120 / 400 to D" (points to qualify from DESIGN "Adventurer ranks"; at S no "to" part; unregistered keeps today's line).
+- **Promotion gates:** tier 1 -> 2 needs class level 20, guild rank D or higher and the class trial `trial_adv` done; tier 2 -> 3 needs class level 40 and rank B (its master trial comes with later content: no quest now). Data in classes.gd (`ADVANCED_REQ := {"level": 20, "rank": "D", "trial": "trial_adv"}`, `MASTER_REQ := {"level": 40, "rank": "B"}`); one helper returns "" or the first unmet requirement as a sentence. Classes already promoted in old saves stay.
+- **Upgrade window:** lists each requirement with a tick or a cross (class level, rank, trial); the "Become ..." buttons only when all are met. The receptionist's "high enough for an upgrade" lines (talk() and after a turn-in) only when all are met; when only the class level is met she says what is missing ("...but an upgrade needs rank D." / "...first pass the class trial on the board.").
+- **Class trial `trial_adv` "Class Trial: Proof of Strength"** (giver "The guild", rank "D", not repeatable; new fields `min_rank: "D"` (hard: below it the board hides it and accept refuses "The trial is for rank D adventurers."), `min_class_level: 20`, `tier: 1` (current class must be tier 1, else hidden/refused)). Objective: defeat the yeti in the southern meadow (kind `yeti`, n 1; mark at its camp (-60,168)). Reward: 300 G, 400 XP, 30 points, no rank_up. The board shows a gold "Class trial: pass it to unlock your class upgrade." line (like the exam line). The turn-in line says the upgrade is now open.
+- **NPC reactions to rank:** a Standee `lines` may be a Dictionary keyed by rank letter with a "default" entry (an Array works as today); `talk()` picks the player's rank set (unregistered = "default"). Rank sets (F, E, default at least) for: the guild-hall table adventurers and the ranger, the inn drinker and inn table patrons, and the Aldwick Goods keeper. Short lines that tease an F ("Another fresh Novice? Mind the slimes.") and respect an E. Keepers reading `Shops.SHOPS.*.lines` get an optional `rank_lines` dict read the same way.
+- Keep: the E exam and chapter chain, the one-above rule for other quests, rank_up, card text, registration, the upgrade flow once requirements are met, every Standee with Array lines.
+
+Acceptance criteria:
+- classtest (extend): rank F + class level 20 -> refused with the rank reason, no "Become" button; rank D + level 20 + trial not done -> refused with the trial reason; all three -> promotion as today. Tier 2 -> 3 refused below B, allowed at B and level 40.
+- questtest (extend): `min_rank`, `min_class_level`, `tier` in `can_accept` and `board` (each refusal reason; hidden on the board); `trial_adv` accept, yeti kill, turn-in opens the upgrade.
+- guildtest (extend): receptionist lines for "level met, rank missing" and "all met"; upgrade window rows with ticks/crosses (node names checkable).
+- npctest or interiortest (extend): a dict-lines Standee speaks the F set at rank F and the E set at rank E; an Array-lines Standee unchanged.
+- hudtest (extend): badge drawn only when registered (a testable flag or rect), status text contains "Rank E Apprentice" and "/ 400 to D".
+- Shots (`rankshots.gd`) at 1280x720 and 1920x1080: the player frame with the badge at F and at E (with and without the stat-points badge, and with the Tamer partner frame), the status window, the upgrade window blocked and ready, the board with the trial row, an NPC bubble at F. No overlap or clipping.
+- Perf: HUD frame cost unchanged within noise (perfprobe in town).
+- classtest, questtest, guildtest, hudtest, interiortest pass; `--quick` 0 fail.
+
+Regression risks and edge cases: `can_accept`/`board` signature growth (every caller: boardview, quests.gd accept, tests; a small context dict is fine instead of more positional args); old saves at class level 20+ in a tier-1 class lose the immediate upgrade (intended: rank D comes with M4.5 bounties and the D exam); tier 2/3 players untouched; Wanderer (tier 0) has no upgrade; the trial taken then the class changed (tier checked at accept only); rank lines when unregistered; both badges at 1280x720 and with UI scale.
+
+Not verifiable here: reaching rank D in play (needs M4.5 points and the D exam), so the trial in play waits for that (tests inject rank D).
+
+#### M4.4b The tavern bully (planned in its own session)
+
+At rank F after registration a rank-D bully in The Sleeping Slime picks a fight (DESIGN "Isekai tropes": the adventurer's tavern); a non-lethal brawl outside the inn; winning gives a title (optional `guild.titles`, shown on the card) and makes him a friend with new lines; at E or above he only grumbles. Likely uses monster.gd's humanoid rig path with a folk model.
+
 ### M4.5 Repeatable hunts and bounties
 
 Board quests scaled by rank, named-monster bounties, rewards balanced against Phase 3 prices.

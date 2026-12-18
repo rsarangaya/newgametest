@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.4 Ranks in the game: not started.** Next: `/milestone-start M4.4` (plan it first in PLANS.md).
+**M4.4a Rank badge, promotion gates and the class trial: in progress (builder).** Then M4.4b (tavern bully).
 
 ## Most recent approved milestone
 
