@@ -13,6 +13,7 @@ The roadmap as milestones with acceptance criteria. The game's design (classes, 
 | 2 | Classes and gear: Wanderer, guild registration, class tree, arts, Tamer, bag, equipment, armour on the body | done 2026-12-17 |
 | 3 | Money, shops and town: shops, smith upgrades, church, interiors | done 2026-12-17 |
 | **4** | **Guild and quests** (milestones below) | **in progress** |
+| **4X** | **Map expansion** (owner 2026-12-18: "map too small ... more things to do/fight"; right after Phase 4, before magic): a bigger Meadowlands, more areas, camps and monsters, no streaming yet | |
 | 5 | Magic and skills: full trees, elements, resistances, hotbar, status effects, magic shop, tier-2 exams, subclasses | |
 | 6 | Open world: Meadowlands region, roaming packs, day/night, map reveal, signposts, Hill Giant | |
 | 7 | Mounts | |
@@ -212,6 +213,21 @@ Board quests scaled by rank, named-monster bounties, rewards balanced against Ph
 ### M4.6 NPC side quests and class quests
 
 ### M4.7 Main quest 1 and the first region gate
+
+## Phase 4X: Map expansion (after Phase 4, before Phase 5)
+
+Owner, 2026-12-18: "map too small ... doesnt need the full map additions, just expansion so theres more things to do/fight". Not Phase 6: no chunk streaming, no second town, no day/night. Just more world to explore and fight in, around Aldwick. Design: DESIGN.md "World and progression" (region 1, Meadowlands). Phase 6 later turns this into the full streamed region.
+
+Target (default, the owner may change it): the world grows from 480 x 480 m (`world.gd` HALF 240) to about 1 x 1 km, about four times the area, still one loaded level. Aldwick stays where it is.
+
+### MX.1 Bigger world and terrain
+Grow the terrain, sea edge, map and fog to the new size; new zones around the town (farmland and a lake to the south, forest edge to the west, rocky hills to the north-east past the den, coast to the east) with roads joining them. Criteria: no seams, holes or floating props at the old edge; minimap and full map match the world; web frame rate in town and in each new zone no worse than today beyond noise on Medium and Low; switched-on scatter MultiMeshes stay well under 600 (more draws a blank world on the web); old saves load and keep their position.
+
+### MX.2 Things to fight
+Monster camps and roaming packs in the new zones, levelled by distance from town (about 1-4 near Aldwick up to 10-12 at the far edges): slimes, wolves, goblins, giant rats, bats and skeletons in new mixes, a few tougher "elite" variants, and respawns. Criteria: a fresh level-1 character can walk the roads safely near town; each zone has at least 2 camps; no monster spawns in water, in rock or inside buildings; draw calls and frame time checked with many monsters alive.
+
+### MX.3 Things to do
+Points of interest: ruins, a second small cave, treasure chests, herb and ore spots, a lookout with a view; new map icons. Board quests (M4.5 hunts and bounties) pick targets in the new zones. Criteria: every point of interest reachable on foot and marked on the map once found; chests and gather spots save their state.
 
 ## Backlog (not scheduled)
 
