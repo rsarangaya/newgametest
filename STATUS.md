@@ -64,7 +64,7 @@ M4.5a Live board, bounties and the D-rank exam (Opus QA approved 2026-12-18 firs
 
 ## Outstanding tasks
 
-1. M4.5b, M4.5t, then M4.6.
+1. M4.5b; then a `/quickfix` for the owner's stuck-pose bug (2026-12-18, live M4.5a: player frozen kneeling with T-pose arms by the Cave signpost, loot beside them, could not move; suspects: a pickup/gather/interact one-shot that never hands back to locomotion, `holding` or an interaction lock never cleared; fix so every one-shot ends in locomotion, plus a test of each pickup/gather/interact path including interrupted ones); then M4.5t, then M4.6.
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 
