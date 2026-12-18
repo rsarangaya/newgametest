@@ -53,7 +53,7 @@ M4.2 Guild board and first F-rank jobs (Opus QA approved 2026-12-18, all 19 suit
 
 1. M4.3 next (/milestone-start M4.3).
 2. Ask the owner how the Phase 3 prices feel.
-3. M4.3, then the Backlog in PLANS.md.
+3. The Backlog in PLANS.md.
 
 ## Open with the owner
 
