@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5 Live guild board, bounties and the D-rank exam: not started.** Next: `/milestone-start M4.5`.
+**M4.5a Live board, bounties and the D-rank exam: in progress (builder).** Split: M4.5a, then M4.5b (escorts, bandits, investigations), then M4.5t.
 
 ## Most recent approved milestone
 
