@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5b Escorts, wanted bandits and investigations: not started.** Next: `/milestone-start M4.5b`, then M4.5t (taming chance, /quickfix).
+**M4.5b Escorts, wanted bandits and investigations: in progress (builder).** Plan in PLANS.md M4.5b. Then M4.5t (taming chance, /quickfix).
 
 ## Most recent approved milestone
 
