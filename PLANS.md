@@ -219,9 +219,13 @@ Design: DESIGN.md "Taming chance". Replace "always works at 35% HP or below" (`t
 Design: DESIGN.md "Opening and tutorial", "Class quests" (goddess questions). New characters only; old saves skip it. Split:
 - **M4.6a Earth and the goddess:** bedroom cutscene with the truck (comedic timing), the goddess void, the cheat-skill menu where every option fails with a joke, the random cheat skill from a pool (data file, modest effects, one implemented per skill), the goddess questions feeding `aptitude(seed, nudges)`. Skippable cutscenes. Needs a bedroom, a truck and a goddess model (see Open questions).
 - **M4.6b Arrival, status and skills:** the town pan with non-human townsfolk (see Open questions), the arrival reaction, quest 1 with the Status hint; skill hover tooltips and a click-to-open Skill page in the status window; inspect the cheat skill and close.
-- **M4.6c Guild, first friends, Relationships:** a lively guild hall (more NPCs, idle actions), the desk hint, registration as now, no free starter gear; the veteran adventurer (or party) scene with pocket money; a Relationships tab in the menu (NPC, where, how met, affinity, note; save keys).
-- **M4.6d Shopping, board, ambush, end:** guided buying and equipping at the smithy, a potion at Aldwick Goods, the board with NPCs browsing, the forced Herb Gathering job, the slime ambush with combat hints, the potion hint, the tutorial-end message. The existing opening-chapter jobs follow on the board.
+- **M4.6c Guild, first friends, Relationships:** a lively guild hall (more NPCs, idle actions), the desk hint, registration awakening a skill (M4.6e), no class yet, no free starter gear; the veteran adventurer (or party) scene with pocket money; a Relationships tab in the menu (NPC, where, how met, affinity, note; save keys).
+- **M4.6d Shopping, board, ambush, end:** guided buying and equipping of a dagger only at the smithy, a potion at Aldwick Goods, the board with NPCs browsing, the forced Herb Gathering job, the slime ambush with combat hints, the potion hint, the tutorial-end message. The existing opening-chapter jobs follow on the board.
 Criteria for each: a new character plays it through with real key input in a test; every hint appears and clears at the right moment; no step can be skipped into a stuck state (closing a window early, walking away, dying); screenshots at 1280x720 and 1920x1080.
+
+### M4.6e Skills and applying for a class (owner 2026-12-18)
+
+Design: DESIGN.md "Classes": "Skills, the crystal and applying for a class". Adventurer start (Wanderer renamed); skills (Swordsmanship, Archery, Magic, Faith, Stealth, Beast Taming, Defence, Martial Arts) with levels that grow by use; the crystal awakens one skill from per-skill grades; class application at the receptionist after three beginner jobs and the key skill at level 3; the skills on the status window and Skill page. Build this before M4.6c/d, which use it (order: a, b, e, c, d). Old saves keep their class. Split if too big (skills data and growth, then the crystal and application).
 
 ### M4.7 Side quests
 
@@ -263,7 +267,7 @@ Points of interest: ruins, a second small cave, treasure chests, herb and ore sp
 
 ## Open questions for the owner
 
-- **Models for the opening (needed by M4.6a/b):** a bedroom, a truck, a goddess, and non-human townsfolk (elves, beastfolk, dwarves). Default: build them in Blender from the kits we already have (ears, tails and beards on the Quaternius bodies, a simple truck and room), no downloads. Better-looking free models would need your go-ahead to download.
+- **Models for the opening (decided 2026-12-18: build in Blender from our kits, no downloads):** a bedroom, a truck, a goddess, and non-human townsfolk (elves, beastfolk, dwarves). Default: build them in Blender from the kits we already have (ears, tails and beards on the Quaternius bodies, a simple truck and room), no downloads. Better-looking free models would need your go-ahead to download.
 
 - Story premise: decided 2026-12-18: reincarnated (truck, goddess, a random cheat skill); the big plot stays a mystery for now.
 - Companion bonds: romance or friendship only?
