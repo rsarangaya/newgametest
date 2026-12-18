@@ -258,6 +258,26 @@ func _run() -> void:
 		card_txt += (l as Label).text + "\n"
 	check(card_txt.contains("Guild points:  5") and card_txt.contains("job done"), "the card shows 5 guild points and her line")
 	await shot("10c_turn_in")
+	check(not card_txt.contains("Titles:"), "no title earned: the card has no Titles line")
+	p.guild["titles"] = ["Tavern Brawler"]                                     # M4.4b: a title earned in play (bully.gd)
+	g._card("Here is your card.")
+	card_txt = ""
+	for l in g.box.find_children("*", "Label", true, false):
+		card_txt += (l as Label).text + "\n"
+	check(card_txt.contains("Titles:  Tavern Brawler"), "a title earned: the card shows 'Titles:  Tavern Brawler'")
+	p.guild.erase("titles")
+	g._card("Here is your card.")
+	card_txt = ""
+	for l in g.box.find_children("*", "Label", true, false):
+		card_txt += (l as Label).text + "\n"
+	check(not card_txt.contains("Titles:"), "...and the line is gone when the list is empty or missing")
+	p.guild["titles"] = []
+	g._card("Here is your card.")
+	card_txt = ""
+	for l in g.box.find_children("*", "Label", true, false):
+		card_txt += (l as Label).text + "\n"
+	check(not card_txt.contains("Titles:"), "...an empty list shows no line either")
+	p.guild.erase("titles")
 	await tap(KEY_ESCAPE)
 	await wait(0.3)
 	money0 = p.money

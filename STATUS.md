@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.4b The tavern bully: in progress (builder).** Plan in PLANS.md M4.4b.
+**M4.5 Live guild board, bounties and the D-rank exam: not started.** Next: `/milestone-start M4.5`.
 
 ## Most recent approved milestone
 
-M4.4a Rank badge, promotion gates and the class trial (Opus QA approved 2026-12-18 first time; all 19 suites pass; deployed and pushed to newgame main).
+M4.4b The tavern bully (Opus QA approved 2026-12-18 after one revision: doors shut during the brawl, neutral lines; all 20 suites pass; deployed and pushed to newgame main).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -22,6 +22,7 @@ M4.4a Rank badge, promotion gates and the class trial (Opus QA approved 2026-12-
 - **Cave and scouts (M4.3a):** the cave east of town opens when "Squeaks in the Cave" is taken (rats and bats in a 20 m chamber); "Goblin Scouts" on the east road; the scouts turn-in reveals the Goblin Den. Chapter points total 100.
 - **Den and E-rank exam (M4.3b):** Goblin Den palisade at World.DEN (118,-104), north-east hills (5 den goblins, a goblin chief boss), on the map once the scouts are done; `exam_e` on the board at 100+ points; the examiner (`examiner.gd`) waits at the gate and follows inside; turn-in raises the rank F -> E (card shows it).
 - **Ranks in the UI (M4.4a):** rank badge on the player frame, status line "Rank E Apprentice    Guild points 120 / 400 to D"; class upgrades need class level 20 + rank D + the class trial `trial_adv` (yeti), masters level 40 + rank B; the upgrade window ticks each requirement; guild-hall, inn and Aldwick Goods NPCs speak by rank.
+- **Tavern bully (M4.4b):** Brann the Boulder (rank D, `bully.gd`, monster kind `bully` on a folk model) calls out a rank F newcomer in The Sleeping Slime; talk twice -> a non-lethal brawl outside (`player.brawl` floors HP at 1; he yields at 0 HP; 20 m ring forfeit; doors shut meanwhile); a win gives the title "Tavern Brawler" (`guild.titles`, on the card and status window), 80 XP and a friend; at E+ he grumbles.
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
@@ -31,7 +32,7 @@ M4.4a Rank badge, promotion gates and the class trial (Opus QA approved 2026-12-
 - Quests: `herbs` -> `slime_farm` -> `delivery` -> `cave_rats` -> `goblin_scouts` -> `exam_e` (prereq chain; quests may carry `reveal`, `min_points`, `exam`, reward `rank_up`; `can_accept`/`board` take the player points and a class context from `Quests.player_ctx`; `min_rank`, `min_class_level`, `tier`, `trial` fields); objective types kill, collect, talk, reach, deliver; quests may carry a `mark` (map badge). `Quests.DEFS` is a static var (tests inject quests).
 - Rank is enforced at accept (unregistered refused; one rank above allowed with a warning). Collect objectives count the bag only. Loot and herbs share the interact key: the nearer wins (`prompt_d` in loot.gd and farm.gd, read one frame late).
 - Cave: terrain has a hole at the mouth (world.gd cave_pit/cave_hole, a concave collision patch in level.gd); open state derived from quests (main.gd _sync_cave; a close waits until the player is outside). CAMPS entries: kind, centre, count, then optional floor y (null = ground), gate ("cave" / "den", main.gd `_camp_open`), spawn ring. The feed is held (hidden, timers frozen) while the guild desk is open.
-- Save format version 8; newer keys (`spent`, `respecs`, `quests`) are optional.
+- Save format version 8; newer keys (`spent`, `respecs`, `quests`, `guild.titles`, `guild.bully`) are optional. Titles carry no bonus yet.
 
 ## Known bugs and limitations
 
@@ -48,6 +49,7 @@ M4.4a Rank badge, promotion gates and the class trial (Opus QA approved 2026-12-
 - Flaky test (passes on rerun): tamertest "monsters can hurt the partner" (once in `--all`, 2026-12-17).
 - wolf.glb holds a stray Icosphere (~2 units) that may inflate its bounds; the bite reuses the Gallop clip at 2.2x (not viewed).
 - Cave mouth reads as a stone gatehouse, crystals are flat blue slabs, rats are the shrunken wolf (visual polish phase).
+- Brann's floating HP bar becomes a big red slab right next to the camera; in the inn call-out shot he is small, half behind the player (visual polish). His balance against a real level 5-8 player is not play-tested (460 HP, punches 25-50).
 - Godot prints a harmless "Attempt to disconnect a nonexistent connection ... skeleton_updated" on quit.
 
 ## Performance considerations
@@ -60,7 +62,7 @@ M4.4a Rank badge, promotion gates and the class trial (Opus QA approved 2026-12-
 
 ## Outstanding tasks
 
-1. M4.4b (plan and build), then M4.5 (with the D-rank exam).
+1. M4.5 (with the D-rank exam), then M4.6.
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

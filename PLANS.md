@@ -177,7 +177,7 @@ Not verifiable here: reaching rank D in play (needs M4.5 points and the D exam),
 
 QA 2026-12-18: approved first time; 19 suites pass. Deferred to M4.5: reaching rank D and the trial in play.
 
-#### M4.4b The tavern bully (planned in its own session)
+#### M4.4b The tavern bully: done 2026-12-18, approved
 
 At rank F after registration a rank-D bully in The Sleeping Slime picks a fight (DESIGN "Isekai tropes": the adventurer's tavern); a non-lethal brawl outside the inn; winning gives a title (optional `guild.titles`, shown on the card) and makes him a friend with new lines; at E or above he only grumbles. Likely uses monster.gd's humanoid rig path with a folk model.
 
@@ -205,6 +205,8 @@ Acceptance criteria:
 Regression risks: the non-lethal floor leaking out of the brawl (cleared on every end path, including leaving via a load or the title menu); the bully in the "monsters" group being picked up by quests, the partner, lock-on stale refs after it is freed, loot; outside spot computing when the brawl starts from inside (use interior.leave() or its same path so the world is shown again and the partner rejoins); the rig path assuming goblin weapon meshes (`spec.weapons`) and the goblin hunch (Brann stands upright).
 
 Not verifiable here: balance against a real level 5-8 character in play (the test sets stats; QA notes the feel from a scripted fight).
+
+QA 2026-12-18: approved after one revision (doors shut during the brawl; neutral lines); 20 suites pass. Polish: Brann's HP bar near the camera. Title bonuses moved to the Backlog.
 
 ### M4.5 Live guild board, bounties and the D-rank exam
 
@@ -260,6 +262,7 @@ Points of interest: ruins, a second small cave, treasure chests, herb and ore sp
 - Play-test the Phase 3 prices with the owner (shops, upgrades, church).
 - More Archer, Thief and Tamer weapons below level 5.
 - Player ailments (poison, burn...) for the church to cure.
+- Title bonuses (DESIGN "Titles": a small passive per title; Tavern Brawler has none yet).
 - The round shield +5 overtakes the next shield (data quirk).
 - Web frame rate, only if the owner still finds it slow: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
 - NPC draw calls: no shadows on hair and accessory meshes, or merge NPC meshes.

@@ -621,6 +621,11 @@ func _register() -> void:
 	receptionist.act("talk")
 	_card("Congratulations, %s, you're an adventurer now! Rank F to start: take quests, earn points and you'll climb. Take this %s gear with you." % [player.player_name, c.name])
 
+# "\nTitles:  Tavern Brawler" when the player has earned any (bully.gd), else nothing
+func _titles_line(gd: Dictionary) -> String:
+	var t = gd.get("titles", [])
+	return "\nTitles:  " + ", ".join(PackedStringArray(t)) if t is Array and not (t as Array).is_empty() else ""
+
 func _card(say: String) -> void:
 	_clear()
 	_title("Receptionist")
@@ -651,7 +656,7 @@ func _card(say: String) -> void:
 		line.append(Classes.info(c).name)
 	var body := _text("Name:  %s\nClass:  %s (class Lv %d, aptitude %s)\nLine:  %s\nRank:  %s  %s\nLevel:  %d\nGuild points:  %d\nMonsters defeated:  %d\nRegistered:  %s" % [
 		gd.get("name", ""), ci.get("name", ""), st.class_level(), gd.get("grade", "-"), " > ".join(line), gd.rank, RANKS.get(gd.rank, ""), st.level,
-		int(gd.get("points", 0)), int(player.play.kills), gd.get("registered", "")], 18, v)
+		int(gd.get("points", 0)), int(player.play.kills), gd.get("registered", "")] + _titles_line(gd), 18, v)
 	body.custom_minimum_size = Vector2(440, 0)
 	_buttons([["Close", close]] + ([["Class upgrade", _upgrades]] if Classes.next_classes(st.cls).size() > 0 else []))
 	_show()

@@ -27,6 +27,7 @@ const World := preload("res://scripts/world.gd")
 const Loot := preload("res://scripts/loot.gd")
 const Farm := preload("res://scripts/farm.gd")
 const Examiner := preload("res://scripts/examiner.gd")
+const Bully := preload("res://scripts/bully.gd")
 
 var player: CharacterBody3D
 var rig_node: Node3D
@@ -123,6 +124,10 @@ func _ready() -> void:
 	examiner_node.loot = loot
 	add_child(examiner_node)
 	loot.also.append(examiner_node)
+	bully_node = Bully.new()                        # made before the interior, which asks it about Brann (M4.4b)
+	bully_node.player = player
+	bully_node.hud = hud
+	add_child(bully_node)
 	menu = Menu.new()
 	menu.main = self
 	add_child(menu)
@@ -130,6 +135,7 @@ func _ready() -> void:
 	add_child(interior_node)
 	interior_node.setup(self)
 	guild_node = interior_node.guild
+	bully_node.interior = interior_node
 	Settings.apply_graphics(self)
 	_debug_at.call_deferred()
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("bench=1"):
@@ -309,6 +315,7 @@ var camp_t := 0.0
 var cave_close_pending := false
 var cave_chk := 0.0
 var examiner_node: Node3D                           # examiner.gd
+var bully_node: Node                                # bully.gd: Brann the Boulder's challenge and brawl (M4.4b)
 var den_open := false                               # the den's camps have been filled (goblin scouts done)
 var cave_rev := -1                                  # player.quest_rev when the cave's gate was last set
 var was_captured := false

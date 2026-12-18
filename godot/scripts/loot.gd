@@ -31,6 +31,7 @@ const TABLES := {
 	"skeleton": [["old_bone", 0.85, 1, 3], ["skull_shard", 0.25, 1, 1], ["stone", 0.20, 1, 1], ["potion_mp", 0.08, 1, 1]],
 	"bat": [["bat_wing", 0.80, 1, 2], ["stone", 0.08, 1, 1]],
 	"yeti": [["yeti_fur", 1.0, 2, 3], ["frost_core", 0.5, 1, 1], ["stone", 1.0, 1, 2], ["potion_hp", 0.6, 1, 2], ["potion_mp", 0.4, 1, 1]],
+	"bully": [],                                                    # Brann yields and never dies: he drops nothing (monster.gd _yield)
 }
 
 # gear: kind -> [chance of a piece, the kinds of gear it may be (gear.gd tags; none = anything)]. A piece is matched to the monster's

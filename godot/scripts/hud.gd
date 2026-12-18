@@ -988,13 +988,13 @@ func _draw_target(vs: Vector2) -> void:
 	if t == null:
 		target_name = ""
 		return
-	var w := 280.0 * u
+	var w := (340.0 if t.spec.has("name") else 280.0) * u              # a named monster (Brann) has a longer name and his rank
 	var r := Rect2(vs.x * 0.5 - w * 0.5, 14.0 * u, w, 50.0 * u)
 	var big: bool = t.spec.get("big", false)
 	_panel(r, Color(0.95, 0.42, 0.36, 0.5))
-	target_name = str(t.kind).capitalize()
+	target_name = str(t.spec.get("name", str(t.kind).capitalize()))             # a named monster (Brann) shows his name and rank
 	_t(Vector2(r.position.x + 12.0 * u, r.position.y + 22.0 * u), target_name + ("  (boss)" if big else ""), 15.0 * u, Color(1, 0.93, 0.85), font_head, HORIZONTAL_ALIGNMENT_LEFT, w * 0.65)
-	_t(Vector2(r.position.x + 12.0 * u, r.position.y + 22.0 * u), "Lv %d" % t.stats.level, 14.0 * u, Color(1.0, 0.8, 0.5), font, HORIZONTAL_ALIGNMENT_RIGHT, w - 24.0 * u)
+	_t(Vector2(r.position.x + 12.0 * u, r.position.y + 22.0 * u), "Lv %d%s" % [t.stats.level, (" (Rank %s)" % t.spec.rank) if t.spec.has("rank") else ""], 14.0 * u, Color(1.0, 0.8, 0.5), font, HORIZONTAL_ALIGNMENT_RIGHT, w - 24.0 * u)
 
 # the arts on the bar (none for a Wanderer)
 func _art_bar() -> Array:
@@ -1635,6 +1635,9 @@ func _update_status() -> void:
 	status_title.text = "STATUS    Lv %d    %s" % [st.level, ci.get("name", "")] + (" (class Lv %d)" % st.class_level() if ci.get("tier", 0) > 0 else "")
 	var gd: Dictionary = player.guild
 	var card_line := (_rank_line(gd) + "\n") if gd.has("rank") else "Not registered: see the receptionist at the Adventurer's Guild\n"
+	var titles = gd.get("titles", [])
+	if titles is Array and not (titles as Array).is_empty():           # a title earned in play (bully.gd: Tavern Brawler)
+		card_line += "Title: %s\n" % ", ".join(PackedStringArray(titles))
 	var gl := ""                                                    # what the gear adds, when it adds anything
 	var gparts: Array = []
 	for e in [["attack", st.weapon_atk], ["magic", st.gear_matk], ["defence", st.armor], ["magic defence", st.gear_mdef]]:

@@ -11,6 +11,7 @@ const Guild := preload("res://scripts/guild.gd")
 const Standee := preload("res://scripts/standee.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Shops := preload("res://scripts/shops.gd")
+const Bully := preload("res://scripts/bully.gd")
 const Church := preload("res://scripts/church.gd")
 const World := preload("res://scripts/world.gd")
 const TEX := "res://assets/village/tex/"
@@ -231,10 +232,10 @@ func _light(r: Dictionary, at: Vector3, col: Color, energy: float, rng: float, f
 	r.node.add_child(o)
 	r.lights.append([o, energy, flicker])
 
-func _person(r: Dictionary, model: String, at: Vector3, look: Vector3, clip := "", title := "", lines = [], solid := true) -> Node3D:
+func _person(r: Dictionary, model: String, at: Vector3, look: Vector3, clip := "", title := "", lines = [], solid := true, height := 0.93) -> Node3D:
 	var s := Standee.new()
 	r.node.add_child(s)
-	s.setup(model, r.node.to_global(at), r.node.to_global(look))
+	s.setup(model, r.node.to_global(at), r.node.to_global(look), height)
 	s.loop_clip = clip
 	s.title = title
 	s.lines = lines
@@ -475,6 +476,10 @@ func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
 			["Ten years of ledgers. Even a Novice has a better story than me."],
 			["Ten years of ledgers. An Apprentice! I'd faint at the den."])])
 	_table(r, Vector3(-3.6, 0, 2.2))
+	# Brann the Boulder (M4.4b, bully.gd): a big man at the bar end nearest the door; E talks to him (meta "bully"); a rank F newcomer is picked on
+	_person(r, "folk_labourer", Vector3(hw - 2.3, 0, -hd + 2.0), Vector3(0, 0, -hd + 1.4), "", Bully.NAME, Bully.LINES, true, 0.93 * Bully.SIZE)
+	r.people[-1].set_meta("bully", true)
+	r["bully"] = r.people[-1]
 	_person(r, "folk_baker", Vector3(1.4, 0, hd - 2.0), Vector3(-1.0, 0, hd - 1.0), "Dance", "the dancer", ["La la la~ The fire's warm and the stew's hot!"])
 	_walker(r, "folk_weaver", [Vector3(hw - 3.0, 0, 1.8), Vector3(-2.6, 0, -1.6), Vector3(-0.2, 0, 0.3), Vector3(-2.6, 0, 2.8)], "the barmaid",
 		["Coming through!", "Rooms upstairs are for paying guests, love."])
@@ -669,6 +674,8 @@ func _process(dt: float) -> void:
 		return
 	t += dt
 	if inside == "":
+		if main.bully_node.state != "":                               # no door while Brann's brawl runs (bully.gd)
+			return
 		for b in buildings:                                           # at a front door
 			var d: Vector3 = b.door_out
 			if Vector2(player.global_position.x - d.x, player.global_position.z - d.z).length() < 1.8 and absf(player.global_position.y - d.y) < 2.0:
@@ -735,6 +742,9 @@ func _talk(s: Node3D) -> void:
 	if s.has_meta("rest"):
 		_rest(s)
 		return
+	if s.has_meta("bully"):                                         # Brann: taunts a rank F newcomer, then the brawl outside (bully.gd)
+		main.bully_node.talk(s)
+		return
 	if s.has_meta("church"):                                        # the priest's window: healing, and returning your blessings
 		var greet: String = str(s.lines[s.line_i % s.lines.size()])
 		s.talk()
@@ -773,7 +783,7 @@ func _keep(c: Node) -> bool:
 	return c == player or c == main.rig_node or c == main.cam_node or c == self
 
 func enter(id: String) -> void:
-	if busy or inside != "":
+	if busy or inside != "" or main.bully_node.state != "":
 		return
 	busy = true
 	_snd("door", -4.0)
@@ -796,11 +806,14 @@ func enter(id: String) -> void:
 		player.outside_yaw = atan2(-f.x, -f.z)
 		_place(r.node.to_global(r.entry), PI)                        # facing into the room (+Z)
 		hud.map.visible = false
-		player.system(b.name))
+		player.system(b.name)
+		if id == "inn":
+			main.bully_node.visit())                                 # Brann calls out to a rank F newcomer
 	tw.tween_property(fade, "color:a", 0.0, 0.3)
 	tw.tween_callback(func(): busy = false)
 
-func leave() -> void:
+# leave, then `then` runs (inside the black, the world shown again and the player placed): the brawl starts from here (bully.gd)
+func leave(then := Callable()) -> void:
 	if busy or inside == "":
 		return
 	busy = true
@@ -813,7 +826,22 @@ func leave() -> void:
 		_close_room()
 		_show_world()
 		_place(spot, yaw)
-		player.partner_rejoin())                                    # the partner waited outside: it stands beside you again
+		player.partner_rejoin()                                     # the partner waited outside: it stands beside you again
+		if then.is_valid():
+			then.call())
+	tw.tween_property(fade, "color:a", 0.0, 0.3)
+	tw.tween_callback(func(): busy = false)
+
+# a short black-out with `mid` run at the darkest moment (bully.gd: Brann goes back into the inn)
+func fade_beat(mid: Callable) -> void:
+	if busy:
+		mid.call()
+		return
+	busy = true
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", 1.0, 0.3)
+	tw.tween_callback(mid)
+	tw.tween_interval(0.25)
 	tw.tween_property(fade, "color:a", 0.0, 0.3)
 	tw.tween_callback(func(): busy = false)
 

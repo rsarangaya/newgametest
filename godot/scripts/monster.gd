@@ -54,6 +54,12 @@ const KINDS := {
 		"xp": 16, "money": 1, "res": {"wind": -0.4, "earth": 0.5}, "fly": 2.2, "lift": 2.4},
 	"yeti": {"model": "yeti", "h": 4.4, "lv": 10, "st": {"STR": 22, "VIT": 30}, "walk": 1.5, "run": 4.2, "sight": 22.0, "range": 3.4, "mult": 1.7,
 		"xp": 420, "money": 140, "res": {"ice": 0.8, "fire": -0.5}, "big": true},
+	# Brann the Boulder (M4.4b, bully.gd): the tavern bully, a rank D brawler. A folk model (the labourer, 1.1x) on the humanoid rig with no weapon and no hunch, fists
+	# (Punch_Jab), about 3x a goblin's HP (460, the extra as `hp_extra` so his defence stays low) and a punch about 1.3x a goblin's club, far under the chief's. He never dies: at 0 HP he
+	# yields ("yield": no XP, no loot, no quest_kill) and bully.gd ends the brawl. "name" and "rank" go on the name plate and the target frame.
+	"bully": {"folk": "folk_labourer", "h": 1.98, "lv": 8, "st": {"STR": 9, "VIT": 8, "DEX": 8}, "hp_extra": 240.0, "walk": 1.6, "run": 4.0, "sight": 30.0, "range": 1.6, "mult": 1.0,
+		"xp": 0, "money": 0, "res": {}, "rig": true, "r": 0.4, "hunch": 0.0, "yield": true, "name": "Brann the Boulder", "rank": "D", "atk_speed": 1.0,
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Punch_Jab", "hit": "Hit_Chest", "yield": "Idle_No"}},
 }
 
 var kind := ""
@@ -140,6 +146,9 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	spec = KINDS[k]
 	rng.seed = seed
 	stats = Stats.new(spec.lv, spec.st)
+	if spec.has("hp_extra"):                                  # health without the defence a high VIT would add (Brann)
+		stats.gear_hp = float(spec.hp_extra)
+		stats.full()
 	for t in spec.get("res", {}):
 		stats.resist[t] = spec.res[t]
 	home = at
@@ -149,7 +158,10 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	collision_mask = 1 | 2 | 4
 	pivot = Node3D.new()                                   # the procedural bite (kinds without an attack clip) tips this
 	add_child(pivot)
-	model = _jelly() if spec.has("jelly") else (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
+	if spec.has("folk"):                                   # a townsperson's model (res://models): its own rig and cel materials (character.gd)
+		model = (load("res://models/" + str(spec.folk) + ".glb") as PackedScene).instantiate()
+	else:
+		model = _jelly() if spec.has("jelly") else (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
 	pivot.add_child(model)
 	model.rotation.y = float(spec.get("turn", 0.0))       # models that face +X (the wolf) turned to face +Z like the rest
 	var vary := 1.0
@@ -198,14 +210,22 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 					break
 		for n in names:
 			var a := ap.get_animation(n)
-			if str(n).contains("Death") or str(n).contains("Attack") or str(n).contains("Bite") or str(n).contains("Hit"):
+			if str(n).contains("Death") or str(n).contains("Attack") or str(n).contains("Bite") or str(n).contains("Hit") or str(n).contains("Punch"):
 				a.loop_mode = Animation.LOOP_NONE
 			else:
 				a.loop_mode = Animation.LOOP_LINEAR
-	if not spec.has("jelly"):
+	if spec.has("folk"):
+		var ch := Character.new()                                 # only for its cel materials (outline, face, hair); the monster plays the clips itself
+		ch._materials(model)
+		ch.free()
+		for gi in model.find_children("*", "GeometryInstance3D", true, false):
+			(gi as GeometryInstance3D).visibility_range_end = 80.0 + spec.h * 15.0
+	elif not spec.has("jelly"):
 		_toon(model)
 	if spec.has("fur"):
 		_eyes(s)
+	if spec.has("name"):
+		_name_plate()
 	set_process(spec.has("rig"))
 	_make_bar()
 	_anim("idle")
@@ -259,8 +279,9 @@ func _eyes(scale_s: float) -> void:
 
 # a rigged kind (the goblin): keep one of its two meshes (the same goblin with a club, or with a knife), give it the humanoid clips, and work out its hunch
 func _rig(m: Node3D) -> void:
-	var keep := str(spec.weapons[0 if rng.randf() < float(spec.get("weapon_odds", 0.6)) else 1])       # a club most of the time, else the rusty knife (the chief: always the club)
-	for w in spec.weapons:
+	var wl: Array = spec.get("weapons", [])
+	var keep := str(wl[0 if rng.randf() < float(spec.get("weapon_odds", 0.6)) else 1]) if wl.size() > 1 else ""       # a club most of the time, else the rusty knife (the chief: always the club)
+	for w in wl:
 		if w != keep:
 			var mi := m.find_child(w, true, false)
 			if mi:
@@ -487,7 +508,7 @@ func _wander_point() -> Vector3:
 	return home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(2.0, 9.0)
 
 func alive() -> bool:
-	return dead_t < 0.0 and not fainted
+	return dead_t < 0.0 and not fainted and not yielded
 
 func is_alive() -> bool:                       # what a wild monster asks of its target (the player has the same)
 	return alive()
@@ -600,8 +621,49 @@ func _squash(k: float) -> void:
 func _down() -> void:
 	if tamed:
 		_faint()
+	elif spec.get("yield", false):
+		_yield()
 	else:
 		_die()
+
+var yielded := false                   # Brann gave in: not a target, no AI, stands with his hands up (bully.gd watches this)
+
+# a brawler at 0 HP stands down instead of dying: out of the group of enemies and the lock-on, no XP, no loot, no quest_kill
+func _yield() -> void:
+	if yielded:
+		return
+	yielded = true
+	stats.hp = 0.0
+	atk_t = -1.0
+	stagger = 0.0
+	state = "wander"
+	aggro = false
+	collision_layer = 0
+	collision_mask = 1
+	if is_in_group("monsters"):
+		remove_from_group("monsters")
+	if player and player.get("lock_target") == self:
+		player.lock_target = null
+	if player and player.get("aim_mon") == self:
+		player.aim_mon = null
+	bar.visible = false
+	_anim("yield", 1.0, true)
+
+# the name plate over a named monster (Brann): a billboard that keeps its size on screen
+func _name_plate() -> void:
+	name_lbl = Label3D.new()
+	name_lbl.text = "%s  Lv %d (Rank %s)" % [spec.name, int(stats.level), spec.get("rank", "?")]
+	name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	name_lbl.no_depth_test = true
+	name_lbl.fixed_size = true
+	name_lbl.pixel_size = 0.0009
+	name_lbl.font_size = 40
+	name_lbl.outline_size = 10
+	name_lbl.outline_modulate = Color(0.1, 0.03, 0.03)
+	name_lbl.modulate = Color(1.0, 0.82, 0.62)
+	name_lbl.render_priority = 15
+	name_lbl.position = Vector3(0.0, float(spec.h) + 0.62, 0.0)
+	add_child(name_lbl)
 
 func _die() -> void:
 	dead_t = 0.0
@@ -626,6 +688,13 @@ var far_step := false
 func _physics_process(dt: float) -> void:
 	if fainted:
 		_faint_step(dt)
+		return
+	if yielded:                                          # settles where he stands (gravity, knock-back dying away), no AI
+		var yd := exp(-dt * 7.0)
+		velocity.x *= yd
+		velocity.z *= yd
+		velocity.y = -1.0 if is_on_floor() and velocity.y <= 0.0 else velocity.y - 19.0 * dt
+		move_and_slide()
 		return
 	if dead_t >= 0.0:
 		dead_t += dt
@@ -821,6 +890,8 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 			_anim("idle")
 	var vcam := get_viewport().get_camera_3d()
 	var showbar: bool = bar_t > 0.0 or (player != null and player.lock_target == self)
+	if name_lbl != null and not tamed and spec.has("name"):       # a named monster's plate goes when the target frame shows him
+		name_lbl.visible = player == null or player.lock_target != self
 	if tamed:                                            # the HUD frame has its HP: the bar only in a fight or just after a hurt or a heal
 		showbar = not leaving and not fainted and (bar_t > 0.0 or (Tamer.valid(foe) and foe.alive()))
 	bar.visible = showbar and (vcam == null or vcam.global_position.distance_to(bar.global_position) > 2.0)   # not in your face when knocked at the camera
@@ -1232,7 +1303,7 @@ func _ally_step(dt: float) -> void:
 # what to fight: what Command named, else what the player hit or what hit the player or it (within 14 m of the player), kept until it dies
 # or the player is more than 18 m away
 func _choose_foe(dpl: float) -> void:
-	if Tamer.valid(cmd_foe) and cmd_foe.alive() and dpl <= Tamer.FAR:
+	if Tamer.valid(cmd_foe) and cmd_foe.alive() and dpl <= Tamer.FAR and not cmd_foe.spec.get("yield", false):
 		foe = cmd_foe
 		return
 	if cmd_foe != null:
@@ -1254,7 +1325,7 @@ func _choose_foe(dpl: float) -> void:
 	var ppos: Vector3 = player.global_position
 	for e in [[player.last_hit, player.last_hit_t], [player.last_hurter, player.last_hurter_t], [attacked_by, attacked_t]]:
 		var c = e[0]
-		if Tamer.valid(c) and c.alive() and not c.tamed and now - float(e[1]) < 10.0 and float(e[1]) > bt and c.global_position.distance_to(ppos) <= Tamer.FIGHT_NEAR:
+		if Tamer.valid(c) and c.alive() and not c.tamed and not c.spec.get("yield", false) and now - float(e[1]) < 10.0 and float(e[1]) > bt and c.global_position.distance_to(ppos) <= Tamer.FIGHT_NEAR:
 			foe = c
 			bt = float(e[1])
 

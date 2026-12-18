@@ -256,6 +256,13 @@ func _run() -> void:
 	check(root.get_visible_rect().encloses(hud.rank_badge_rect) and hud.rank_badge_rect.end.x <= fr.position.x + 1.0, "the rank badge is on screen and left of the frame panel (the name and level text)")
 	hud._update_status()
 	check(hud.status_lines.text.contains("Rank E Apprentice    Guild points 120 / 400 to D"), "status line: '%s'" % hud.status_lines.text.split("\n")[0])
+	check(not hud.status_lines.text.contains("Title:"), "no title: the status window has no Title line")
+	p.guild["titles"] = ["Tavern Brawler"]                                     # M4.4b
+	hud._update_status()
+	check(hud.status_lines.text.contains("Title: Tavern Brawler") and hud.status_lines.text.split("\n")[1] == "Title: Tavern Brawler", "title earned: the status window shows 'Title: Tavern Brawler' under the rank line")
+	p.guild["titles"] = []
+	hud._update_status()
+	check(not hud.status_lines.text.contains("Title:"), "an empty title list shows nothing")
 	p.guild = {"name": "Tester", "rank": "S", "points": 9000}
 	hud._update_status()
 	check(hud.status_lines.text.contains("Rank S Legend    Guild points 9000") and not hud.status_lines.text.contains(" to "), "at S there is no 'to' part")

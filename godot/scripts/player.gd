@@ -122,6 +122,8 @@ var iframe := 0.0
 var blocking := false
 var lock_target: Node3D = null
 var dead_t := -1.0
+var brawl := false                     # a non-lethal fight (bully.gd): HP never drops below 1; the blow that would have killed sets brawl_down instead
+var brawl_down := false
 var face_dir := Vector3.ZERO
 var atk_kind := ""                     # light, finisher, dash, air, spin
 var atk_push := 2.5                    # knockback and launch of the current swing
@@ -233,6 +235,8 @@ func respawn() -> void:
 	if stats:
 		stats.full()
 	dead_t = -1.0
+	brawl = false
+	brawl_down = false
 	atk_t = -1.0
 	roll_t = 0.0
 	charge_t = -1.0
@@ -542,6 +546,8 @@ func _after_move(vy0: float, ch: bool) -> void:
 				hp -= (-vy0 - 14.0) * 9.0
 				hurt_t = 0.0
 				_snd("hurt")
+				if brawl and hp < 1.0:
+					hp = 1.0
 				if hp <= 0.0:
 					_die()
 					return
@@ -804,6 +810,10 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 			FX.burst(get_parent(), global_position + Vector3.UP, Color(0.55, 0.8, 1.0), 24, 4.0)
 			_snd("block", -2.0, 1.5)
 	stats.hp -= dmg
+	if brawl and stats.hp < 1.0:                          # the brawl is not lethal: knocked down at 1 HP, bully.gd ends it as a loss
+		stats.hp = 1.0
+		brawl_down = true
+		_act("hit_big")
 	hurt_t = 0.0
 	combat_t = 8.0
 	if dmg > 0.0:                                         # (a blow the Barrier soaked whole shows only "absorbed")
