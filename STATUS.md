@@ -8,7 +8,7 @@ Where the game stands. Newest first; update with every change. The long log from
 
 **Queue, in order:**
 1. ~~shoptest flake~~ fixed 2026-12-17: the test only. The general store's walking old lady sometimes passed closer than the keeper, so E talked to her and no shop opened. The test now moves walkers aside; 12 clean runs. Nothing in the game closes a shop by itself.
-2. Phase 4 plan (guild and quests).
+2. Phase 4 plan (guild and quests). Phase 3 follow-ups are listed in PLANS.md (Economy).
 3. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes. **All building goes to Sonnet, including fixes found in review (owner, 2026-12-16):** the main session finds the cause and sends it back.

@@ -225,6 +225,7 @@ Isekai anime grade spells in ranks: the bigger the spell, the longer the chant a
 ### Economy
 - **First shops (done 2026-12-17):** one currency, gold (G), as the game shows now; copper and silver only if prices ever need them. Usables cost their value and sell for 40%; gear costs three times its value and sells for its value; materials sell at full value. Aldwick stocks levels 1 to 8, common and uncommon; rarer pieces stay drops. Aldwick Goods has potions, food, cloth, cloaks, accessories and magic gear (until the magic shop); Ironhand Smithy has the rest.
 - **Build order for Phase 3:** 1 shops (done), 2 smith upgrades (done), 3 church (healing, respec) (done 2026-12-17: heal free to level 5 then 2 G x level; respec 50 G x level, first free).
+- **Phase 3 follow-ups (open):** play-test the prices (shops, upgrades, church); more Archer, Thief and Tamer weapons below level 5; player ailments (poison, burn...) for the church to cure; the round shield +5 overtakes the next shield (data quirk).
 - **Smith upgrades (done 2026-12-17):** +1 to +5 for gold and monster materials, about +6% of a piece's stats per level (rounded so every level shows a gain); no failure and no breaking. Starter pieces cannot be raised.
 - Currency: copper, silver and gold (100 copper = 1 silver, 100 silver = 1 gold).
 - Prices vary a little by town, and some goods are regional (furs sell well in the south).
