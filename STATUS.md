@@ -19,6 +19,7 @@ M4.2 Guild board and first F-rank jobs (Opus QA approved 2026-12-18, all 19 suit
 - **Town services:** enterable guild hall, Aldwick Goods, The Sleeping Slime inn (rest and save), Ironhand Smithy, Church of the Dawn; shops (buy, sell, buy back), smith upgrades +1 to +5, church healing and stat respec.
 - **UI:** title and pause menus, options with rebindable keys, save/load, HUD (skill circles, player and target frames, parchment minimap, system-message feed), full map on M, status window, quest tracker (top left, up to 3 tracked) and quest log on J (M4.1); feed merges quest updates, max 5 boxes (M4.2).
 - **Quests (M4.2):** quest board window in the guild hall (`boardview.gd`), turn-in at the receptionist, opening chapter jobs Healing Herbs (8 herb plants west of the fields, regrow 60 s), Slimes in the Fields, A Delivery for the Farm (outdoor farmer, `farm.gd`); rank rule (own rank and one above).
+- **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
 
 ## Current implementation state
@@ -48,7 +49,7 @@ M4.2 Guild board and first F-rank jobs (Opus QA approved 2026-12-18, all 19 suit
 
 ## Outstanding tasks
 
-1. Before M4.3, one `/quickfix` batch (builder running): (a) owner 2026-12-17 "quadlegged pets walk/run animation dont match actual speed" (monster.gd clip rate vs ground speed); (b) owner 2026-12-18 crystal aptitude "always swordsman S": grades random per character, rolled once and saved, no play counters, hook `aptitude(seed, nudges)` for the intro.
+1. Before M4.3 (builder): wolf gait, owner 2026-12-17 "quadlegged pets walk/run animation dont match actual speed". The wolf glb has only Idle and Walking (stride ~0.27 m, 1.71 s); a rate cap of 3.5 reduces the slide (2026-12-18) but feet still skate. Fix: a Blender-made longer-stride walk and a gallop clip for the wolf rig.
 2. Ask the owner how the Phase 3 prices feel.
 3. M4.3, then the Backlog in PLANS.md.
 

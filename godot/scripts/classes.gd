@@ -220,28 +220,37 @@ static func base_ids() -> Array:
 static func heavier(a: String, b: String) -> bool:
 	return ARMOUR.find(a) > ARMOUR.find(b)
 
-# The appraisal crystal: a grade S..F for every base class from the stats and how the player has played so far
-# (play counters: hits, kills, blocks, dodges, slides, climbs, spells, talks, distance in km). Returns id -> grade.
-static func aptitude(stats, play: Dictionary) -> Dictionary:
-	var scores := {}
-	var avg := 0.0
-	for k in stats.base:
-		avg += float(stats.base[k])
-	avg /= float(stats.base.size())
+# The appraisal crystal: a random grade S..F for every base class, fixed by the character's seed (it never rerolls). Returns id -> grade.
+# Grade odds per class (S, A, B, C, D, E, F in percent): S is rare, so about 1 character in 6 has an S anywhere; at least one class is always A or better.
+# nudges {class_id: -1..1} move a class's grade by one step at most (the hook for the goddess's questions in a future intro; +1 is better).
+const APT_ODDS := [3, 14, 22, 25, 18, 11, 7]
+
+static func aptitude(seed: int, nudges := {}) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var idx := {}
 	for id in base_ids():
-		var apt: Dictionary = BASE[id].apt
-		var s := 0.0
-		var wsum := 0.0
-		for k in apt.stats:
-			s += (float(stats.base[k]) - avg) * apt.stats[k]
-			wsum += apt.stats[k]
-		s /= wsum                                         # stat lean: +1 per point above the average
-		for k in apt.play:
-			s += log(1.0 + float(play.get(k, 0))) * 0.5 * apt.play[k]
-		scores[id] = s
+		var r := rng.randi_range(1, 100)
+		var g := 0
+		while g < APT_ODDS.size() - 1 and r > APT_ODDS[g]:
+			r -= APT_ODDS[g]
+			g += 1
+		idx[id] = g
+	for id in nudges:
+		if idx.has(id):
+			idx[id] = clampi(int(idx[id]) - clampi(int(nudges[id]), -1, 1), 0, GRADES.size() - 1)
+	var top := 99
+	for id in idx:
+		top = mini(top, int(idx[id]))
+	if top > 1:                                            # no A anywhere: lift one of the tied best, picked at random (no class is favoured)
+		var tied: Array = []
+		for id in idx:
+			if idx[id] == top:
+				tied.append(id)
+		idx[tied[rng.randi() % tied.size()]] = 1
 	var out := {}
-	for id in scores:
-		out[id] = grade(scores[id])
+	for id in idx:
+		out[id] = GRADES[idx[id]]
 	return out
 
 static func grade(score: float) -> String:

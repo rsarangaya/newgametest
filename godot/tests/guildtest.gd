@@ -4,6 +4,7 @@ extends SceneTree
 # in the appraisal, confirm, read the guild card and the system messages, talk again, Esc out, and a save/load round trip
 # (the real save file is backed up and put back). Screenshots go to <dir>.
 # Run: godot --path godot -s res://tests/guildtest.gd -- <dir>
+const Classes := preload("res://scripts/classes.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Quests := preload("res://scripts/quests.gd")
 var out := "user://guild"
@@ -296,12 +297,19 @@ func _run() -> void:
 	var path := ProjectSettings.globalize_path(SaveGame.PATH)
 	var had := FileAccess.file_exists(SaveGame.PATH)
 	var backup := FileAccess.get_file_as_bytes(SaveGame.PATH) if had else PackedByteArray()
+	var apt0: Dictionary = p.guild.get("apt", {}).duplicate()
+	var seed0: int = int(p.guild.get("apt_seed", -1))
+	check(seed0 >= 0 and apt0.size() == 6 and apt0 == Classes.aptitude(seed0), "the card holds the crystal seed and its grades (no stats or play counters in them)")
 	SaveGame.save(p)
 	p.stats.cls = "wanderer"
 	p.guild = {}
 	p.player_name = ""
 	SaveGame.load_into(p)
 	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "F" and p.player_name == "Aria", "save and load keep the class, name and card")
+	check(p.guild.get("apt", {}) == apt0 and int(p.guild.get("apt_seed", -2)) == seed0, "save and load keep the grades and the seed")
+	g.apt = {}
+	g._touch()                                          # a second touch of the crystal (after the reload) reads the same grades
+	check(g.apt == apt0 and int(p.guild.apt_seed) == seed0, "a second crystal touch does not reroll")
 	# an old save (version 3, the Knight was a first class) comes back as a Swordsman with its level
 	var f3 := FileAccess.open(SaveGame.PATH, FileAccess.READ)
 	var d3: Dictionary = JSON.parse_string(f3.get_as_text())

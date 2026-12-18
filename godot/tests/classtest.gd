@@ -60,12 +60,63 @@ func _initialize() -> void:
 	r.full()
 	check(r.class_level() > 1, "returning to a class restores its level")
 
-	var apt := Classes.aptitude(Stats.new(1, {"STR": 9, "VIT": 7, "AGI": 4, "DEX": 4, "INT": 3, "MND": 3, "LUK": 4}), {"hits": 60, "kills": 12})
-	print("aptitude (strong, sword-heavy): ", apt)
-	check(Classes.GRADES.find(apt.swordsman) < Classes.GRADES.find(apt.mage), "a strong sword fighter rates Swordsman above Mage")
-	var apt2 := Classes.aptitude(Stats.new(1, {"STR": 4, "VIT": 4, "AGI": 8, "DEX": 6, "INT": 4, "MND": 4, "LUK": 6}), {"dodges": 40, "slides": 30})
-	print("aptitude (nimble, dodgy): ", apt2)
-	check(Classes.GRADES.find(apt2.thief) < Classes.GRADES.find(apt2.swordsman), "a nimble dodger rates Thief above Swordsman")
+	# the appraisal crystal is purely random per seed: no sword bias, an A or better always, S rare, nudges of one step
+	var ids: Array = Classes.base_ids()
+	var any_s := 0
+	var s_by := {}
+	var all_in := true
+	var all_a := true
+	var N := 2000
+	for sd in N:
+		var ap := Classes.aptitude(sd * 7919 + 13)
+		var best := 99
+		var has_s := false
+		for id in ids:
+			var gi: int = Classes.GRADES.find(ap.get(id, ""))
+			all_in = all_in and gi >= 0
+			best = mini(best, gi)
+			if gi == 0:
+				has_s = true
+				s_by[id] = int(s_by.get(id, 0)) + 1
+		all_a = all_a and best <= 1
+		any_s += 1 if has_s else 0
+	check(all_in, "aptitude: every class has a grade S..F over %d seeds" % N)
+	check(all_a, "aptitude: at least one class is A or better in every roll")
+	var share := float(any_s) / N
+	check(share >= 0.10 and share <= 0.25, "aptitude: about 1 in 6 characters has an S (%.1f%%)" % (share * 100.0))
+	var a_by := {}
+	for sd in N:
+		var ap2 := Classes.aptitude(sd * 104729 + 5)
+		for id in ids:
+			if Classes.GRADES.find(ap2[id]) <= 1:
+				a_by[id] = int(a_by.get(id, 0)) + 1
+	var amean := 0.0
+	for id in ids:
+		amean += float(a_by.get(id, 0)) / ids.size()
+	var a_ok := true
+	for id in ids:
+		a_ok = a_ok and absf(float(a_by.get(id, 0)) - amean) <= amean * 0.3
+	print("A or better per class over %d seeds: %s" % [N, a_by])
+	check(a_ok, "aptitude: every class gets A or better about equally often (within 30%% of the mean %.0f)" % amean)
+	var smin := 99999
+	var smax := 0
+	for id in ids:
+		smin = mini(smin, int(s_by.get(id, 0)))
+		smax = maxi(smax, int(s_by.get(id, 0)))
+	print("S per class over %d seeds: %s" % [N, s_by])
+	check(smin > 0 and float(smax) <= float(smin) * 1.8, "aptitude: every class gets S about equally often (%d to %d), no sword bias" % [smin, smax])
+	check(Classes.aptitude(4242) == Classes.aptitude(4242), "aptitude: the same seed gives the same grades")
+	check(Classes.aptitude(4242) != Classes.aptitude(4243) or Classes.aptitude(4242) != Classes.aptitude(4244), "aptitude: different seeds differ")
+	var nudge_ok := true
+	for sd in 300:
+		var base_ap := Classes.aptitude(sd)
+		for id in ids:
+			for dn in [-3, -1, 1, 3]:
+				var np := Classes.aptitude(sd, {id: dn})
+				var d: int = absi(Classes.GRADES.find(np[id]) - Classes.GRADES.find(base_ap[id]))
+				if d > 1 and np[id] != "A" and base_ap[id] != "A":   # (the always-an-A rule may lift the best class to A, or leave it there)
+					nudge_ok = false
+	check(nudge_ok, "aptitude: a nudge moves a grade by one step at most")
 	# the tree: six first classes, two upgrades each, a master for each upgrade
 	check(Classes.base_ids().size() == 6, "six first classes (%s)" % ", ".join(Classes.base_ids()))
 	var n2 := 0

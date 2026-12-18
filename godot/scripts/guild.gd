@@ -493,8 +493,11 @@ func _ask_crystal() -> void:
 func _touch() -> void:
 	panel.visible = false
 	open = false
-	apt = Classes.aptitude(player.stats, player.play)
-	player.guild["apt"] = apt
+	if not player.guild.has("apt_seed"):               # one roll per character: a re-touch, a re-read or a reload gives the same grades
+		player.guild["apt_seed"] = randi()
+	if player.guild.get("apt", {}).is_empty():           # (an old card that already has its grades keeps them)
+		player.guild["apt"] = Classes.aptitude(int(player.guild.apt_seed))
+	apt = player.guild.apt
 	var to: Vector3 = crystal.global_position - player.global_position
 	player.yaw = atan2(-to.x, -to.z)
 	reading = 0.0
