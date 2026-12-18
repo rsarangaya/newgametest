@@ -206,13 +206,34 @@ Regression risks: the non-lethal floor leaking out of the brawl (cleared on ever
 
 Not verifiable here: balance against a real level 5-8 character in play (the test sets stats; QA notes the feel from a scripted fight).
 
-### M4.5 Repeatable hunts and bounties
+### M4.5 Live guild board, bounties and the D-rank exam
 
-Board quests scaled by rank, named-monster bounties, rewards balanced against Phase 3 prices. Includes the D-rank exam (a named monster, 400 points; DESIGN "Adventurer ranks"), so that rank D, the class trial `trial_adv` and the first class upgrade are reachable in play (check it end to end).
+Design: DESIGN.md "Guild board, live", "Adventurer ranks". Requirements: the board shows every contract, not only takeable ones: available, above your rank, locked and taken-by-others, each with a clear state; contracts drawn at random from templates (hunts, wanted criminals and bandits, investigations, gathering, escorts, deliveries) and refreshed after rest or each in-game day; fixed story and tutorial jobs stay. Named-monster bounties and the D-rank exam (a named monster, 400 points), so rank D, the class trial and the first class upgrade are reachable in play (check end to end). Rewards balanced against Phase 3 prices. Escort needs an NPC that follows and can be hurt; bandits need a humanoid enemy (the goblin rig or townsfolk with weapons). Split a/b if too big.
 
-### M4.6 NPC side quests and class quests
+### M4.5t Taming chance (Small, `/quickfix`)
 
-### M4.7 Main quest 1 and the first region gate
+Design: DESIGN.md "Taming chance". Replace "always works at 35% HP or below" (`tamer.gd` TAME_HP, TAME_LEVELS) with a chance from remaining HP and strength (level gap, elite, boss = never), never 100%; show the chance before the cast; a failure costs MP and angers the monster. Tests: the chance curve at sample HP and levels, never 1.0, bosses refused, a fuzz of attempts.
+
+### M4.6 The opening and tutorial (owner 2026-12-18)
+
+Design: DESIGN.md "Opening and tutorial", "Class quests" (goddess questions). New characters only; old saves skip it. Split:
+- **M4.6a Earth and the goddess:** bedroom cutscene with the truck (comedic timing), the goddess void, the cheat-skill menu where every option fails with a joke, the random cheat skill from a pool (data file, modest effects, one implemented per skill), the goddess questions feeding `aptitude(seed, nudges)`. Skippable cutscenes. Needs a bedroom, a truck and a goddess model (see Open questions).
+- **M4.6b Arrival, status and skills:** the town pan with non-human townsfolk (see Open questions), the arrival reaction, quest 1 with the Status hint; skill hover tooltips and a click-to-open Skill page in the status window; inspect the cheat skill and close.
+- **M4.6c Guild, first friends, Relationships:** a lively guild hall (more NPCs, idle actions), the desk hint, registration as now, no free starter gear; the veteran adventurer (or party) scene with pocket money; a Relationships tab in the menu (NPC, where, how met, affinity, note; save keys).
+- **M4.6d Shopping, board, ambush, end:** guided buying and equipping at the smithy, a potion at Aldwick Goods, the board with NPCs browsing, the forced Herb Gathering job, the slime ambush with combat hints, the potion hint, the tutorial-end message. The existing opening-chapter jobs follow on the board.
+Criteria for each: a new character plays it through with real key input in a test; every hint appears and clears at the right moment; no step can be skipped into a stuck state (closing a window early, walking away, dying); screenshots at 1280x720 and 1920x1080.
+
+### M4.7 Side quests
+
+Design: DESIGN.md "Side quests". The quest engine gains branching (choices stored on the character, outcomes that change NPC lines, shops or later quests) and clue/investigation objectives if M4.5 did not add them. Content: two one-offs and The Weeping Well chain in Aldwick, plus the first mystery-thread hints. Criteria: each branch played through in a test; choices persist through save and load; Relationships update.
+
+### M4.8 Class quests
+
+Design: DESIGN.md "Class quests". Six chains (one per first class) with a mentor NPC each, ending in a class-specific trial that replaces the generic yeti trial for that class, and a final choice that gives a small passive or title. Split by class pairs if too big.
+
+### M4.9 Main quest 1 and the first region gate
+
+The plot stays a mystery (owner 2026-12-18): a short main quest that opens the road to Whisperwood (rank E) without explaining the big story. Plan when M4.8 is done.
 
 ## Phase 4X: Map expansion (after Phase 4, before Phase 5)
 
@@ -231,7 +252,6 @@ Points of interest: ruins, a second small cave, treasure chests, herb and ore sp
 
 ## Backlog (not scheduled)
 
-- Intro: arrival and goddess questions (nudge aptitude; DESIGN "Goddess questions").
 
 - Play-test the Phase 3 prices with the owner (shops, upgrades, church).
 - More Archer, Thief and Tamer weapons below level 5.
@@ -243,7 +263,9 @@ Points of interest: ruins, a second small cave, treasure chests, herb and ore sp
 
 ## Open questions for the owner
 
-- Story premise: summoned, reincarnated or transported? (proposed: death on Earth, a goddess, a chosen cheat skill, a Demon Lord and a rival Hero party)
+- **Models for the opening (needed by M4.6a/b):** a bedroom, a truck, a goddess, and non-human townsfolk (elves, beastfolk, dwarves). Default: build them in Blender from the kits we already have (ears, tails and beards on the Quaternius bodies, a simple truck and room), no downloads. Better-looking free models would need your go-ahead to download.
+
+- Story premise: decided 2026-12-18: reincarnated (truck, goddess, a random cheat skill); the big plot stays a mystery for now.
 - Companion bonds: romance or friendship only?
 - More base classes (Bard, Alchemist, Necromancer)? Class locked at registration or freely changeable?
 - Party permadeath or knock-out only?

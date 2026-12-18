@@ -224,6 +224,54 @@ Isekai anime grade spells in ranks: the bigger the spell, the longer the chant a
 - **NPC side quests:** small stories with choices and rewards.
 - Quest log with tracking, map markers and objective steps.
 
+### Opening and tutorial (owner, 2026-12-18; replaces the old "wake in the meadow" start)
+
+The plot stays a mystery for now. The opening is comedic isekai and doubles as the tutorial; each step is a quest with a HUD hint, and nothing moves on until the player does the thing it teaches.
+
+1. **Earth (cutscene):** the player in their bedroom, gaming. A truck crashes straight through the wall. Pure absurdist comedy (the truck should not fit in the room, the timing should be deadpan).
+2. **The goddess:** a white void and a goddess with standard isekai exposition. She offers a menu of cheat skills and every one has a ridiculous excuse: "out of stock", "currently broken", "under maintenance", "region-locked", "reserved for a premium hero". She gives up and rolls a **random cheat skill**. Her small talk includes the **goddess questions** (see Classes) that nudge the crystal grades without mentioning classes.
+3. **Arrival:** a short camera pan over Aldwick, showing a lively town of humans and non-human races (elves, beastfolk, dwarves). The player reacts to being isekai'd and remembers "Status Window".
+4. **Status and skills (quest 1):** hint "Press [Status]". The status window gets **hover tooltips on skills** (description and numbers) and **click to open a Skill page** (full details). The quest asks the player to inspect the cheat skill, then close the window.
+5. **The guild:** the player decides to visit the guild. The hall is lively (adventurers drinking, arguing, browsing the board). A hint points to the reception desk. Registration as now: receptionist, crystal, class choice.
+6. **First friends:** **no free starter gear at the desk.** A friendly veteran adventurer (or a small party) comes over, congratulates the newcomer, hands over pocket money (enough for a basic weapon, a light armour piece and a potion) and leaves. They become the first entries in the **Relationships** tab.
+7. **Shopping:** hints lead to the smithy (buy and equip basic gear) and to Aldwick Goods (buy a healing potion).
+8. **The board:** back at the guild's big physical board, with NPCs standing around reading it. The tutorial forces one starter job: Herb Gathering.
+9. **Combat and healing:** while gathering, a slime ambushes the player (a cheap shot that knocks HP down). Combat tutorial hints; after the kill, a hint to drink the potion.
+10. **End:** a casual message ("That's the tutorial. The world's yours: go do adventurer things.") and free play. The rest of the opening chapter jobs stay on the board.
+
+**Cheat skills:** a pool of modest skills, one rolled at random (the owner keeps cheat skills modest; limits to be set per skill). The unlimited **Item Box** stays a perk every isekai'd person gets ("standard issue", the goddess says), so the random cheat skill comes on top of it. Ideas for the pool: Appraisal+ (see monster stats and loot), Lucky Star (better drops, small crit chance), Polyglot (read ancient texts, talk to some monsters), Second Wind (once per rest, survive a killing blow at 1 HP), Beast Affinity (tame chance up), Haggler (better shop prices). Each has one funny flaw in its description.
+
+**Relationships:** a tab in the menu listing NPCs the player knows: portrait or name, where they are, how they met, an affinity level (stranger, acquaintance, friend, close friend; rivals too, like the tavern bully before he is beaten) and a short note that changes with events. Quests and gifts raise affinity; choices can lower it.
+
+**Old saves** skip the opening and the tutorial.
+
+### Side quests (owner, 2026-12-18)
+
+A mix of quick one-offs and multi-step chains with branching outcomes and lore. Inspiration: The Witcher 3, Baldur's Gate 3, The Elder Scrolls: quests that start small and turn out to be something else, environmental storytelling (a scene tells the story before anyone speaks), moral choices with no clean answer, and consequences that show up later (an NPC remembers, a shop closes, someone moves town). Written with isekai flavour.
+
+- **One-offs:** a few minutes each, one twist at most. Examples for Aldwick: the baker's flour keeps vanishing (rats, then a starving kobold child: chase it off or feed it, and it later turns up as a helper); a love letter to deliver that the player can read on the way.
+- **Chains:** 3-6 steps, at least one real choice with two or more outcomes, stored on the character. Example: **The Weeping Well**: villagers hear crying at night; clues in town (a missing-person notice, a locked diary, the well's history at the church) lead to a drowned girl's ghost bound to the well by a broken promise. Exorcise her (the church's way, a reward and the priest's favour) or finish her business (find what she lost, a unique accessory, and the priest is cold to you after).
+- **The mystery thread:** small hints across side quests that someone else in this world came from Earth (a cafe with a "new" dish called "hamburg", a statue of a hero in sneakers). Not explained yet.
+
+### Class quests (proposal, owner left the design to Claude, 2026-12-18)
+
+Each first class has a short chain from about class level 8 to 15 that teaches what the class is about and ends in its **class trial** for the first upgrade (replacing the generic yeti trial for that class). The trial's last step offers a choice that slightly shapes the upgrade (a small passive or title either way). Ideas:
+- **Swordsman, "The Notched Blade":** an old swordsman at the inn spars with you, then asks you to recover his sword from the goblin chief's trophies. Return it (he teaches a stance: block bonus) or keep it (a good sword, and he is disappointed).
+- **Mage, "Overdue":** a library grimoire has escaped and is possessing objects around town; chase it, then seal it (a tier-2 spell early) or bargain with it (it becomes a talking spellbook accessory that comments on your fights).
+- **Archer, "One Arrow":** a hunter's moving-target challenge, then tracking a wounded stag to a poachers' camp; report them (guild reward, and they hate you) or take their bribe (coin and a rare arrow type).
+- **Acolyte, "The Pilgrim's Bell":** escort a pilgrim to a roadside shrine through skeletons; at the shrine she turns out to be under a necromancer's charm. Break the charm (she joins the church) or follow it to its source (a lead for a later chain).
+- **Thief, "Honest Work":** a contact from the town's quiet underworld wants a deed stolen back from a crooked merchant; give it to the poor family it was taken from or to the contact (a fence for stolen goods).
+- **Tamer, "The Runaway Ranch":** a farmer's escaped monsters are loose; tame them back or set them free; ends with a second partner slot (one active at a time) or a beast-bond passive.
+Class quests are given by a class mentor NPC who becomes a Relationship.
+
+### Guild board, live (owner, 2026-12-18)
+
+The board shows the world's contracts, not just the player's: **do not filter** to what the player can take. High-rank, locked and already-taken contracts appear alongside available ones ("Rank B: Wyvern nest, Ironcrest road", "Taken by the Iron Wolves party"), each with a clear state (available, above your rank, locked, taken). Contracts are drawn at random from isekai-themed templates and change over time (after resting or each in-game day): monster hunts, wanted criminals and bandits (bounties on people), investigations (clues to find), gathering, escorts (an NPC who follows and can be hurt), deliveries. A few fixed story or tutorial jobs sit among them.
+
+### Taming chance (owner, 2026-12-18)
+
+Taming never has a 100% chance. The chance is worked out on each attempt from the monster's **remaining HP** (lower HP, better chance) and its **strength** (level above yours and tier: normal, elite, boss; stronger means much more likely to fail). Bosses cannot be tamed. A failed attempt costs the MP and angers the monster; the HUD shows the chance before the cast. Today's rule (always works at 35% HP or below) is replaced.
+
 ### Economy
 - **First shops (done 2026-12-17):** one currency, gold (G), as the game shows now; copper and silver only if prices ever need them. Usables cost their value and sell for 40%; gear costs three times its value and sells for its value; materials sell at full value. Aldwick stocks levels 1 to 8, common and uncommon; rarer pieces stay drops. Aldwick Goods has potions, food, cloth, cloaks, accessories and magic gear (until the magic shop); Ironhand Smithy has the rest.
 - **Build order for Phase 3:** 1 shops (done), 2 smith upgrades (done), 3 church (healing, respec) (done 2026-12-17: heal free to level 5 then 2 G x level; respec 50 G x level, first free).
