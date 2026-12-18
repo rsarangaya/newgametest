@@ -6,6 +6,7 @@ extends RefCounted
 const World := preload("res://scripts/world.gd")
 const Toon := preload("res://scripts/toon.gd")
 const Town := preload("res://scripts/town.gd")
+const Farm := preload("res://scripts/farm.gd")
 const DECK_Y := 0.86                           # the bridge deck's top; the ground there is World.BRIDGE_Y
 const CARVED := Color("fff4e4")
 const WOOD := Color("7b4a33")
@@ -142,6 +143,10 @@ func _farms() -> void:
 							lv.sphere(Vector3(c.x - h.x + 1.0 + k * 2.0, y0 + 0.4, z), 0.3, Color("a6d46e"), false, {"outline": false})
 				_:
 					lv.box(Vector3(c.x, y0 + 0.12, z), Vector3(h.x * 2.0 - 0.6, 0.24, 0.8), Color("5c3d27"), Basis(), false, {"outline": false})
+	# healing herbs at the meadow's edge (farm.gd draws them): no rock, bush or tree on a plant, and none on the farmer
+	for sp in Farm.SPOTS:
+		lv.keep_clear.append(Rect2(sp.x - 1.6, sp.y - 1.6, 3.2, 3.2))
+	lv.keep_clear.append(Rect2(Farm.FARMER_AT.x - 1.5, Farm.FARMER_AT.z - 1.5, 3.0, 3.0))
 	# a scarecrow in the first field
 	var sc := Vector3(14.0, World.height(14.0, 141.0), 141.0)
 	lv.box(sc + Vector3(0, 1.1, 0), Vector3(0.12, 2.2, 0.12), WOOD2, Basis(), false)

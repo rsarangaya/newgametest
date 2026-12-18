@@ -7,6 +7,7 @@ extends SceneTree
 const Quests := preload("res://scripts/quests.gd")
 const Items := preload("res://scripts/items.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
+const Shops := preload("res://scripts/shops.gd")
 var out := "user://quest"
 var fails := 0
 var checks := 0
@@ -77,6 +78,24 @@ func fresh() -> void:
 	p.sys_queue.clear()
 	p.quest_rev += 1
 
+# the engine's other objective types have no job in the opening chapter: tests add their own quests (quests.gd DEFS is a var for this)
+func inject() -> void:
+	Quests.DEFS["t_reach"] = {"title": "First Steps", "giver": "A voice in the meadow", "rank": "F", "repeatable": false,
+		"desc": "Walk to the signpost by Aldwick's south gate.",
+		"objectives": [{"type": "reach", "at": Vector2(4.6, 63.5), "r": 5.0, "label": "the signpost at Aldwick's gate"}],
+		"reward": {"gold": 10, "xp": 20, "points": 1, "items": []}}
+	Quests.DEFS["t_talk"] = {"title": "A Word", "giver": "x", "rank": "F", "repeatable": false,
+		"desc": "Talk to the receptionist.", "objectives": [{"type": "talk", "npc": "receptionist"}],
+		"reward": {"gold": 1, "xp": 0, "points": 0, "items": []}}
+	Quests.DEFS["t_e"] = {"title": "E job", "giver": "x", "rank": "E", "repeatable": false, "desc": "", "objectives": [{"type": "kill", "kind": "wolf", "n": 1}],
+		"reward": {"gold": 1, "xp": 0, "points": 0, "items": []}}
+	Quests.DEFS["t_d"] = {"title": "D job", "giver": "x", "rank": "D", "repeatable": false, "desc": "", "objectives": [{"type": "kill", "kind": "wolf", "n": 1}],
+		"reward": {"gold": 1, "xp": 0, "points": 0, "items": []}}
+
+# the herbs job done once: the slime job is open
+func unlock() -> void:
+	p.quests.done["herbs"] = 1
+
 func said(s: String) -> bool:
 	for m in p.sys_queue:
 		if str(m).contains(s):
@@ -103,16 +122,28 @@ func prog(id: String) -> Array:
 # ---------- part 1 ----------
 
 func part_data() -> void:
-	for id in ["slime_farm", "herbs", "first_steps"]:
+	for id in ["herbs", "slime_farm", "delivery"]:
 		check(Quests.has(id) and Quests.title(id) != "" and Quests.objectives(id).size() > 0, "%s is defined with objectives" % id)
 	check(Quests.goal(Quests.objectives("slime_farm")[0]) == 5, "slime_farm: 5 kills")
 	check(Quests.goal(Quests.objectives("herbs")[0]) == 5 and Items.has("healing_herb") and Items.usable("healing_herb"), "herbs: 5 herbs, and the healing herb is a usable item")
-	check(Quests.objectives("first_steps")[0].at.distance_to(Vector2(4.6, 63.5)) < 0.01, "first_steps: the signpost")
+	check(not Quests.has("first_steps"), "first_steps is gone")
+	check(Quests.DEFS.keys().slice(0, 3) == ["herbs", "slime_farm", "delivery"], "the chapter is in order")
+	check(Quests.def("slime_farm").prereq == "herbs" and Quests.def("delivery").prereq == "slime_farm" and not Quests.def("herbs").has("prereq"), "prereq chain: herbs, slime_farm, delivery")
+	var dl: Dictionary = Quests.objectives("delivery")[0]
+	check(dl.type == "deliver" and dl.item == "potion_hp" and dl.n == 3 and dl.npc == "farmer", "delivery: 3 healing potions to the farmer")
+	check(Quests.obj_text(dl) == "Bring 3 Healing potions to the farmer", "delivery text: %s" % Quests.obj_text(dl))
+	var rw: Dictionary = Quests.def("delivery").reward
+	check(rw.gold == 120 and rw.xp == 60 and rw.points == 10, "delivery reward: 120 G, 60 XP, 10 points")
+	check(rw.gold > 3 * Shops.buy_price("potion_hp") and Shops.sells("aldwick_goods", "potion_hp"), "...more than 3 potions cost at Aldwick Goods (%d each)" % Shops.buy_price("potion_hp"))
+	check(Quests.def("herbs").reward.gold == 40 and Quests.def("herbs").reward.xp == 40 and Quests.def("herbs").reward.points == 5 and Quests.def("herbs").repeatable, "herbs: 40 G, 40 XP, 5 points, repeatable")
+	check(Quests.def("slime_farm").reward.items == [["potion_hp", 2]] and Quests.def("slime_farm").reward.points == 10, "slime_farm: 2 potions and 10 points")
 	check(Quests.obj_text(Quests.objectives("slime_farm")[0]) == "Defeat 5 Slimes", "objective text: %s" % Quests.obj_text(Quests.objectives("slime_farm")[0]))
 	check(Quests.can_accept(Quests.blank(), "nope") != "", "an unknown quest cannot be taken")
 
 func part_slimes() -> void:
 	fresh()
+	check(Quests.accept(p, "slime_farm") != "" and not Quests.is_active(p.quests, "slime_farm"), "slime_farm is refused before the herbs are done")
+	unlock()
 	check(Quests.accept(p, "slime_farm") == "" and Quests.is_active(p.quests, "slime_farm"), "slime_farm accepted")
 	check(said("Quest accepted"), "...'Quest accepted' in the feed")
 	check(Quests.accept(p, "slime_farm") != "", "...cannot be taken twice")
@@ -170,26 +201,27 @@ func part_herbs() -> void:
 
 func part_steps() -> void:
 	fresh()
-	Quests.accept(p, "first_steps")
+	Quests.accept(p, "t_reach")
 	await wait(0.4)
-	check(prog("first_steps") == [0], "first_steps: not reached at the start (%s)" % str(p.global_position))
+	check(prog("t_reach") == [0], "first_steps: not reached at the start (%s)" % str(p.global_position))
 	check(Quests.target(p.quests) == Vector2(4.6, 63.5), "the quest target is the signpost")
 	p.global_position = Vector3(4.6, 0.5, 80.0)
 	await wait(0.6)
-	check(prog("first_steps") == [0], "20 m away is not reached")
+	check(prog("t_reach") == [0], "20 m away is not reached")
 	p.global_position = Vector3(5.0, 0.5, 62.0)
 	p.velocity = Vector3.ZERO
 	await wait(0.7)
-	check(prog("first_steps") == [1] and Quests.ready(p.quests, "first_steps"), "near the signpost: reached")
+	check(prog("t_reach") == [1] and Quests.ready(p.quests, "t_reach"), "near the signpost: reached")
 	check(Quests.target(p.quests) == null, "...no target left")
 	p.global_position = Vector3(4.6, 0.5, 120.0)
 	await wait(0.6)
-	check(prog("first_steps") == [1], "leaving does not undo it")
-	Quests.complete(p, "first_steps")
-	check(p.money == 10 and pts() == 1 and Quests.times_done(p.quests, "first_steps") == 1, "paid 10 G and 1 point")
+	check(prog("t_reach") == [1], "leaving does not undo it")
+	Quests.complete(p, "t_reach")
+	check(p.money == 10 and pts() == 1 and Quests.times_done(p.quests, "t_reach") == 1, "paid 10 G and 1 point")
 
 func part_full_bag() -> void:
 	fresh()
+	unlock()
 	Quests.accept(p, "slime_farm")
 	kills("slime", 5)
 	bag_full()
@@ -207,6 +239,7 @@ func part_full_bag() -> void:
 
 func part_abandon() -> void:
 	fresh()
+	unlock()
 	Quests.accept(p, "slime_farm")
 	kills("slime", 2)
 	check(Quests.abandon(p, "slime_farm") and not Quests.is_active(p.quests, "slime_farm"), "abandoned")
@@ -214,12 +247,13 @@ func part_abandon() -> void:
 	check(not Quests.abandon(p, "slime_farm"), "...a quest that is not taken cannot be abandoned")
 	Quests.accept(p, "slime_farm")
 	check(prog("slime_farm") == [0], "taken again it starts from 0")
-	Quests.accept(p, "first_steps")
-	Quests.set_track(p, "first_steps", false)
+	Quests.accept(p, "t_reach")
+	Quests.set_track(p, "t_reach", false)
 	check(Quests.tracked(p.quests) == ["slime_farm"], "an untracked quest leaves the tracker list")
 
 func part_track_limit() -> void:
 	fresh()
+	unlock()
 	for i in Quests.TRACK_MAX:                                   # stand-ins for tracked quests
 		p.quests.active["fake%d" % i] = {"progress": [], "track": true}
 	check(Quests.accept(p, "slime_farm") == "" and not bool(p.quests.active["slime_farm"].track), "accepting with the tracker full leaves the new quest untracked")
@@ -234,10 +268,11 @@ func part_track_limit() -> void:
 
 func part_save() -> void:
 	fresh()
+	unlock()
 	Quests.accept(p, "slime_farm")
 	Quests.accept(p, "herbs")
-	Quests.accept(p, "first_steps")
-	Quests.set_track(p, "first_steps", false)
+	Quests.accept(p, "t_reach")
+	Quests.set_track(p, "t_reach", false)
 	kills("slime", 3)
 	p.inv.add("healing_herb", 4)
 	Quests.check_bag(p)
@@ -251,7 +286,7 @@ func part_save() -> void:
 	check(SaveGame.load_into(p), "loaded")
 	check(JSON.stringify(p.quests) == before, "the quests are exactly as they were: %s" % JSON.stringify(p.quests))
 	check(pts() == 33 and prog("slime_farm") == [3] and prog("herbs") == [4] and Quests.times_done(p.quests, "herbs") == 2, "...progress, done counts and guild points kept")
-	check(not bool(p.quests.active["first_steps"].track), "...the track flag kept")
+	check(not bool(p.quests.active["t_reach"].track), "...the track flag kept")
 	kills("slime", 2)
 	check(Quests.ready(p.quests, "slime_farm"), "the quest goes on after loading")
 	# an old save: no quests, a card with no points
@@ -268,19 +303,19 @@ func part_save() -> void:
 	check((p.quests.active as Dictionary).is_empty() and (p.quests.done as Dictionary).is_empty(), "...with an empty quest log")
 	check(p.guild.has("points") and pts() == 0, "...and a card with 0 points")
 	# a bad record is repaired
-	d["quests"] = {"active": {"slime_farm": {"progress": [99, 4]}, "ghost": {"progress": [1]}, "herbs": {"progress": "x"}}, "done": {"first_steps": 1, "ghost": 3, "herbs": -2}}
+	d["quests"] = {"active": {"slime_farm": {"progress": [99, 4]}, "ghost": {"progress": [1]}, "herbs": {"progress": "x"}, "first_steps": {"progress": [0], "track": true}}, "done": {"t_reach": 1, "first_steps": 2, "ghost": 3, "herbs": -2}}
 	f2 = FileAccess.open(SaveGame.PATH, FileAccess.WRITE)
 	f2.store_string(JSON.stringify(d))
 	f2.close()
 	SaveGame.load_into(p)
-	check(prog("slime_farm") == [5] and prog("herbs") == [0] and not p.quests.active.has("ghost") and p.quests.done == {"first_steps": 1}, "a damaged record is made to fit: %s" % JSON.stringify(p.quests))
+	check(prog("slime_farm") == [5] and prog("herbs") == [0] and not p.quests.active.has("ghost") and not p.quests.active.has("first_steps") and p.quests.done == {"t_reach": 1}, "a damaged record is made to fit: %s" % JSON.stringify(p.quests))
 
 # a long run of random events against invariants and a shadow count of a slime hunt
 func part_fuzz() -> void:
 	fresh()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261217
-	var ids := ["slime_farm", "herbs", "first_steps"]
+	var ids := ["slime_farm", "herbs", "t_reach"]
 	var done_money := 0
 	var bad := 0
 	for i in 4000:
@@ -349,6 +384,7 @@ func part_fuzz() -> void:
 	check(pts() == want, "the guild points are exactly the sum of the completions (%d)" % pts())
 	# a clean shadow of the slime hunt
 	fresh()
+	unlock()
 	Quests.accept(p, "slime_farm")
 	var n := 0
 	for i in 200:
@@ -359,17 +395,144 @@ func part_fuzz() -> void:
 			p.quest_kill("wolf")
 	check(prog("slime_farm") == [mini(n, 5)], "slime hunt shadow: %d kills -> %s" % [n, str(prog("slime_farm"))])
 
+# the opening chapter's quests of a list (the tests' own t_ quests left out)
+func chapter(l: Array) -> Array:
+	return l.filter(func(id): return not str(id).begins_with("t_"))
+
+# the guild rules: registered, rank, prerequisites, the board list
+func part_rules() -> void:
+	fresh()
+	p.guild = {}
+	check(Quests.accept(p, "herbs") == "Register at the guild first." and not Quests.is_active(p.quests, "herbs"), "unregistered: refused (Register at the guild first.)")
+	check(Quests.board(p.quests, "").is_empty(), "...and the board lists nothing")
+	check(Quests.can_accept(Quests.blank(), "herbs") == "", "(no rank given: the engine's own rules only)")
+	p.guild = {"name": "T", "rank": "F", "points": 0}
+	check(Quests.accept(p, "herbs") == "", "registered rank F takes herbs")
+	check(Quests.accept(p, "t_e") == "" and Quests.is_active(p.quests, "t_e"), "a quest exactly one rank above (E) is allowed")
+	check(Quests.accept(p, "t_d") != "" and not Quests.is_active(p.quests, "t_d"), "two ranks above (D) is refused: %s" % Quests.accept(p, "t_d"))
+	check(Quests.above_rank("t_e", "F") and not Quests.above_rank("herbs", "F"), "above_rank tells the board when to warn")
+	fresh()
+	check(chapter(Quests.board(p.quests, "F")) == ["herbs"], "board at the start: herbs only (%s)" % str(Quests.board(p.quests, "F")))
+	Quests.accept(p, "herbs")
+	check(not Quests.board(p.quests, "F").has("herbs"), "a quest you hold is not offered again")
+	p.inv.add("healing_herb", 5)
+	Quests.check_bag(p, false)
+	Quests.complete(p, "herbs")
+	check(Quests.board(p.quests, "F").has("herbs") and Quests.board(p.quests, "F").has("slime_farm"), "herbs (repeatable) stays; slime_farm opens after it")
+	check(not Quests.board(p.quests, "F").has("delivery"), "delivery waits for slime_farm")
+	Quests.accept(p, "slime_farm")
+	kills("slime", 5)
+	Quests.complete(p, "slime_farm")
+	check(Quests.board(p.quests, "F").has("delivery") and not Quests.board(p.quests, "F").has("slime_farm"), "slime_farm done: gone from the board; delivery open")
+	check(Quests.board(p.quests, "F").has("t_e") and not Quests.board(p.quests, "F").has("t_d"), "the board lists your rank and one above, not two")
+
+# the deliver objective
+func part_deliver() -> void:
+	fresh()
+	p.quests.done["herbs"] = 1
+	p.quests.done["slime_farm"] = 1
+	check(Quests.accept(p, "delivery") == "", "delivery accepted")
+	check(prog("delivery") == [0] and not Quests.ready(p.quests, "delivery"), "...not done at the start")
+	var line: String = p.quest_talk("receptionist")
+	check(line == "" and prog("delivery") == [0], "talking to someone else changes nothing")
+	p.inv.add("potion_hp", 2)
+	p.sys_queue.clear()
+	line = p.quest_talk("farmer")
+	check(prog("delivery") == [0] and p.inv.count("potion_hp") == 2, "the farmer with 2 potions: nothing taken (%d left)" % p.inv.count("potion_hp"))
+	check(line.contains("3 Healing potions"), "...he says what is missing: %s" % line)
+	p.inv.add("potion_hp", 2)
+	line = p.quest_talk("Farmer")
+	check(prog("delivery") == [1] and Quests.ready(p.quests, "delivery"), "with 4 potions: delivered, ready")
+	check(p.inv.count("potion_hp") == 1, "...exactly 3 taken (%d left)" % p.inv.count("potion_hp"))
+	check(line.contains("Just what we needed") and said("Delivered: 3 Healing potions") and said("Quest ready"), "...thanks, and the feed says so")
+	p.quest_talk("farmer")
+	check(p.inv.count("potion_hp") == 1, "talking again takes nothing more")
+	p.inv.clear()
+	check(prog("delivery") == [1] and Quests.ready(p.quests, "delivery"), "the delivery stays done when the bag is emptied")
+	var l0: int = p.stats.level
+	var x0: int = p.stats.xp
+	check(Quests.complete(p, "delivery").ok and p.money == 120 and pts() == 10 and xp_gained(l0, x0, 60), "turned in: 120 G, 10 points, 60 XP (%d, %d)" % [p.money, pts()])
+	check(not Quests.complete(p, "delivery").ok and p.money == 120, "paid once")
+	check(not Quests.board(p.quests, "F").has("delivery"), "gone from the board")
+	fresh()
+	Quests.accept(p, "t_talk")
+	p.quest_talk("receptionist")
+	check(prog("t_talk") == [1], "a talk objective is still done by talking")
+
+func feed_texts() -> Array:
+	var out := []
+	for it in hud.feed_items:
+		out.append(((it[0] as Control).get_child(0) as Label).text)
+	return out
+
+func clear_feed() -> void:
+	hud.feed_items.clear()
+	for c in hud.feed.get_children():
+		c.queue_free()
+	p.sys_queue.clear()
+	await process_frame
+
+# the message feed merges "Quest updated" for one quest and caps the boxes
+func part_feed() -> void:
+	fresh()
+	unlock()
+	await clear_feed()
+	Quests.accept(p, "slime_farm")
+	kills("slime", 3)
+	await wait(0.3)
+	var upd := 0
+	for s in feed_texts():
+		if str(s).contains("Quest updated"):
+			upd += 1
+	check(upd == 1 and str(feed_texts()).contains("(3/5)"), "3 kills: one 'Quest updated' box, showing 3/5: %s" % str(feed_texts()))
+	kills("slime", 1)
+	await wait(0.2)
+	upd = 0
+	var txt := ""
+	for s in feed_texts():
+		if str(s).contains("Quest updated"):
+			upd += 1
+			txt = str(s)
+	check(upd == 1 and txt.contains("(4/5)"), "a 4th kill replaces the text: %s" % txt)
+	var box_t := 0.0
+	for it in hud.feed_items:
+		if ((it[0] as Control).get_child(0) as Label).text.contains("Quest updated"):
+			box_t = float(it[1])
+	check(box_t > 4.0, "...and the box's timer restarted (%.1f s)" % box_t)
+	for i in 12:
+		p.system("Something happened %d" % i)
+	await wait(0.3)
+	check(hud.feed_items.size() <= hud.FEED_MAX, "12 other messages: at most %d boxes (%d)" % [hud.FEED_MAX, hud.feed_items.size()])
+	check(str(feed_texts().back()).contains("Something happened 11"), "...the newest is shown: %s" % str(feed_texts().back()))
+	await clear_feed()
+	p.system("Level up!")
+	p.system("Level up!")
+	await wait(0.2)
+	check(hud.feed_items.size() == 2, "equal plain messages are not merged (%d boxes)" % hud.feed_items.size())
+	await clear_feed()
+	p.system("Quest updated: A (1/5)")
+	p.system("Quest updated: B (1/5)")
+	p.system("Quest updated: A (2/5)")
+	await wait(0.2)
+	check(hud.feed_items.size() == 2, "two quests: two boxes (%d)" % hud.feed_items.size())
+	var waited := 0.0
+	while not hud.feed_items.is_empty() and waited < 9.0:
+		await wait(0.25)
+		waited += 0.25
+	check(hud.feed_items.is_empty(), "the boxes fade out (%.1f s)" % waited)
+
 # ---------- part 2: the HUD ----------
 
 func part_ui() -> void:
 	fresh()
+	unlock()
 	p.global_position = Vector3(4.6, 0.5, 130.0)
 	p.velocity = Vector3.ZERO
 	hud.playing = true
 	await wait(0.4)
 	check(hud.quest_box.get_child_count() == 0 and not hud.quest_box.visible and hud.quest_target == null, "no quests: the quest box is hidden and there is no target")
 	Quests.accept(p, "slime_farm")
-	Quests.accept(p, "first_steps")
+	Quests.accept(p, "t_reach")
 	kills("slime", 2)
 	await wait(0.4)
 	check(hud.quest_box.visible, "the quest box shows with tracked quests")
@@ -378,12 +541,13 @@ func part_ui() -> void:
 		if c is Label:
 			txt += c.text + "\n"
 	check(txt.contains("Slimes in the Fields") and txt.contains("2/5") and txt.contains("First Steps"), "...titles and counts: %s" % txt.replace("\n", " | "))
-	check(hud.quest_target == Vector2(4.6, 63.5), "hud.quest_target is the signpost")
-	Quests.set_track(p, "first_steps", false)
+	check(hud.quest_target == Vector2(56.0, 153.0), "hud.quest_target is the slime camp (the first tracked quest with a place)")
+	Quests.set_track(p, "t_reach", false)
 	await wait(0.3)
-	check(hud.quest_target == null, "untracked: no target")
+	check(hud.quest_target == Vector2(56.0, 153.0), "t_reach untracked: the camp is still the target")
 	kills("slime", 3)
 	await wait(0.3)
+	check(hud.quest_target == null, "the slimes done: no target left")
 	var gold := false
 	for c in hud.quest_box.get_children():
 		if c is Label and c.text.contains("(ready)"):
@@ -400,19 +564,19 @@ func part_ui() -> void:
 	check(not hud.bag_open, "the bag does not open over it")
 	await tap(KEY_M)
 	check(not hud.map_open, "the map does not open over it")
-	hud.questview.select("first_steps")
+	hud.questview.select("t_reach")
 	hud.questview.act_track()
-	check(bool(p.quests.active["first_steps"].track) and hud.questview.sel == "first_steps", "Track toggles it back on")
+	check(bool(p.quests.active["t_reach"].track) and hud.questview.sel == "t_reach", "Track toggles it back on")
 	hud.questview.act_abandon()
-	check(hud.questview.confirming() and Quests.is_active(p.quests, "first_steps"), "Abandon asks first")
+	check(hud.questview.confirming() and Quests.is_active(p.quests, "t_reach"), "Abandon asks first")
 	await tap(KEY_ESCAPE)
-	check(hud.quest_open and not hud.questview.confirming() and Quests.is_active(p.quests, "first_steps"), "Esc answers the question (no): the window stays")
+	check(hud.quest_open and not hud.questview.confirming() and Quests.is_active(p.quests, "t_reach"), "Esc answers the question (no): the window stays")
 	hud.questview.act_abandon()
 	hud.questview.confirm_yes()
-	check(not Quests.is_active(p.quests, "first_steps"), "Yes abandons it")
+	check(not Quests.is_active(p.quests, "t_reach"), "Yes abandons it")
 	Quests.complete(p, "slime_farm")
 	hud.questview.set_tab(1)
-	check(hud.questview.ids() == ["slime_farm"] and hud.questview.sel == "slime_farm", "the Done tab lists the finished quest")
+	check(hud.questview.ids().has("slime_farm") and hud.questview.sel == "slime_farm", "the Done tab lists the finished quest")
 	await tap(KEY_ESCAPE)
 	check(not hud.quest_open and not p.ui_lock, "Esc closes the window and frees the player")
 	await tap(KEY_J)
@@ -433,6 +597,7 @@ func _run() -> void:
 	part_monster_prep()
 	clear_monsters()
 	install_stub()
+	inject()
 	part_data()
 	part_slimes()
 	await part_herbs()
@@ -440,9 +605,12 @@ func _run() -> void:
 	part_full_bag()
 	part_abandon()
 	part_track_limit()
+	part_rules()
+	part_deliver()
 	if _slime != null:
 		_slime.player = p
 		fresh()
+		unlock()
 		Quests.accept(p, "slime_farm")
 		_slime._die()
 		check(prog("slime_farm") == [1], "a real slime dying counts as a kill")
@@ -450,6 +618,7 @@ func _run() -> void:
 		print("INFO  no slime in the world: the kill hook is not exercised by a real monster")
 	part_save()
 	await part_fuzz()
+	await part_feed()
 	await part_ui()
 	print("quest test: %d failed of %d" % [fails, checks])
 	quit(1 if fails > 0 else 0)

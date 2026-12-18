@@ -19,6 +19,7 @@ const BagView := preload("res://scripts/bagview.gd")
 const ShopView := preload("res://scripts/shopview.gd")
 const ChurchView := preload("res://scripts/churchview.gd")
 const QuestView := preload("res://scripts/questview.gd")
+const BoardView := preload("res://scripts/boardview.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Items := preload("res://scripts/items.gd")
 const Tamer := preload("res://scripts/tamer.gd")
@@ -64,6 +65,7 @@ var bag_open := false
 var shopview: Control                     # the shop window (talk to a shopkeeper: shopview.gd)
 var churchview: Control                   # the priest's window (churchview.gd): healing and returning your stat points
 var questview: Control                    # the quest log window (J: questview.gd)
+var boardview: Control                    # the guild's quest board window (boardview.gd), opened like a shop window
 var quest_open := false
 var quest_seen := -1                      # player.quest_rev (and the UI scale) when the tracker was built
 var service: Control                      # which of the two is open while shop_open
@@ -105,13 +107,15 @@ var aim_rot := 0.0
 var aim_shown := false                    # the aiming reticle is on screen this frame
 var shot := false                          # ?shot=1: no click-to-play box or hint, for screenshots
 var prompt := ""                         # "E  Talk to the receptionist": what the player can do here (shown)
+const FEED_MAX := 5                       # system message boxes shown at once
+var prompt_d := 0.0                       # the distance of the offer in prompt_next (0 = not measured: the first offer wins)
 var prompt_next := ""                    # offered this frame by guild.gd / interior.gd (the first offer wins)
 var chain_lbl: Label                      # "7 HITS": blows landed in a row
 var hurt_vig: TextureRect               # red at the screen edges when hit (and a slow pulse at low health)
 var chain_last := 0
 var modal = null                          # a window that has the mouse (guild.gd), besides the status window
 var feed: VBoxContainer                   # system messages: blue isekai text boxes, top centre
-var feed_items: Array = []                # [panel, seconds left]
+var feed_items: Array = []                # [panel, seconds left, quest key or ""]
 var u := 1.0                              # UI scale
 var scaled := false
 var map_r := 80.0                         # minimap radius (pixels)
@@ -257,6 +261,9 @@ func _ready() -> void:
 	questview = QuestView.new()
 	questview.hud = self
 	root.add_child(questview)
+	boardview = BoardView.new()
+	boardview.hud = self
+	root.add_child(boardview)
 	service = shopview
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -373,6 +380,7 @@ func _process(dt: float) -> void:
 		_build_status()
 	prompt = prompt_next
 	prompt_next = ""
+	prompt_d = 0.0
 	var vs := root.get_viewport_rect().size
 	_set_scale(clampf(vs.y / 800.0, 0.9, 1.5))
 	lock_ui.queue_redraw()
@@ -603,6 +611,16 @@ func open_church(greeting := "") -> void:
 	player.ui_lock = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+# the guild's quest board (guild.gd): the same freeze and keys as a shop's
+func open_board() -> void:
+	if shop_open or ui_open():
+		return
+	shop_open = true
+	service = boardview
+	boardview.open_board()
+	player.ui_lock = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 func close_shop() -> void:
 	if not shop_open:
 		return
@@ -610,6 +628,8 @@ func close_shop() -> void:
 	shop_closed_at = Engine.get_process_frames()
 	if service == churchview:
 		churchview.close_church()
+	elif service == boardview:
+		boardview.close_board()
 	else:
 		shopview.close_shop()
 	player.ui_lock = false
@@ -632,9 +652,11 @@ func toggle_map() -> void:
 			player.click_grace = 0.3
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func offer(text: String) -> void:
-	if prompt_next == "":
+# d: how far the thing is, for offers that compete (loot, herbs): the nearer one takes the prompt; otherwise the first offer wins
+func offer(text: String, d := 0.0) -> void:
+	if prompt_next == "" or (d > 0.0 and prompt_d > 0.0 and d < prompt_d):
 		prompt_next = text
+		prompt_d = d
 
 func ui_open() -> bool:
 	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open or quest_open
@@ -1263,13 +1285,26 @@ func _update_tip(vs: Vector2) -> void:
 	p.y = maxf(p.y, 8.0)
 	tip.position = p
 
-# system messages ("Class acquired: Warrior"): blue isekai text boxes stacked at the top centre, each for ~4.5 s (under the target frame)
+# system messages ("Class acquired: Warrior"): blue isekai text boxes stacked at the top centre, each for ~4.5 s (under the target frame).
+# "Quest updated: <title> (n/m)" for a quest already showing replaces that box's text and restarts its timer, and at most FEED_MAX boxes
+# show (the one with the least time left goes first), so a fast hunt does not cover the screen.
 func _feed(dt: float, vs: Vector2) -> void:
 	feed.visible = not shop_open and not quest_open  # the shop and quest windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
 	if shop_open or quest_open:
 		return
 	while player.sys_queue.size() > 0:
 		var text: String = player.sys_queue.pop_front()
+		var key := _feed_key(text)
+		var merged := false
+		if key != "":
+			for it in feed_items:
+				if it.size() > 2 and it[2] == key and is_instance_valid(it[0]):
+					((it[0] as Control).get_child(0) as Label).text = "[ " + text + " ]"
+					it[1] = 4.5
+					merged = true
+					break
+		if merged:
+			continue
 		var p := PanelContainer.new()
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.04, 0.1, 0.26, 0.86)
@@ -1288,7 +1323,14 @@ func _feed(dt: float, vs: Vector2) -> void:
 		l.text = "[ " + text + " ]"
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		feed.add_child(p)
-		feed_items.append([p, 4.5 + feed_items.size() * 0.6])
+		feed_items.append([p, 4.5 + feed_items.size() * 0.6, key])
+		while feed_items.size() > FEED_MAX:
+			var worst := 0
+			for j in feed_items.size():
+				if float(feed_items[j][1]) < float(feed_items[worst][1]):
+					worst = j
+			(feed_items[worst][0] as Control).queue_free()
+			feed_items.remove_at(worst)
 	for i in range(feed_items.size() - 1, -1, -1):
 		var it: Array = feed_items[i]
 		it[1] -= dt
@@ -1298,6 +1340,14 @@ func _feed(dt: float, vs: Vector2) -> void:
 			feed_items.remove_at(i)
 	feed.reset_size()
 	feed.position = Vector2(vs.x * 0.5 - feed.size.x * 0.5, (14.0 + (58.0 if target_shown else 0.0)) * u)
+
+# which quest a "Quest updated: <title> (n/m)" message is about ("" for every other message)
+func _feed_key(text: String) -> String:
+	if not text.begins_with("Quest updated: "):
+		return ""
+	var t := text.substr(15)
+	var i := t.rfind(" (")
+	return t.substr(0, i) if i > 0 and t.ends_with(")") else t
 
 # ── minimap ────────────────────────────────────────────────────────────────
 

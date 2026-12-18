@@ -616,8 +616,8 @@ func quest_kill(kind: String) -> void:
 func quest_item(id: String, n: int) -> void:
 	Quests.on_item(self, id, n)
 
-func quest_talk(key: String) -> void:
-	Quests.on_talk(self, key)
+func quest_talk(key: String) -> String:                    # what the person should say about a delivery ("" if none)
+	return Quests.on_talk(self, key)
 
 # A class was taken or changed (the guild) or an old save was loaded: the class's starter weapon goes on unless the weapon in hand
 # is one of its kinds; the old one goes to the bag (or the Item Box when the bag is full). Nothing is lost or copied.

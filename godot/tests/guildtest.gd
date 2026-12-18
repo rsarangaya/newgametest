@@ -5,6 +5,7 @@ extends SceneTree
 # (the real save file is backed up and put back). Screenshots go to <dir>.
 # Run: godot --path godot -s res://tests/guildtest.gd -- <dir>
 const SaveGame := preload("res://scripts/savegame.gd")
+const Quests := preload("res://scripts/quests.gd")
 var out := "user://guild"
 var fails := 0
 var main: Node
@@ -75,6 +76,25 @@ func tap(k: Key, uni := 0) -> void:
 	key(k, false)
 	await wait(0.1)
 
+func board_button(text: String) -> Button:
+	for b in main.hud_node.boardview.find_children("*", "Button", true, false):
+		if (b as Button).text == text and (b as Button).is_visible_in_tree():
+			return b
+	return null
+
+func board_text() -> String:
+	var s := ""
+	for l in main.hud_node.boardview.find_children("*", "Label", true, false):
+		s += (l as Label).text + "\n"
+	return s
+
+func go_to_board(p: Node3D, g: Node) -> void:
+	p.global_position = g.board_spot + Vector3.UP * 0.1
+	p.velocity = Vector3.ZERO
+	var to: Vector3 = g.qb_pos - p.global_position
+	p.yaw = atan2(-to.x, -to.z)
+	await wait(0.5)
+
 func _run() -> void:
 	await wait(4.0)
 	main.hud_node.playing = true
@@ -121,6 +141,26 @@ func _run() -> void:
 	check(g._near(), "walked up to the desk")
 	check(main.hud_node.prompt.contains("Talk to the receptionist"), "prompt shown: '%s'" % main.hud_node.prompt)
 	await shot("02_prompt")
+	# the quest board before registering: the window sends you to the receptionist, nothing can be taken
+	var hud = main.hud_node
+	await go_to_board(p, g)
+	check(g._at_board() and hud.prompt.contains("Quest board"), "at the board the prompt reads Quest board: '%s'" % hud.prompt)
+	await tap(KEY_E)
+	await wait(0.3)
+	check(hud.shop_open and hud.service == hud.boardview and hud.boardview.is_open and p.ui_lock and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "E at the board opens the board window: frozen, mouse free")
+	check(board_text().contains("Register with the receptionist first") and board_button("Accept") == null, "unregistered: it says to register and lists nothing")
+	check(Quests.accept(p, "herbs") != "" and not Quests.is_active(p.quests, "herbs"), "...and a quest cannot be taken")
+	await shot("02b_board_unregistered")
+	await tap(KEY_E)
+	await wait(0.3)
+	check(not hud.shop_open and not p.ui_lock, "E again closes the board window")
+	await tap(KEY_E)
+	await wait(0.3)
+	await tap(KEY_ESCAPE)
+	await wait(0.3)
+	check(not hud.shop_open and not p.ui_lock, "Esc closes it too")
+	p.global_position = g.desk_spot + Vector3.UP * 0.1
+	await wait(0.4)
 	await tap(KEY_E)
 	await wait(0.3)
 	check(g.open and p.ui_lock and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "E opens the receptionist's window, controls locked, mouse free")
@@ -182,6 +222,51 @@ func _run() -> void:
 	await tap(KEY_ESCAPE)
 	await wait(0.3)
 	check(not g.open and not paused, "Esc closes the window without pausing the game")
+	# the quest board when registered: take the herbs job with the mouse, hand it in at the desk
+	await go_to_board(p, g)
+	await tap(KEY_E)
+	await wait(0.3)
+	check(hud.boardview.is_open and hud.boardview.ids() == ["herbs"] and hud.boardview.sel == "herbs", "registered: the board lists the herbs job, picked")
+	check(board_text().contains("HEALING HERBS") and board_text().contains("40 G") and board_button("Accept") != null, "...with its text, reward and an Accept button")
+	await shot("10b_board")
+	var ab := board_button("Accept")
+	await click_at(ab.get_global_rect().get_center())
+	await wait(0.3)
+	check(Quests.is_active(p.quests, "herbs") and board_button("Taken") != null and board_text().contains("Quest accepted"), "Accept takes it: the button says Taken")
+	await tap(KEY_ESCAPE)
+	await wait(0.3)
+	check(not hud.shop_open and not p.ui_lock, "Esc closes the board")
+	p.inv.add("healing_herb", 5)
+	await wait(0.6)
+	check(Quests.ready(p.quests, "herbs"), "5 herbs in the bag: the job is ready")
+	p.global_position = g.desk_spot + Vector3.UP * 0.1
+	await wait(0.4)
+	var money0: int = p.money
+	await tap(KEY_E)
+	await wait(0.3)
+	check(g.open and p.money == money0 + 40 and int(p.guild.points) == 5 and p.inv.count("healing_herb") == 0, "the receptionist pays the job at once: +40 G, 5 points, herbs taken (%d G)" % (p.money - money0))
+	check(Quests.times_done(p.quests, "herbs") == 1 and not Quests.is_active(p.quests, "herbs"), "...done once")
+	var card_txt := ""
+	for l in g.box.find_children("*", "Label", true, false):
+		card_txt += (l as Label).text + "\n"
+	check(card_txt.contains("Guild points:  5") and card_txt.contains("job done"), "the card shows 5 guild points and her line")
+	await shot("10c_turn_in")
+	await tap(KEY_ESCAPE)
+	await wait(0.3)
+	money0 = p.money
+	await tap(KEY_E)
+	await wait(0.3)
+	check(p.money == money0 and int(p.guild.points) == 5 and g.open, "talking again pays nothing more")
+	await tap(KEY_ESCAPE)
+	await wait(0.3)
+	await go_to_board(p, g)
+	await tap(KEY_E)
+	await wait(0.3)
+	check(hud.boardview.ids() == ["herbs", "slime_farm"], "the board now offers herbs again and the slime job: %s" % str(hud.boardview.ids()))
+	await tap(KEY_ESCAPE)
+	await wait(0.3)
+	p.global_position = g.desk_spot + Vector3.UP * 0.1
+	await wait(0.3)
 	await tap(KEY_TAB)
 	await wait(0.3)
 	await shot("12_status")

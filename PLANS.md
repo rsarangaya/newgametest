@@ -37,7 +37,7 @@ Acceptance criteria:
 
 QA 2026-12-17: fixed the questtest timer flake and a 4th tracked quest hidden from the tracker (now refused with a message). Not verified: the tracker in the real game (nothing gives quests until M4.2), so M4.2 QA checks it.
 
-### M4.2 Guild board and first F-rank jobs
+### M4.2 Guild board and first F-rank jobs: done 2026-12-18, approved
 
 Depends on M4.1. Files: guild.gd (board at line ~77, receptionist `talk()`), quests.gd, questview.gd, items.gd, level.gd or outskirts.gd (herb spots).
 
@@ -71,9 +71,11 @@ Plan (Opus, 2026-12-17). Size: Milestone (new window, new world objects, an outd
 - Regression risks: guild talk flow (registration, class upgrade) unchanged; modal rules with the new window; old saves with `first_steps` load; loot interact key and herb interact must not fight (nearest wins); scatter count unchanged; feed changes must keep non-quest messages as they are.
 - Not verifiable here: the tracker during real play beyond the test run (QA plays it in the running game).
 
+QA 2026-12-18: approved first pass (all 19 suites pass; shots read). Not verified: hand play and the web build (herb glow in web Compatibility): check in M4.3 QA. Minor issues recorded in STATUS "Known bugs".
+
 ### M4.3 Opening chapter end and the E-rank exam
 
-Depends on M4.2. Rat cellar or bat cave (a small cave with bats and giant rats), goblin scouts (3 goblins near the road), the goblin den reveal and the E-rank exam (clear the den with an examiner watching). Points to qualify per DESIGN "Adventurer ranks". Criteria to be written when M4.2 is approved.
+Depends on M4.2. Rat cellar or bat cave (a small cave with bats and giant rats), goblin scouts (3 goblins near the road), the goblin den reveal and the E-rank exam (clear the den with an examiner watching). Points to qualify per DESIGN "Adventurer ranks". Criteria to be written when M4.2 is approved. QA also plays the M4.2 chapter by hand in the web build (tracker, herb glow, board, farmer).
 
 ### M4.4 Ranks in the game
 

@@ -25,6 +25,7 @@ const Menu := preload("res://scripts/menu.gd")
 const Interior := preload("res://scripts/interior.gd")
 const World := preload("res://scripts/world.gd")
 const Loot := preload("res://scripts/loot.gd")
+const Farm := preload("res://scripts/farm.gd")
 
 var player: CharacterBody3D
 var rig_node: Node3D
@@ -109,6 +110,12 @@ func _ready() -> void:
 	loot.hud = hud
 	add_child(loot)
 	player.loot = loot
+	var farm: Node3D = Farm.new()                          # the herbs and the farmer (a main child too: a room hides them)
+	farm.player = player
+	farm.hud = hud
+	farm.loot = loot
+	add_child(farm)
+	loot.farm = farm
 	menu = Menu.new()
 	menu.main = self
 	add_child(menu)

@@ -3,7 +3,8 @@ extends RefCounted
 # and shops.gd it is static: the state lives on the player as `player.quests`:
 #   {"active": {id: {"progress": [n per objective], "track": bool}}, "done": {id: times completed}}
 # Objectives: {"type": "kill", "kind": monster kind, "n"} | {"type": "collect", "item": id, "n", "turn_in"?} | {"type": "talk", "npc": key} |
-# {"type": "reach", "at": Vector2(x, z), "r": metres}. Kills, talks and reaching a place count once done and stay done; a collect objective
+# {"type": "reach", "at": Vector2(x, z), "r": metres} | {"type": "deliver", "item": id, "n", "npc": key, "thanks"?}: talking to that person with n of the item
+# in the bag takes them and marks it done (like "talk"). Kills, talks and reaching a place count once done and stay done; a collect objective
 # always shows what is in the bag now (it can go down again) and takes the items only at the end when it says "turn_in".
 # Progress is always within 0..n of its objective. Messages go through player.system (the HUD's feed).
 
@@ -12,20 +13,20 @@ const Inventory := preload("res://scripts/inventory.gd")
 const RANKS := ["F", "E", "D", "C", "B", "A", "S"]
 const TRACK_MAX := 3                  # quests the HUD tracker shows at once
 
-# test quests for the engine; the real content comes with the guild board
-const DEFS := {
-	"slime_farm": {"title": "Slimes in the Fields", "giver": "Guild receptionist", "rank": "F", "repeatable": false,
-		"desc": "Slimes are creeping over the farm fields. Clear five of them.",
-		"objectives": [{"type": "kill", "kind": "slime", "n": 5}],
-		"reward": {"gold": 60, "xp": 80, "points": 10, "items": [["potion_hp", 2]]}},
-	"herbs": {"title": "Healing Herbs", "giver": "Guild receptionist", "rank": "F", "repeatable": true,
-		"desc": "The apothecary needs healing herbs from the meadow's edge. Bring five.",
+# the opening chapter (M4.2): each job needs the one before it. `mark` is the place the map and compass point at while the quest is not finished.
+static var DEFS := {                                # a var, not a const, so a test can add its own quests
+	"herbs": {"title": "Healing Herbs", "giver": "The apothecary", "rank": "F", "repeatable": true, "mark": Vector2(-50.0, 110.0),
+		"desc": "The apothecary needs healing herbs from the meadow's edge, west of the farm fields. Pick five and bring them to the guild.",
 		"objectives": [{"type": "collect", "item": "healing_herb", "n": 5, "turn_in": true}],
 		"reward": {"gold": 40, "xp": 40, "points": 5, "items": []}},
-	"first_steps": {"title": "First Steps", "giver": "A voice in the meadow", "rank": "F", "repeatable": false,
-		"desc": "Walk to the signpost by Aldwick's south gate.",
-		"objectives": [{"type": "reach", "at": Vector2(4.6, 63.5), "r": 5.0, "label": "the signpost at Aldwick's gate"}],
-		"reward": {"gold": 10, "xp": 20, "points": 1, "items": []}},
+	"slime_farm": {"title": "Slimes in the Fields", "giver": "Farmers of Aldwick", "rank": "F", "repeatable": false, "prereq": "herbs", "mark": Vector2(56.0, 153.0),
+		"desc": "Slimes are creeping over the farm fields. Clear five of them from the camp south of the east fields.",
+		"objectives": [{"type": "kill", "kind": "slime", "n": 5}],
+		"reward": {"gold": 60, "xp": 80, "points": 10, "items": [["potion_hp", 2]]}},
+	"delivery": {"title": "A Delivery for the Farm", "giver": "The farmer", "rank": "F", "repeatable": false, "prereq": "slime_farm", "mark": Vector2(-5.0, 100.0),
+		"desc": "The farm is out of healing potions. Buy three at Aldwick Goods and bring them to the farmer by the farmhouse.",
+		"objectives": [{"type": "deliver", "item": "potion_hp", "n": 3, "npc": "farmer", "thanks": "Just what we needed. Bless you, adventurer!"}],
+		"reward": {"gold": 120, "xp": 60, "points": 10, "items": []}},
 }
 
 # ---------- the data ----------
@@ -54,6 +55,8 @@ static func obj_text(o: Dictionary) -> String:
 			return "Collect %s" % _plural(Items.item_name(str(o.item)), goal(o))
 		"talk":
 			return "Talk to the %s" % str(o.npc)
+		"deliver":
+			return "Bring %s to the %s" % [_plural(Items.item_name(str(o.item)), int(o.get("n", 1))), str(o.npc)]
 		"reach":
 			return "Go to %s" % str(o.get("label", "the marked place"))
 	return "?"
@@ -101,10 +104,20 @@ static func ready(q: Dictionary, id: String) -> bool:
 			return false
 	return true
 
-# "" when the quest can be taken now, else why not
-static func can_accept(q: Dictionary, id: String) -> String:
+# rank letters as numbers (F = 0); -1 for anything else
+static func rank_n(r: String) -> int:
+	return RANKS.find(r) if r != "" else -1
+
+# "" when the quest can be taken now, else why not. `rank` is the player's guild rank: "" = not registered (refused); null = no rank rules (engine tests).
+# A quest one rank above yours is allowed (the board warns), more than that is refused.
+static func can_accept(q: Dictionary, id: String, rank = null) -> String:
 	if not has(id):
 		return "No such quest."
+	if rank != null:
+		if str(rank) == "":
+			return "Register at the guild first."
+		if rank_n(str(def(id).get("rank", "F"))) - rank_n(str(rank)) > 1:
+			return "That job is too dangerous for your rank."
 	if is_active(q, id):
 		return "You already have that quest."
 	if times_done(q, id) > 0 and not bool(def(id).get("repeatable", false)):
@@ -113,6 +126,21 @@ static func can_accept(q: Dictionary, id: String) -> String:
 	if pre != "" and times_done(q, pre) <= 0:
 		return "You are not ready for that one yet."
 	return ""
+
+# what the guild board offers a player of this rank: quests of his rank and one above, whose prerequisite is done, that are not taken
+# (and, unless repeatable, not finished). Empty when not registered ("").
+static func board(q: Dictionary, rank: String) -> Array:
+	var out: Array = []
+	if rank == "":
+		return out
+	for id in DEFS:
+		if can_accept(q, str(id), rank) == "" and rank_n(str(DEFS[id].get("rank", "F"))) <= rank_n(rank) + 1:
+			out.append(str(id))
+	return out
+
+# a quest above the player's rank (the board warns)
+static func above_rank(id: String, rank: String) -> bool:
+	return rank_n(str(def(id).get("rank", "F"))) > rank_n(rank)
 
 # the tracked quests in the order they were taken (at most TRACK_MAX)
 static func tracked(q: Dictionary) -> Array:
@@ -161,7 +189,7 @@ static func sanitize(d) -> Dictionary:
 
 # takes the quest; returns "" or why not. A collect objective starts at what the bag holds.
 static func accept(pl, id: String) -> String:
-	var why := can_accept(pl.quests, id)
+	var why := can_accept(pl.quests, id, str(pl.guild.get("rank", "")))
 	if why != "":
 		return why
 	var p: Array = []
@@ -229,13 +257,29 @@ static func on_kill(pl, kind: String) -> void:
 			if str(os[i].type) == "kill" and str(os[i].kind) == kind:
 				_put(pl, str(id), i, progress(pl.quests, str(id), i) + 1)
 
-static func on_talk(pl, key: String) -> void:
+# Talking to someone: "talk" objectives for him are done; a "deliver" objective takes the items from the bag when it can. Returns what he
+# should say about a delivery ("" when there is none): thanks when it was made, what is missing when not (nothing is taken then).
+static func on_talk(pl, key: String) -> String:
 	key = key.to_lower()
+	var line := ""
 	for id in (pl.quests.active as Dictionary).keys():
 		var os := objectives(str(id))
 		for i in os.size():
-			if str(os[i].type) == "talk" and str(os[i].npc).to_lower() == key:
+			if str(os[i].npc if os[i].has("npc") else "").to_lower() != key:
+				continue
+			if str(os[i].type) == "talk":
 				_put(pl, str(id), i, 1)
+			elif str(os[i].type) == "deliver" and progress(pl.quests, str(id), i) < 1:
+				var it := str(os[i].item)
+				var n := maxi(int(os[i].get("n", 1)), 1)
+				if pl.inv.count(it) >= n:
+					pl.inv.remove(it, n)
+					pl.system("Delivered: %s" % _plural(Items.item_name(it), n))
+					_put(pl, str(id), i, 1)
+					line = str(os[i].get("thanks", "Thank you."))
+				elif line == "":
+					line = "I need %s for the job. Bring it to me." % _plural(Items.item_name(it), n)
+	return line
 
 # collect objectives show what the bag holds (the pickup can say so at once; a periodic check catches every other way in and out)
 static func check_bag(pl, say := true) -> void:

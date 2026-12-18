@@ -46,6 +46,8 @@ var player
 var hud
 var pickups: Array = []                  # {node, id, n, age, warned, base_y, phase}
 var warn_cd := 0.0
+var prompt_d := INF                      # how far the pickup the key would take is (INF: none): farm.gd's herbs and this one let the nearest win
+var farm: Node                           # farm.gd's herbs
 var _gem: Mesh
 var _glow: Mesh
 var _beam: Mesh
@@ -190,6 +192,7 @@ func _process(dt: float) -> void:
 		return
 	var pp: Vector3 = player.global_position
 	var live: bool = player.dead_t < 0.0 and not player.ui_lock
+	prompt_d = INF
 	var near_best = null
 	var near_d := USE_R
 	for i in range(pickups.size() - 1, -1, -1):
@@ -222,8 +225,11 @@ func _process(dt: float) -> void:
 	if not live or near_best == null:
 		return
 	var np: Dictionary = near_best
+	prompt_d = near_d
+	if farm != null and farm.prompt_d < near_d:                     # a herb is nearer: its prompt and key
+		return
 	if hud != null:
-		hud.offer("%s  Pick up %s%s" % [Settings.key_name("interact").to_upper(), Items.item_name(np.id), (" x%d" % int(np.n)) if int(np.n) > 1 else ""])
+		hud.offer("%s  Pick up %s%s" % [Settings.key_name("interact").to_upper(), Items.item_name(np.id), (" x%d" % int(np.n)) if int(np.n) > 1 else ""], near_d)
 	if Input.is_action_just_pressed("interact") and not (hud != null and hud.ui_open()):
 		if _collect(np, true):
 			_remove(pickups.find(np))

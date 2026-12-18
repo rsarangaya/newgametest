@@ -20,6 +20,7 @@ const LINES := {
 const RANKS := {"F": "Novice", "E": "Apprentice", "D": "Journeyman", "C": "Veteran", "B": "Elite", "A": "Hero-class", "S": "Legend"}
 
 const Standee := preload("res://scripts/standee.gd")
+const Quests := preload("res://scripts/quests.gd")
 
 var player: Node3D
 var hud: Node
@@ -31,6 +32,8 @@ var out := Vector3.ZERO           # from the hall's door towards the counter
 var anchor := Vector3.ZERO        # the middle of the wall behind the counter (inside the hall)
 var side := Vector3.ZERO
 var desk_spot := Vector3.ZERO     # where the player stands to talk
+var board_spot := Vector3.ZERO    # where the player stands at the quest board
+var qb_pos := Vector3.ZERO        # the board itself
 var receptionist: Standee
 var onlookers: Array = []
 var crystal: Node3D
@@ -74,11 +77,11 @@ func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font, at: Vector3, toward
 		_box(_o(20.9) + side * s2 * 2.45 + Vector3.UP * 1.6, Vector3(0.18, 3.2, 0.18), face, Color("5a3d24"), body)
 	_box(_o(20.9) + Vector3.UP * 3.2, Vector3(5.2, 0.8, 0.12), face, Color("2b3a66"), null)
 	_label3d("ADVENTURER'S GUILD", _o(20.82) + Vector3.UP * 3.22, face, 72, Color(1.0, 0.84, 0.48), false)
-	# the quest board (quests come in Phase 4)
+	# the quest board: the talk key opens its window (boardview.gd)
 	var qb := _o(19.9) - side * 3.4
 	_box(qb + Vector3.UP * 0.8, Vector3(0.12, 1.6, 0.12), face, Color("5a3d24"), body)
 	_box(qb + Vector3.UP * 1.7, Vector3(1.6, 1.0, 0.1), face, Color("7a5a3a"), null)
-	_label3d("QUESTS\n(soon)", qb + Vector3.UP * 1.7 + out * -0.07, face, 40, Color(0.15, 0.1, 0.05), false)
+	_label3d("QUEST\nBOARD", qb + Vector3.UP * 1.7 + out * -0.07, face, 40, Color(0.15, 0.1, 0.05), false)
 	# the appraisal crystal on its pedestal, in front of the desk to one side
 	var cp := _o(18.5) + side * 2.6
 	_cyl(cp + Vector3.UP * 0.5, 0.32, 0.4, 1.0, Color("b9b2a6"), body)
@@ -144,6 +147,8 @@ func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font, at: Vector3, toward
 	crystal.add_child(sparks)
 	# people: the receptionist behind the counter, two adventurers hanging around
 	desk_spot = _o(18.4)
+	board_spot = qb - out * 1.0
+	qb_pos = qb
 	receptionist = _person("folk_baker", _o(20.2), _o(15.0), body)
 	for d in [["folk_hunter", _o(17.4) + side * 4.6], ["folk_ranger", _o(18.6) - side * 1.9 + out * -1.6]]:   # only two: each VRoid character costs ~60 draw calls
 		onlookers.append(_person(d[0], d[1], cp, body))
@@ -255,11 +260,17 @@ func _process(dt: float) -> void:
 	crystal_light.visible = reading >= 0.0           # lit only while reading: in the Compatibility renderer every object a light touches is drawn again
 	# the prompt, and E to talk
 	var near := _near()
+	var at_board := _at_board() and not near_desk_closer()
 	if hud:
-		if near and not open and reading < 0.0:
+		if near and not at_board and not open and reading < 0.0:
 			hud.offer("%s  %s" % [_key("interact"), "Guild card" if registered() else "Talk to the receptionist"])
-	if near and not open and reading < 0.0 and Input.is_action_just_pressed("interact") and player.dead_t < 0.0 and not (hud and hud.ui_open()):
-		talk()
+		elif at_board and not open and reading < 0.0:
+			hud.offer("%s  Quest board" % _key("interact"))
+	if (near or at_board) and not open and reading < 0.0 and Input.is_action_just_pressed("interact") and player.dead_t < 0.0 and not (hud and (hud.ui_open() or hud.shop_closed_at == Engine.get_process_frames())):
+		if at_board:
+			hud.open_board()
+		else:
+			talk()
 	# a greeting from the onlookers when a newcomer walks up
 	var pd := Vector2(player.global_position.x - desk_spot.x, player.global_position.z - desk_spot.z).length()
 	var awake := pd < 30.0 or reading >= 0.0 or open                # far away: freeze their animation (it costs CPU every frame)
@@ -271,6 +282,15 @@ func _process(dt: float) -> void:
 	if not greeted and pd < 8.0 and not registered():
 		greeted = true
 		onlookers[1].speak("A fresh face. Here to register?")
+
+# at the quest board (and not nearer the desk)
+func _at_board() -> bool:
+	var p: Vector3 = player.global_position
+	return Vector2(p.x - board_spot.x, p.z - board_spot.z).length() < 1.9 and absf(p.y - board_spot.y) < 3.0
+
+func near_desk_closer() -> bool:
+	var p: Vector3 = player.global_position
+	return Vector2(p.x - desk_spot.x, p.z - desk_spot.z).length() < Vector2(p.x - board_spot.x, p.z - board_spot.z).length()
 
 func _near() -> bool:
 	var p: Vector3 = player.global_position
@@ -416,14 +436,35 @@ func talk() -> void:
 	if registered():
 		var nxt: Array = Classes.next_classes(player.stats.cls)
 		var ready: bool = nxt.size() > 0 and player.stats.class_level() >= Classes.promote_level(player.stats.cls)
+		var turned := _turn_in()
+		if turned != "":
+			_card(turned + (" Also, your class level is high enough for an upgrade." if ready else ""))
+			return
 		_card(("Welcome back, %s! Your class level is high enough for an upgrade. Shall we look at it?" if ready
-			else "Welcome back, %s! Here's your card. Quests open up once you've made a name for yourself.") % player.guild.name)
+			else "Welcome back, %s! Here's your card. Take a job from the quest board and hand it in here when it is done.") % player.guild.name)
 		return
 	_clear()
 	_title("Receptionist")
 	_text("Welcome to the Adventurer's Guild, Aldwick branch! You're new here, aren't you? Registration is free for newcomers: you get a guild card, and the appraisal crystal will read which classes suit you.\n\nShall we make you an adventurer?")
 	_buttons([["Maybe later", close, true], ["Register", _ask_name]])
 	_show()
+
+# pays every finished quest (quests.gd complete) with a sound; returns her line ("" when none was finished)
+func _turn_in() -> String:
+	var paid: Array = []
+	var why := ""
+	for id in (player.quests.active as Dictionary).keys():
+		if Quests.ready(player.quests, str(id)):
+			var r: Dictionary = Quests.complete(player, str(id))
+			if bool(r.ok):
+				paid.append(Quests.title(str(id)))
+			else:
+				why = str(r.msg)
+	if paid.is_empty():
+		return ("I'd pay you, but: " + why) if why != "" else ""
+	_snd("cash", -3.0)
+	return "Well done, %s! %s: job done. Your reward is paid, and the guild notes the points on your card.%s" % [
+		player.guild.name, " and ".join(paid), (" But: " + why) if why != "" else ""]
 
 func _ask_name() -> void:
 	_clear()

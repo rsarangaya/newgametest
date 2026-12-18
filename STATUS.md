@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.2 Guild board and first F-rank jobs: in progress (builder).** Spec in PLANS.md M4.2 "Plan".
+**Quickfix: quadruped walk/run speed (owner report), then M4.3 Opening chapter end and the E-rank exam: not started.** Next: `/quickfix` (Outstanding task 1), then `/milestone-start M4.3`.
 
 ## Most recent approved milestone
 
-M4.1 Quest engine (code 56aa578 and the QA-fix commit after it; Opus QA approved 2026-12-17; deployed and pushed to newgame main).
+M4.2 Guild board and first F-rank jobs (Opus QA approved 2026-12-18, all 19 suites pass; deployed and pushed to newgame main).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -17,13 +17,14 @@ M4.1 Quest engine (code 56aa578 and the QA-fix commit after it; Opus QA approved
 - **Classes:** Wanderer start, guild registration with the appraisal crystal and guild card, 6 first classes, 12 upgrades, 12 masters (promotion at the receptionist by class level), three arts per class, magic tiers 1-6 with circles and chants, bows and staffs aimed with the mouse, the Tamer's partner and whip.
 - **Gear:** bag, unlimited Item Box, loot drops, equipment slots, armour shown on the body, quick-use item.
 - **Town services:** enterable guild hall, Aldwick Goods, The Sleeping Slime inn (rest and save), Ironhand Smithy, Church of the Dawn; shops (buy, sell, buy back), smith upgrades +1 to +5, church healing and stat respec.
-- **UI:** title and pause menus, options with rebindable keys, save/load, HUD (skill circles, player and target frames, parchment minimap, system-message feed), full map on M, status window, quest tracker (top left, up to 3 tracked) and quest log on J (M4.1).
+- **UI:** title and pause menus, options with rebindable keys, save/load, HUD (skill circles, player and target frames, parchment minimap, system-message feed), full map on M, status window, quest tracker (top left, up to 3 tracked) and quest log on J (M4.1); feed merges quest updates, max 5 boxes (M4.2).
+- **Quests (M4.2):** quest board window in the guild hall (`boardview.gd`), turn-in at the receptionist, opening chapter jobs Healing Herbs (8 herb plants west of the fields, regrow 60 s), Slimes in the Fields, A Delivery for the Farm (outdoor farmer, `farm.gd`); rank rule (own rank and one above).
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
 
 ## Current implementation state
 
-- M4.1 gives the engine only: nothing in the game hands out quests until M4.2 (board). Three test quests exist (`slime_farm`, `herbs`, `first_steps`).
-- Rank is stored on quests but not enforced; collect objectives count the bag only; guild points earned before registering are lost on registration.
+- Quests: `herbs` -> `slime_farm` -> `delivery` (prereq chain); objective types kill, collect, talk, reach, deliver; quests may carry a `mark` (map badge). `Quests.DEFS` is a static var (tests inject quests).
+- Rank is enforced at accept (unregistered refused; one rank above allowed with a warning). Collect objectives count the bag only. Loot and herbs share the interact key: the nearer wins (`prompt_d` in loot.gd and farm.gd, read one frame late).
 - Save format version 8; newer keys (`spent`, `respecs`, `quests`) are optional.
 
 ## Known bugs and limitations
@@ -33,7 +34,7 @@ M4.1 Quest engine (code 56aa578 and the QA-fix commit after it; Opus QA approved
 - The round shield +5 overtakes the next shop shield.
 - UAL2 free tier has no dagger or unarmed combo clips; some classes reuse sword swings.
 - The web build is 15 to 20 fps on Intel UHD integrated graphics (GPU-bound); fine on a dedicated card.
-- The message feed stacks one "Quest updated" box per kill or pickup with no cap (7 boxes reach mid-screen); fix in M4.2.
+- Farmer says "Bring it to me" for plural items (quests.gd on_talk); the unregistered board window is a large empty panel (cosmetic).
 - Flaky test (passes on rerun): tamertest "monsters can hurt the partner" (once in `--all`, 2026-12-17).
 - Godot prints a harmless "Attempt to disconnect a nonexistent connection ... skeleton_updated" on quit.
 
@@ -47,10 +48,9 @@ M4.1 Quest engine (code 56aa578 and the QA-fix commit after it; Opus QA approved
 
 ## Outstanding tasks
 
-1. M4.2 (PLANS.md).
-2. After M4.2 `/milestone-complete`, before M4.3: `/quickfix` owner report 2026-12-17 "quadlegged pets walk/run animation dont match actual speed" (Tamer partner and wild quadrupeds, tamer.gd/monster.gd: scale walk/run clip speed to ground speed or switch at the right threshold; test foot slide vs speed; frames at walk and run).
-3. Ask the owner how the Phase 3 prices feel.
-4. Backlog in PLANS.md.
+1. Before M4.3: `/quickfix` owner report 2026-12-17 "quadlegged pets walk/run animation dont match actual speed" (Tamer partner and wild quadrupeds, tamer.gd/monster.gd: scale walk/run clip speed to ground speed or switch at the right threshold; test foot slide vs speed; frames at walk and run).
+2. Ask the owner how the Phase 3 prices feel.
+3. M4.3, then the Backlog in PLANS.md.
 
 ## Open with the owner
 
