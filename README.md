@@ -5,9 +5,9 @@ An anime-style open-world movement game in Godot 4.3, playable in the browser: h
 - `godot/`: the Godot project (Apex-style movement, cel shading, GTA-style HUD, VRoid characters and NPCs, ZzFX sounds).
 - `tools/blender/`: Blender scripts that build the player and NPC models from the VRoid sample avatars and the fantasy townsfolk from Quaternius kits and export them to `godot/models/`.
 - `docs/`: the web build that GitHub Pages serves.
-- `STATUS.md`: what has been built and how, newest notes first in the Godot section.
+- `STATUS.md`: the current state; `PLANS.md`: milestones; `DESIGN.md`: the game design; `CLAUDE.md`: how work is done here (the old full log is in `history/`).
 
-Build and publish: `godot --headless --path godot --export-release "Web" build/index.html`, then copy `godot/build/index.*` into `docs/`, renaming `index.pck` to `index-<commit>.pck` and pointing `"mainPack"` in `docs/index.html` at it (and its `fileSizes` key).
+Build and publish: `bash tools/deploy_web.sh` (does the following), or by hand: `godot --headless --path godot --export-release "Web" build/index.html`, then copy `godot/build/index.*` into `docs/`, renaming `index.pck` to `index-<commit>.pck` and pointing `"mainPack"` in `docs/index.html` at it (and its `fileSizes` key).
 
 Character licences: HairSample Male/Female, Sendagaya Shibu, Vita, Vivi and Victoria Rubin are CC0 (pixiv); AvatarSample A, B and C are pixiv sample models free to use in games without credit (not CC0; the model files may not be resold or relabelled CC0). ZzFX is MIT (Frank Force).
 
