@@ -37,6 +37,17 @@ const KINDS := {
 		"xp": 38, "money": 12, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.3, "hunch": 1.0, "tints": [Vector3(0.62, 0.70, 0.52), Vector3(0.70, 0.66, 0.54), Vector3(0.58, 0.66, 0.60)],
 		"weapons": ["Goblin_Club", "Goblin_Knife"], "atk_speed": 1.0,
 		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
+	# the goblin den (M4.3b): its guards (the goblin's spec, a level up, a red-brown skin) and the chief (the goblin model at 1.5x: a boss, with about 4x
+	# a goblin's HP, slower and heavier blows: "big" gives it the (boss) frame, the 1.4 s swing and no flinching at light hits; the Tamer cannot calm it)
+	"den_goblin": {"model": "goblin", "h": 1.0, "model_h": 1.3, "lv": 5, "st": {"STR": 10, "VIT": 7, "DEX": 9}, "walk": 1.6, "run": 4.8, "sight": 15.0, "range": 1.5, "mult": 1.15,
+		"xp": 46, "money": 14, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.3, "hunch": 1.0, "tints": [Vector3(0.86, 0.66, 0.54), Vector3(0.92, 0.72, 0.58), Vector3(0.78, 0.62, 0.58)],
+		"weapons": ["Goblin_Club", "Goblin_Knife"], "atk_speed": 1.0,
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
+	"goblin_chief": {"model": "goblin", "h": 1.5, "model_h": 1.95, "lv": 7, "st": {"STR": 16, "VIT": 46, "DEX": 8}, "walk": 1.4, "run": 3.9, "sight": 16.0, "range": 2.1, "mult": 1.7,
+		"xp": 120, "money": 40, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.45, "hunch": 0.8, "big": true,
+		"tints": [Vector3(0.66, 0.74, 0.50), Vector3(0.72, 0.70, 0.46)],
+		"weapons": ["Goblin_Club", "Goblin_Knife"], "weapon_odds": 1.0, "atk_speed": 0.64,                                   # the 0.9 s swing of the goblin stretched to the 1.4 s of a big one: the blow lands at 0.63 s
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
 	"skeleton": {"model": "skeleton", "h": 1.8, "lv": 5, "st": {"STR": 10, "VIT": 6}, "walk": 1.4, "run": 3.8, "sight": 13.0, "range": 1.8, "mult": 1.2,
 		"xp": 44, "money": 6, "res": {"pierce": 0.4, "slash": 0.15, "blunt": -0.4, "light": -0.5, "dark": 0.5}, "bone": true},
 	"bat": {"model": "bat", "h": 0.55, "lv": 2, "st": {"STR": 5, "VIT": 2, "AGI": 12}, "walk": 2.5, "run": 5.0, "sight": 12.0, "range": 1.4, "mult": 0.8,
@@ -248,7 +259,7 @@ func _eyes(scale_s: float) -> void:
 
 # a rigged kind (the goblin): keep one of its two meshes (the same goblin with a club, or with a knife), give it the humanoid clips, and work out its hunch
 func _rig(m: Node3D) -> void:
-	var keep := str(spec.weapons[0 if rng.randf() < 0.6 else 1])       # a club most of the time, else the rusty knife
+	var keep := str(spec.weapons[0 if rng.randf() < float(spec.get("weapon_odds", 0.6)) else 1])       # a club most of the time, else the rusty knife (the chief: always the club)
 	for w in spec.weapons:
 		if w != keep:
 			var mi := m.find_child(w, true, false)

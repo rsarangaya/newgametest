@@ -13,6 +13,7 @@ const Icons := preload("res://scripts/icons.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Magic := preload("res://scripts/magic.gd")
 const CINZEL := preload("res://assets/fonts/Cinzel.ttf")
+const World := preload("res://scripts/world.gd")
 const MapDraw := preload("res://scripts/mapdraw.gd")
 const MapView := preload("res://scripts/mapview.gd")
 const BagView := preload("res://scripts/bagview.gd")
@@ -82,6 +83,7 @@ var map_arrow_angle := 0.0                # the player's arrow, turned from "up"
 var map_open := false
 var quest_target = null                   # a tracked quest's place, a Vector2 (x, z): shown as a gold badge (set from the tracked quests, see _quest_tracker)
 var map_places: Array = []
+var map_den := false                     # the minimap's places include the Goblin Den (after the goblin scouts are done)
 var quest_box: VBoxContainer              # top left, for the quest tracker (hidden while empty)
 var sub_lbl: Label
 var wasted_lbl: Label
@@ -184,6 +186,7 @@ func _ready() -> void:
 	map_ring.draw.connect(_draw_ring)
 	map.add_child(map_ring)
 	map_places = MapDraw.places()
+	map_den = false
 	md = MapDraw.new()
 	add_child(md)
 	fog_tex = ImageTexture.create_from_image(MapDraw.fog_image(MapDraw.new_fog()))
@@ -1289,7 +1292,8 @@ func _update_tip(vs: Vector2) -> void:
 # "Quest updated: <title> (n/m)" for a quest already showing replaces that box's text and restarts its timer, and at most FEED_MAX boxes
 # show (the one with the least time left goes first), so a fast hunt does not cover the screen.
 func _feed(dt: float, vs: Vector2) -> void:
-	feed.visible = not shop_open and not quest_open  # the shop and quest windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
+	var held: bool = modal != null and modal.is_open()   # the guild desk is centred and covers the strip the boxes use: they are taken in but kept out of sight, timers still, and show when it closes
+	feed.visible = not shop_open and not quest_open and not held  # the shop and quest windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
 	if shop_open or quest_open:
 		return
 	while player.sys_queue.size() > 0:
@@ -1333,7 +1337,7 @@ func _feed(dt: float, vs: Vector2) -> void:
 			feed_items.remove_at(worst)
 	for i in range(feed_items.size() - 1, -1, -1):
 		var it: Array = feed_items[i]
-		it[1] -= dt
+		it[1] -= 0.0 if held else dt
 		(it[0] as Control).modulate.a = clampf(it[1] / 0.5, 0.0, 1.0)
 		if it[1] <= 0.0:
 			(it[0] as Control).queue_free()
@@ -1418,6 +1422,12 @@ func map_to_local(w: Vector2, me: Vector2) -> Vector2:
 
 func _collect_marks(me: Vector2) -> void:
 	marks.clear()
+	var den: bool = MapDraw.den_known(player)                         # the Goblin Den joins the places once the scouts' map is read
+	if den != map_den:
+		map_den = den
+		map_places = MapDraw.places(den)
+		if den:
+			MapDraw.reveal(player.fog, World.DEN.x, World.DEN.y, 26.0)      # the scouts' map shows where it is: the fog lifts there (the next _fog_tick draws it)
 	var c := map.size * 0.5
 	var lim := map_r - 11.0 * u
 	for p in map_places:

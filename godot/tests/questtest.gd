@@ -10,6 +10,8 @@ const SaveGame := preload("res://scripts/savegame.gd")
 const Shops := preload("res://scripts/shops.gd")
 const Loot := preload("res://scripts/loot.gd")
 const Monster := preload("res://scripts/monster.gd")
+const Stats := preload("res://scripts/stats.gd")
+const World := preload("res://scripts/world.gd")
 var out := "user://quest"
 var fails := 0
 var checks := 0
@@ -510,6 +512,91 @@ func part_chapter2() -> void:
 				all_ok = all_ok and Items.has(str(d[0]))
 		check(seen > 20 and all_ok, "%s: loot rolls drop real items (%d drops in 60 kills)" % [kind, seen])
 
+# the E-rank exam (M4.3b): min_points, the rank_up reward, the board with points, the den's monsters
+func part_exam() -> void:
+	var ex: Dictionary = Quests.def("exam_e")
+	check(Quests.title("exam_e") == "E-rank Exam: The Goblin Den" and ex.giver == "The guild" and ex.rank == "F" and not ex.repeatable and ex.prereq == "goblin_scouts", "exam_e: title, giver, rank F, one time, after the scouts")
+	check(int(ex.min_points) == 100 and ex.exam == "E" and ex.reward.rank_up == "E" and ex.reward.gold == 150 and ex.reward.xp == 200 and ex.reward.points == 20, "exam_e: 100 points needed, gives rank E, 150 G, 200 XP, 20 points")
+	var os: Array = Quests.objectives("exam_e")
+	check(os.size() == 3 and os[0].type == "talk" and os[0].npc == "examiner" and os[1].kind == "den_goblin" and os[1].n == 5 and os[2].kind == "goblin_chief" and os[2].n == 1, "exam_e: talk to the examiner, 5 den goblins, the chief")
+	check(Quests.obj_text(os[0]) == "Talk to the examiner" and Quests.obj_text(os[1]) == "Defeat 5 Den Goblins" and Quests.obj_text(os[2]) == "Defeat Goblin Chief", "...text: %s / %s / %s" % [Quests.obj_text(os[0]), Quests.obj_text(os[1]), Quests.obj_text(os[2])])
+	check(Vector2(ex.mark).distance_to(Vector2(118, -104)) < 8.0, "the exam's mark is the den")
+	# the board and the points
+	fresh()
+	for id in ["herbs", "slime_farm", "delivery", "cave_rats"]:
+		p.quests.done[id] = 1
+	check(not Quests.board(p.quests, "F", 100).has("exam_e"), "the scouts not done: the exam is not on the board")
+	check(Quests.can_accept(p.quests, "exam_e", "F", 100) == "You are not ready for that one yet.", "...taking it: not ready yet")
+	p.quests.done["goblin_scouts"] = 1
+	check(not Quests.board(p.quests, "F", 95).has("exam_e"), "95 points: the board does not list it")
+	check(Quests.can_accept(p.quests, "exam_e", "F", 95) == "You need 100 guild points for the exam.", "...and taking it says why (%s)" % Quests.can_accept(p.quests, "exam_e", "F", 95))
+	p.guild["points"] = 99
+	check(Quests.accept(p, "exam_e") == "You need 100 guild points for the exam." and not Quests.is_active(p.quests, "exam_e"), "accept (the player's own points, 99) is refused")
+	check(Quests.board(p.quests, "F", 100).has("exam_e") and Quests.board(p.quests, "F", 250).has("exam_e"), "100 or more points: listed")
+	check(Quests.board(p.quests, "F").has("exam_e") and Quests.can_accept(p.quests, "exam_e", "F") == "", "(points not given: the engine's own rules only)")
+	p.guild["points"] = 100
+	check(Quests.accept(p, "exam_e") == "" and Quests.is_active(p.quests, "exam_e"), "100 points: taken")
+	check(not Quests.board(p.quests, "F", 100).has("exam_e"), "a taken exam is not offered again")
+	# the talk, the kills, the reward: rank E
+	check(Quests.on_talk(p, "examiner") == "" and prog("exam_e") == [1, 0, 0], "talking to the examiner is done (%s)" % str(prog("exam_e")))
+	kills("den_goblin", 7)
+	kills("goblin", 4)
+	kills("goblin_scout", 4)
+	check(prog("exam_e") == [1, 5, 0], "den goblins count up to 5, other goblins do not: %s" % str(prog("exam_e")))
+	check(not Quests.ready(p.quests, "exam_e") and not bool(Quests.complete(p, "exam_e").ok) and p.guild.rank == "F", "the chief missing: not ready, no promotion")
+	kills("goblin_chief", 1)
+	check(Quests.ready(p.quests, "exam_e"), "the chief defeated: ready")
+	p.sys_queue.clear()
+	var pt0 := pts()
+	check(bool(Quests.complete(p, "exam_e").ok) and p.guild.rank == "E" and pts() == pt0 + 20, "completed: rank E, +20 points")
+	check(said("Rank up: E") and said("Quest complete"), "the feed says 'Rank up: E'")
+	check(Quests.can_accept(p.quests, "exam_e", "E", 200) == "You have done that one.", "the exam cannot be taken twice")
+	check(Quests.can_accept(p.quests, "t_d", "E") == "" and Quests.can_accept(p.quests, "t_d", "F") != "", "rank E opens the one-above rule for D jobs, F did not")
+	# a rank is never lowered by a reward
+	p.guild["rank"] = "D"
+	p.quests.done.erase("exam_e")
+	p.quests.active["exam_e"] = {"progress": [1, 5, 1], "track": true}
+	Quests.complete(p, "exam_e")
+	check(p.guild.rank == "D", "an exam reward never lowers the rank (%s)" % str(p.guild.rank))
+	# the monsters
+	var dg: Dictionary = Monster.KINDS.den_goblin
+	var ch: Dictionary = Monster.KINDS.goblin_chief
+	var gk: Dictionary = Monster.KINDS.goblin
+	check(int(dg.lv) == 5 and dg.model == "goblin" and dg.has("rig") and dg.tints != gk.get("tints", []) and dg.tints != Monster.KINDS.goblin_scout.tints, "the den goblin: the goblin's model, level 5, a third skin shade")
+	var hp := func(spec: Dictionary) -> float: return Stats.new(int(spec.lv), spec.st).max_hp()
+	check(bool(ch.get("big", false)) and int(ch.lv) == 7 and float(ch.model_h) > float(gk.model_h) * 1.45 and hp.call(ch) > hp.call(gk) * 3.5 and hp.call(ch) < hp.call(gk) * 4.6, "the chief: a boss, level 7, 1.5x tall, about 4x a goblin's HP (%d vs %d)" % [hp.call(ch), hp.call(gk)])
+	check(int(ch.xp) == 120 and int(ch.money) == 40 and float(ch.atk_speed) < 0.7 and float(ch.walk) < float(gk.walk), "...xp 120, money 40, slower and heavier blows")
+	var rg := RandomNumberGenerator.new()
+	rg.seed = 11
+	for kind in ["den_goblin", "goblin_chief"]:
+		var seen := 0
+		var all_ok := true
+		for i in 60:
+			for d in Loot.roll(kind, int(Monster.KINDS[kind].lv), rg):
+				seen += 1
+				all_ok = all_ok and Items.has(str(d[0]))
+		check(seen > 20 and all_ok, "%s: loot rolls drop real items (%d drops in 60 kills)" % [kind, seen])
+	# any seed builds them (the weapon pick of the rig reads the kind's own list)
+	for kind in ["goblin_chief", "den_goblin"]:
+		for i in 24:
+			var mm: CharacterBody3D = Monster.new()
+			root.add_child(mm)
+			mm.setup(kind, Vector3(900, 0, 900), i * 7919)
+			mm.set_physics_process(false)
+			mm.queue_free()
+	check(true, "24 chiefs and 24 den goblins built from different seeds without an error")
+	# the camps: gated, the cave's still its own
+	var gates := {}
+	for c in World.CAMPS:
+		gates[str(c[4]) if c.size() > 4 else ""] = true
+	check(gates.has("cave") and gates.has("den") and World.CAMPS.filter(func(c): return c.size() > 4 and c[4] == "cave").size() == 2, "the camps: two cave camps and the den's (gates by name)")
+	var far_ok := true
+	for c in World.CAMPS:
+		if c[0] != "den_goblin" and c[0] != "goblin_chief":
+			far_ok = far_ok and Vector2(c[1]).distance_to(World.DEN) >= 40.0
+	far_ok = far_ok and World.DEN.distance_to(World.RUINS) >= 40.0 and World.DEN.distance_to(World.CAVE) >= 40.0
+	check(far_ok, "the den is 40 m or more from every other camp, the ruins and the cave")
+
 # the deliver objective
 func part_deliver() -> void:
 	fresh()
@@ -691,6 +778,7 @@ func _run() -> void:
 	part_track_limit()
 	part_rules()
 	part_chapter2()
+	part_exam()
 	part_deliver()
 	if _slime != null:
 		_slime.player = p

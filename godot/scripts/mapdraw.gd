@@ -26,7 +26,7 @@ const ATLAS := 512
 const RING_AT := Vector2(0, 208)               # the ring's square in the atlas
 const RING_PX := 288.0
 const RING_HOLE := 130.0                       # the radius of the ring texture's hole (the map shows through it)
-const ICONS := ["guild", "shop", "inn", "smithy", "church", "gate", "board", "claw", "quest", "ruins", "cave", "forest", "coast", "arrow", "map", "seal", "tick", "claw_big", "partner"]
+const ICONS := ["guild", "shop", "inn", "smithy", "church", "gate", "board", "claw", "quest", "ruins", "cave", "forest", "coast", "arrow", "map", "seal", "tick", "claw_big", "partner", "den"]
 
 const INK := Color(0.19, 0.12, 0.08)
 const CREAM := Color(0.97, 0.92, 0.78)
@@ -67,7 +67,8 @@ static func w2uv(p: Vector2) -> Vector2:
 # ---- places ----
 # The key places, each at its true spot. "far": may be pinned dimly to the minimap's rim when off it. The positions come from the level's own
 # constants (the four buildings from Level.SPOTS, the gates, church, ruins, cave from World).
-static func places() -> Array:
+# `den`: the Goblin Den is shown (the guild scouts' map revealed it: quests.gd goblin_scouts done, M4.3b); before, nothing is there.
+static func places(den := false) -> Array:
 	var sp: Dictionary = Level.SPOTS
 	var out := []
 	var names := {"guild": "Adventurer's Guild", "shop": "Aldwick Goods", "inn": "The Sleeping Slime", "smithy": "Ironhand Smithy"}
@@ -79,15 +80,23 @@ static func places() -> Array:
 	out.append({"id": "board", "icon": "board", "name": "Notice board", "pos": Vector2(-9.5, 12.5), "far": false})
 	out.append({"id": "ruins", "icon": "ruins", "name": "Spire Ruins", "pos": World.RUINS, "far": true})
 	out.append({"id": "cave", "icon": "cave", "name": "Cave", "pos": World.CAVE, "far": true})
+	if den:
+		out.append({"id": "den", "icon": "den", "name": "Goblin Den", "pos": World.DEN, "far": true})
 	out.append({"id": "forest", "icon": "forest", "name": "Whisperwood", "pos": Vector2(0, -134), "far": true})
 	out.append({"id": "coast", "icon": "coast", "name": "Coast", "pos": Vector2(-178, 74), "far": true})
 	return out
 
 # the names written on the full map: [text, world position, size class (0 big, 1 medium, 2 small)]
-static func labels() -> Array:
-	return [["Aldwick", Vector2(0, -74), 0], ["Spire Ruins", Vector2(158, -83), 1], ["Whisperwood", Vector2(0, -170), 0], ["Cave", Vector2(187, -9), 2],
+static func den_known(pl) -> bool:
+	return pl != null and int(pl.quests.done.get("goblin_scouts", 0)) > 0
+
+static func labels(den := false) -> Array:
+	var out := [["Aldwick", Vector2(0, -74), 0], ["Spire Ruins", Vector2(158, -83), 1], ["Whisperwood", Vector2(0, -170), 0], ["Cave", Vector2(187, -9), 2],
 		["Stone Bridge", Vector2(26, 94), 2], ["Farms", Vector2(34, 156), 1], ["Windmill", Vector2(-34, 118), 2], ["The Coast", Vector2(-205, 30), 1],
 		["Whisper Lake", Vector2(118, 44), 2], ["Brookwater", Vector2(-60, 90), 2]]
+	if den:
+		out.append(["Goblin Den", Vector2(World.DEN.x - 4.0, World.DEN.y - 15.0), 2])
+	return out
 
 # ---- fog ----
 # one byte per 8 m cell, 255 where the player has been; the fog texture is this grid (60 x 60) with linear filtering
@@ -574,6 +583,12 @@ func _icon(cv: Node2D, id: String, c: Vector2) -> void:
 			cv.draw_polyline(_pts(c, S, [Vector2(-1.0, 0.8), Vector2(-0.7, -0.2), Vector2(-0.2, -0.72), Vector2(0.4, -0.62), Vector2(0.9, 0.1), Vector2(1.0, 0.8)]), INK, 1.4, true)
 			cv.draw_circle(c + Vector2(0.05, 0.38) * S, 0.38 * S, INK)
 			cv.draw_rect(Rect2(c + Vector2(-0.33, 0.38) * S, Vector2(0.76, 0.42) * S), INK)
+		"den":                                                  # a ring of stakes round a fire
+			_ink_badge(cv, c, R)
+			for sx in [-0.66, -0.22, 0.22, 0.66]:
+				cv.draw_colored_polygon(_pts(c, S, [Vector2(sx - 0.17, 0.85), Vector2(sx - 0.17, -0.05), Vector2(sx, -0.55), Vector2(sx + 0.17, -0.05), Vector2(sx + 0.17, 0.85)]), INK)
+			cv.draw_circle(c + Vector2(0, 0.5) * S, 0.34 * S, Color(0.95, 0.5, 0.15))
+			cv.draw_circle(c + Vector2(0, 0.58) * S, 0.18 * S, Color(1.0, 0.85, 0.3))
 		"forest":
 			_ink_badge(cv, c, R)
 			cv.draw_rect(Rect2(c + Vector2(-0.1, 0.35) * S, Vector2(0.2, 0.6) * S), INK)

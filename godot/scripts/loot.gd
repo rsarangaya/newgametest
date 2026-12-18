@@ -26,6 +26,8 @@ const TABLES := {
 	"rat": [["rat_tail", 0.80, 1, 1], ["rat_fang", 0.30, 1, 1], ["jerky", 0.08, 1, 1], ["stone", 0.08, 1, 1]],
 	"goblin": [["goblin_ear", 0.80, 1, 1], ["club_scrap", 0.50, 1, 1], ["rusty_blade", 0.30, 1, 1], ["jerky", 0.12, 1, 1], ["stone", 0.20, 1, 1], ["potion_hp", 0.08, 1, 1], ["potion_mp", 0.05, 1, 1]],
 	"goblin_scout": [["goblin_ear", 0.80, 1, 1], ["rusty_blade", 0.35, 1, 1], ["club_scrap", 0.40, 1, 1], ["jerky", 0.20, 1, 1], ["stone", 0.22, 1, 1], ["potion_hp", 0.12, 1, 1], ["potion_mp", 0.06, 1, 1]],
+	"den_goblin": [["goblin_ear", 0.85, 1, 1], ["rusty_blade", 0.35, 1, 1], ["club_scrap", 0.40, 1, 1], ["jerky", 0.20, 1, 1], ["stone", 0.25, 1, 1], ["potion_hp", 0.14, 1, 1], ["potion_mp", 0.07, 1, 1]],
+	"goblin_chief": [["goblin_ear", 1.0, 2, 3], ["rusty_blade", 0.6, 1, 1], ["stone", 1.0, 1, 2], ["potion_hp", 0.8, 1, 2], ["potion_mp", 0.4, 1, 1], ["jerky", 0.5, 1, 2]],
 	"skeleton": [["old_bone", 0.85, 1, 3], ["skull_shard", 0.25, 1, 1], ["stone", 0.20, 1, 1], ["potion_mp", 0.08, 1, 1]],
 	"bat": [["bat_wing", 0.80, 1, 2], ["stone", 0.08, 1, 1]],
 	"yeti": [["yeti_fur", 1.0, 2, 3], ["frost_core", 0.5, 1, 1], ["stone", 1.0, 1, 2], ["potion_hp", 0.6, 1, 2], ["potion_mp", 0.4, 1, 1]],
@@ -38,6 +40,8 @@ const GEAR := {
 	"wolf": [0.05, ["light", "cloak", "dagger", "bow", "shortbow", "whip"]],
 	"goblin": [0.12, ["weapon"]],
 	"goblin_scout": [0.15, ["weapon"]],
+	"den_goblin": [0.16, ["weapon"]],
+	"goblin_chief": [0.65, ["weapon"]],
 	"skeleton": [0.06, ["heavy", "medium", "mace", "shield", "sword"]],
 	"bat": [0.04, ["accessory", "cloak", "wand"]],
 	"yeti": [0.7, []],
@@ -51,6 +55,7 @@ var pickups: Array = []                  # {node, id, n, age, warned, base_y, ph
 var warn_cd := 0.0
 var prompt_d := INF                      # how far the pickup the key would take is (INF: none): farm.gd's herbs and this one let the nearest win
 var farm: Node                           # farm.gd's herbs
+var also: Array = []                     # other things that use the interact key and keep a `prompt_d` (the examiner)
 var _gem: Mesh
 var _glow: Mesh
 var _beam: Mesh
@@ -231,6 +236,9 @@ func _process(dt: float) -> void:
 	prompt_d = near_d
 	if farm != null and farm.prompt_d < near_d:                     # a herb is nearer: its prompt and key
 		return
+	for o in also:
+		if o.prompt_d < near_d:
+			return
 	if hud != null:
 		hud.offer("%s  Pick up %s%s" % [Settings.key_name("interact").to_upper(), Items.item_name(np.id), (" x%d" % int(np.n)) if int(np.n) > 1 else ""], near_d)
 	if Input.is_action_just_pressed("interact") and not (hud != null and hud.ui_open()):

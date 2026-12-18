@@ -37,6 +37,12 @@ static var DEFS := {                                # a var, not a const, so a t
 		"objectives": [{"type": "kill", "kind": "goblin_scout", "n": 3}],
 		"reward": {"gold": 100, "xp": 150, "points": 45, "items": []},
 		"reveal": {"line": "The scouts carried a crude map: it marks a goblin den in the hills. The guild will set an exam for you there.", "place": "Goblin Den"}},
+	# M4.3b: the rank-up exam. `min_points`: the board lists it only to a player with that many guild points; `exam`: the rank it gives (`rank_up` reward)
+	"exam_e": {"title": "E-rank Exam: The Goblin Den", "giver": "The guild", "rank": "F", "repeatable": false, "prereq": "goblin_scouts", "mark": Vector2(118.0, -104.0),
+		"min_points": 100, "exam": "E",
+		"desc": "The scouts' map leads to a goblin den in the north-eastern hills. An examiner will meet you at its gate and watch you clear it: five den goblins and their chief. Dying only sends you back to town; what you have defeated stays counted.",
+		"objectives": [{"type": "talk", "npc": "examiner"}, {"type": "kill", "kind": "den_goblin", "n": 5}, {"type": "kill", "kind": "goblin_chief", "n": 1}],
+		"reward": {"gold": 150, "xp": 200, "points": 20, "items": [], "rank_up": "E"}},
 }
 
 # ---------- the data ----------
@@ -120,7 +126,8 @@ static func rank_n(r: String) -> int:
 
 # "" when the quest can be taken now, else why not. `rank` is the player's guild rank: "" = not registered (refused); null = no rank rules (engine tests).
 # A quest one rank above yours is allowed (the board warns), more than that is refused.
-static func can_accept(q: Dictionary, id: String, rank = null) -> String:
+# `points` (the player's guild points; null = not checked) must reach the quest's "min_points".
+static func can_accept(q: Dictionary, id: String, rank = null, points = null) -> String:
 	if not has(id):
 		return "No such quest."
 	if rank != null:
@@ -135,16 +142,18 @@ static func can_accept(q: Dictionary, id: String, rank = null) -> String:
 	var pre := str(def(id).get("prereq", ""))
 	if pre != "" and times_done(q, pre) <= 0:
 		return "You are not ready for that one yet."
+	if points != null and int(points) < int(def(id).get("min_points", 0)):
+		return "You need %d guild points for the exam." % int(def(id).min_points)
 	return ""
 
 # what the guild board offers a player of this rank: quests of his rank and one above, whose prerequisite is done, that are not taken
 # (and, unless repeatable, not finished). Empty when not registered ("").
-static func board(q: Dictionary, rank: String) -> Array:
+static func board(q: Dictionary, rank: String, points = null) -> Array:
 	var out: Array = []
 	if rank == "":
 		return out
 	for id in DEFS:
-		if can_accept(q, str(id), rank) == "" and rank_n(str(DEFS[id].get("rank", "F"))) <= rank_n(rank) + 1:
+		if can_accept(q, str(id), rank, points) == "" and rank_n(str(DEFS[id].get("rank", "F"))) <= rank_n(rank) + 1:
 			out.append(str(id))
 	return out
 
@@ -199,7 +208,7 @@ static func sanitize(d) -> Dictionary:
 
 # takes the quest; returns "" or why not. A collect objective starts at what the bag holds.
 static func accept(pl, id: String) -> String:
-	var why := can_accept(pl.quests, id, str(pl.guild.get("rank", "")))
+	var why := can_accept(pl.quests, id, str(pl.guild.get("rank", "")), int(pl.guild.get("points", 0)))
 	if why != "":
 		return why
 	var p: Array = []
@@ -348,6 +357,10 @@ static func complete(pl, id: String) -> Dictionary:
 		pl.guild["points"] = int(pl.guild.get("points", 0)) + pts
 	for e in rw.get("items", []):
 		pl.inv.add(str(e[0]), int(e[1]))
+	var up := str(rw.get("rank_up", ""))                       # an exam: the guild rank rises (never falls)
+	if up != "" and rank_n(up) > rank_n(str(pl.guild.get("rank", ""))):
+		pl.guild["rank"] = up
+		pl.system("Rank up: %s" % up)
 	_changed(pl)
 	pl.system("Quest complete: %s  (%s)" % [title(id), reward_text(id)])
 	if int(rw.get("xp", 0)) > 0:

@@ -303,6 +303,46 @@ func _run() -> void:
 	await shot("12b_reveal")
 	await tap(KEY_ESCAPE)
 	await wait(0.3)
+	# M4.3b: the E-rank exam handed in: rank E, her congratulation, the feed, the card and the status window
+	p.guild["points"] = 100
+	check(Quests.accept(p, "exam_e") == "", "the exam is taken (100 points, scouts done)")
+	Quests.on_talk(p, "examiner")
+	for i in 5:
+		p.quest_kill("den_goblin")
+	p.quest_kill("goblin_chief")
+	check(Quests.ready(p.quests, "exam_e") and p.guild.rank == "F", "the exam ready, still rank F")
+	p.sys_queue.clear()
+	p.global_position = g.desk_spot + Vector3.UP * 0.1
+	await wait(0.4)
+	var m2: int = p.money
+	await tap(KEY_E)
+	await wait(0.3)
+	var etxt := ""
+	for l in g.box.find_children("*", "Label", true, false):
+		etxt += (l as Label).text + "\n"
+	check(p.guild.rank == "E" and p.money == m2 + 150 and int(p.guild.points) == 120, "the exam: rank E, +150 G, 120 points (%s, %d G)" % [str(p.guild.rank), p.money - m2])
+	check(etxt.contains("Congratulations") and etxt.contains("rank E") and etxt.contains("Apprentice"), "her line congratulates on rank E")
+	check(etxt.contains("Rank:  E  Apprentice"), "the card shows 'Rank: E Apprentice'")
+	var said_up := false
+	for it in hud.feed_items:
+		if ((it[0] as Control).get_child(0) as Label).text.contains("Rank up: E"):
+			said_up = true
+	check(said_up, "the feed says Rank up: E")
+	var cover := false
+	if hud.feed.visible:
+		for it in hud.feed_items:
+			if (it[0] as Control).get_global_rect().intersects(g.panel.get_global_rect()):
+				cover = true
+	check(not cover and hud.feed_items.size() >= 2, "the feed boxes (%d) never cover the open guild panel" % hud.feed_items.size())
+	await shot("12c_rank_e")
+	await tap(KEY_ESCAPE)
+	await wait(0.3)
+	check(hud.feed.visible and hud.feed_items.size() >= 2 and float(hud.feed_items[0][1]) > 1.0, "the window closed: the held messages show, with their time left")
+	await tap(KEY_TAB)
+	await wait(0.3)
+	check(main.hud_node.status_lines.text.contains("Guild rank E"), "the status window shows the guild rank E")
+	await tap(KEY_TAB)
+	await wait(0.2)
 	# class upgrade at the guild: too low a level shows the paths; at class level 20 "Become Knight"
 	p.stats.class_levels.swordsman.lv = 5
 	g.talk()
@@ -335,7 +375,7 @@ func _run() -> void:
 	p.guild = {}
 	p.player_name = ""
 	SaveGame.load_into(p)
-	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "F" and p.player_name == "Aria", "save and load keep the class, name and card")
+	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "E" and p.player_name == "Aria", "save and load keep the class, name, card and the rank earned (E)")
 	check(p.guild.get("apt", {}) == apt0 and int(p.guild.get("apt_seed", -2)) == seed0, "save and load keep the grades and the seed")
 	g.apt = {}
 	g._touch()                                          # a second touch of the crystal (after the reload) reads the same grades

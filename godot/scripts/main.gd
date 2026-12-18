@@ -26,6 +26,7 @@ const Interior := preload("res://scripts/interior.gd")
 const World := preload("res://scripts/world.gd")
 const Loot := preload("res://scripts/loot.gd")
 const Farm := preload("res://scripts/farm.gd")
+const Examiner := preload("res://scripts/examiner.gd")
 
 var player: CharacterBody3D
 var rig_node: Node3D
@@ -116,6 +117,12 @@ func _ready() -> void:
 	farm.loot = loot
 	add_child(farm)
 	loot.farm = farm
+	examiner_node = Examiner.new()                  # the E-rank exam's examiner: there only while the exam is taken (M4.3b)
+	examiner_node.player = player
+	examiner_node.hud = hud
+	examiner_node.loot = loot
+	add_child(examiner_node)
+	loot.also.append(examiner_node)
 	menu = Menu.new()
 	menu.main = self
 	add_child(menu)
@@ -301,6 +308,8 @@ var camps: Array = []
 var camp_t := 0.0
 var cave_close_pending := false
 var cave_chk := 0.0
+var examiner_node: Node3D                           # examiner.gd
+var den_open := false                               # the den's camps have been filled (goblin scouts done)
 var cave_rev := -1                                  # player.quest_rev when the cave's gate was last set
 var was_captured := false
 func _spawn_monsters() -> void:
@@ -308,11 +317,21 @@ func _spawn_monsters() -> void:
 		camps.append({"def": World.CAMPS[i], "alive": []})
 		_fill_camp(i, true)
 
+# whether a camp may have monsters: its gate (world.gd CAMPS, fifth entry) is "cave" (while the cave is open), "den" (once the goblin scouts are done:
+# the den is on the map by then) or none
+func _camp_open(def: Array) -> bool:
+	match str(def[4]) if def.size() > 4 else "":
+		"cave":
+			return level_node.cave_open
+		"den":
+			return Quests.times_done(player.quests, "goblin_scouts") > 0
+	return true
+
 func _fill_camp(i: int, initial: bool) -> void:
 	var c: Dictionary = camps[i]
 	var def: Array = c.def
-	if def.size() > 3 and not level_node.cave_open:
-		return                                             # a camp inside the cave: only while it is open
+	if not _camp_open(def):
+		return
 	c.alive = c.alive.filter(func(m): return is_instance_valid(m) and m.alive() and not m.tamed)     # a tamed one is the player's: its camp fills as if it had died
 	var cc: Vector2 = def[1]
 	if not initial and Vector2(player.global_position.x, player.global_position.z).distance_to(cc) < 35.0:
@@ -321,8 +340,9 @@ func _fill_camp(i: int, initial: bool) -> void:
 		var m: CharacterBody3D = Monster.new()
 		add_child(m)
 		var a := randf() * TAU
-		var q := cc + Vector2(cos(a), sin(a)) * randf_range(0.0, 6.0)
-		var gy: float = float(def[3]) if def.size() > 3 else World.height(q.x, q.y)       # a cave camp stands on the cave floor
+		var ring: Vector2 = def[5] if def.size() > 5 else Vector2(0.0, 6.0)
+		var q := cc + Vector2(cos(a), sin(a)) * randf_range(ring.x, ring.y)
+		var gy: float = float(def[3]) if def.size() > 3 and def[3] != null else World.height(q.x, q.y)       # a cave camp stands on the cave floor
 		m.setup(def[0], Vector3(q.x, gy + 0.2, q.y), randi())
 		m.player = player
 		c.alive.append(m)
@@ -338,8 +358,17 @@ func _sync_cave() -> void:
 	level_node.set_cave_open(open)
 	if open and not was:
 		for i in camps.size():
-			if (camps[i].def as Array).size() > 3:
+			if (camps[i].def as Array).size() > 4 and str(camps[i].def[4]) == "cave":
 				_fill_camp(i, true)
+
+# the den's camps fill once, when the goblin scouts are done (derived from the quests: nothing is saved); later they respawn like any camp
+func _sync_den() -> void:
+	var open: bool = Quests.times_done(player.quests, "goblin_scouts") > 0
+	if open and not den_open:
+		for i in camps.size():
+			if (camps[i].def as Array).size() > 4 and str(camps[i].def[4]) == "den":
+				_fill_camp(i, true)
+	den_open = open
 
 # the passage or chamber (under the hill, not on top of it)
 func _in_cave() -> bool:
@@ -360,6 +389,7 @@ func _process(dt: float) -> void:
 	if player.quest_rev != cave_rev:
 		cave_rev = player.quest_rev
 		_sync_cave()
+		_sync_den()
 	camp_t -= dt
 	if camp_t <= 0.0:
 		camp_t = 20.0

@@ -25,7 +25,7 @@ const FIGHT_NEAR := 14.0             # it joins a fight within this of you
 const FIGHT_FAR := 18.0              # and leaves it when you are farther than this from it
 const FAINT_SECS := 30.0
 const FAINT_HP := 0.3
-const KIND_COL := {"slime": Color("5aa8f0"), "wolf": Color("a8a8b8"), "rat": Color("b89a8a"), "goblin": Color("7ac060"), "goblin_scout": Color("6a9a50"), "skeleton": Color("e0dcc8"), "bat": Color("a070d0"), "yeti": Color("a8d8f0")}
+const KIND_COL := {"slime": Color("5aa8f0"), "wolf": Color("a8a8b8"), "rat": Color("b89a8a"), "goblin": Color("7ac060"), "goblin_scout": Color("6a9a50"), "den_goblin": Color("a8704e"), "goblin_chief": Color("708a40"), "skeleton": Color("e0dcc8"), "bat": Color("a070d0"), "yeti": Color("a8d8f0")}
 
 static func line(cls: String) -> bool:
 	return "tamer" in Classes.lineage(cls)

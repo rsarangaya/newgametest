@@ -110,7 +110,7 @@ Acceptance criteria:
 - Perf: town draw calls unchanged; at the cave mouth, frame time and draw calls before/after within noise plus the new monsters.
 - questtest, guildtest extended; quick set 0 fail.
 
-#### M4.3b Goblin den and the E-rank exam
+#### M4.3b Goblin den and the E-rank exam: done 2026-12-18, approved
 
 Plan (Opus, 2026-12-18). Size: Milestone (a new place, two monster kinds, an NPC that follows the player, a quest rule, rank promotion).
 
@@ -136,6 +136,8 @@ Acceptance criteria:
 Regression risks and edge cases: camp gating refactor (the cave camps must still fill only while open); `can_accept`/`board` signature change (every caller: boardview.gd, quests.gd accept, tests); old saves (no `exam_e`, rank F) load; a player who drops the exam mid-way (examiner leaves, den keeps its goblins); the chief's size against the camp spawn radius and the palisade; the Tamer partner attacking den goblins (fine) but never the examiner; the examiner's follow on slopes and while the player sprints or rolls; the receptionist's turn-in when the exam and another job are ready together.
 
 Not verifiable here: a full hand play of the chapter in the web build (QA does it at M4.3b QA if time allows).
+
+QA 2026-12-18: revisions once (feed over the turn-in text, cone fire, floating skulls), then approved; all suites pass. Not done: a hand play in the web build.
 
 ### M4.4 Ranks in the game
 

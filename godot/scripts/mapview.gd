@@ -46,6 +46,7 @@ func _ready() -> void:
 	add_child(over)
 
 func open_map() -> void:
+	places = MapDraw.places(MapDraw.den_known(hud.player))      # the Goblin Den appears once the scouts' map is read
 	is_open = true
 	visible = true
 	_layout()
@@ -164,7 +165,7 @@ func _draw_over() -> void:
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var clip := panel.grow(-6.0)
 	# the names, written in ink with a pale halo so they read over hills and trees
-	for l in MapDraw.labels():
+	for l in MapDraw.labels(MapDraw.den_known(player)):
 		var wp: Vector2 = l[1]
 		if not MapDraw.seen(fog, wp.x, wp.y) and l[0] != "Aldwick":
 			continue
@@ -237,6 +238,8 @@ func _rose(c: CanvasItem, at: Vector2, r: float) -> void:          # a compass r
 func _legend(c: CanvasItem) -> void:
 	var rows := [["guild", "Guild"], ["shop", "Shop"], ["inn", "Inn"], ["smithy", "Smithy"], ["church", "Church"], ["gate", "Town gate"], ["board", "Notice board"],
 		["ruins", "Ruins"], ["cave", "Cave"], ["claw", "Monster"], ["arrow", "You"]]
+	if MapDraw.den_known(hud.player):
+		rows.insert(rows.find(["cave", "Cave"]) + 1, ["den", "Goblin Den"])
 	if hud.partner_world() != null:                          # only while you have a partner out
 		rows.insert(rows.size() - 1, ["partner", "Partner"])
 	var rh := 25.0 * u

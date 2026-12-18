@@ -67,6 +67,7 @@ func build(level: Node3D) -> void:
 	_farms()
 	_windmill()
 	_ruins()
+	_den()
 	_cave()
 	_forest_edge()
 	_coast()
@@ -281,6 +282,136 @@ func _ruins() -> void:
 		lv.bx(p, Vector3(s * 1.2, s * 0.7, s), cols[i % 3], rng.randf() * TAU, s > 0.8, {"width": 1.5, "nomap": true})
 	lv.keep_clear.append(Rect2(cc.x - 14.0, cc.y - 14.0, 28.0, 28.0))
 	lv.map_circles.append([cc, 1.0, "hill"])
+
+# ---------------- the goblin den ----------------
+
+# A palisade ring of sharpened logs on level ground in the north-eastern hills (M4.3b), a gate gap facing the ruins road with two taller gate posts and a
+# beam, three hide tents (the chief's is the big one, opposite the gate), a campfire (emissive flame, no light), crates, barrels, bones and a totem.
+# Static and merged like the ruins; the palisade's collision is a ring of box segments (not one body per log). Always built: it is cheap scenery.
+# Its own random generator, so the scatter built after it is the same as before.
+func _den() -> void:
+	var cc := World.DEN
+	var cy := World.height(cc.x, cc.y)
+	var r := World.DEN_R
+	var g := World.DEN_GATE
+	var rg := RandomNumberGenerator.new()
+	rg.seed = 4303
+	var wood := [Color("7a5636"), Color("6a4a30"), Color("84603c")]
+	var dark := Color("3b2a1d")
+	var po := {"nomap": true}
+	var no_ol := {"nomap": true, "outline": false}
+	var glow := {"emission": 0.95, "outline": false, "rim": 0.0, "noshadow": true, "nomap": true}
+	var bone := Color("e4dcc6")
+	var gate_half := 2.5 / r                                  # the gap: 5 m wide
+	# the posts: close together along the circle, every one a different height, a sharp tip on each; none in the gate
+	var n := 82
+	for i in n:
+		var a := TAU * (float(i) + 0.5) / float(n)
+		if absf(angle_difference(a, g)) < gate_half + 0.015:
+			continue
+		var p := Vector2(cc.x + cos(a) * r, cc.y + sin(a) * r)
+		var h := rg.randf_range(3.0, 3.9)
+		var col: Color = wood[i % 3]
+		lv.cl(Vector3(p.x, 0, p.y), 0.31, 0.34, h, col, false, po, 6)
+		var gy := World.height(p.x, p.y)
+		lv.cyl(Vector3(p.x, gy + h + 0.28, p.y), 0.02, 0.31, 0.56, col.darkened(0.12), false, po, 6)
+	# the solid ring: box segments between the gate's posts, a rail of lashed logs along each at head height
+	var segs := 44
+	for i in segs:
+		var a := TAU * (float(i) + 0.5) / float(segs)
+		if absf(angle_difference(a, g)) < gate_half + 0.02:
+			continue
+		var p := Vector2(cc.x + cos(a) * r, cc.y + sin(a) * r)
+		var gy := World.height(p.x, p.y)
+		var yaw := -a + PI * 0.5
+		var seg_len := TAU * r / float(segs) + 0.3
+		lv.collider(Vector3(p.x, gy - 0.3, p.y), Vector3(seg_len, 3.6, 0.75), yaw)
+		lv.box(Vector3(p.x, gy + 1.7, p.y), Vector3(seg_len, 0.16, 0.16), dark, Basis(Vector3.UP, yaw), false, po)
+	# the gate: two tall posts and a beam across with skulls
+	var gd := Vector2(cos(g), sin(g))
+	var gt := Vector2(-gd.y, gd.x)                              # along the palisade at the gate
+	var gp := cc + gd * r
+	for sd in [-1.0, 1.0]:
+		var q: Vector2 = gp + gt * sd * (2.5 + 0.35)
+		lv.cl(Vector3(q.x, 0, q.y), 0.5, 0.55, 5.6, wood[1], true, po, 8)
+		lv.cyl(Vector3(q.x, World.height(q.x, q.y) + 5.6 + 0.4, q.y), 0.03, 0.5, 0.8, wood[1].darkened(0.12), false, po, 8)
+	var by := World.height(gp.x, gp.y) + 4.7
+	lv.box(Vector3(gp.x, by, gp.y), Vector3(0.3, 0.4, 6.4), dark, Basis(Vector3.UP, -g), false, po)       # (a box's z is along the palisade after this yaw)
+	for sd in [-1.6, 0.0, 1.6]:                                 # skulls hanging from the beam on short ropes, facing out
+		var q: Vector2 = gp + gt * sd + gd * 0.3
+		lv.box(Vector3(q.x, by - 0.45, q.y), Vector3(0.05, 0.5, 0.05), dark, Basis(), false, no_ol)
+		_skull(Vector3(q.x, by - 0.9, q.y), Vector3(gd.x, 0, gd.y), 1.0)
+	# the fire: a ring of stones, crossed logs, a flame and a hot core (emissive; the den adds no light)
+	lv.collider(Vector3(cc.x, cy - 0.2, cc.y), Vector3(1.9, 0.7, 1.9), 0.0)
+	lv.cyl(Vector3(cc.x, cy + 0.05, cc.y), 2.0, 2.0, 0.08, Color("5a4630"), false, no_ol, 20)
+	for i in 9:
+		var a := TAU * float(i) / 9.0
+		lv.bx(Vector3(cc.x + cos(a) * 0.95, 0, cc.y + sin(a) * 0.95), Vector3(0.42, 0.3, 0.36), Color("8a8780"), -a, false, no_ol)
+	for k in 3:
+		lv.bx(Vector3(cc.x, 0, cc.y), Vector3(1.5, 0.2, 0.2), wood[k % 3].darkened(0.3), k * PI / 3.0 + 0.3, false, no_ol)
+	for fl in [[Vector2(0.0, 0.0), 0.2, 0.82, Color("c8400a")], [Vector2(0.22, 0.1), 0.15, 0.56, Color("e0701a")], [Vector2(-0.18, 0.16), 0.15, 0.62, Color("d85a10")],
+			[Vector2(0.02, -0.22), 0.14, 0.5, Color("e89a24")], [Vector2(0.04, 0.03), 0.1, 0.5, Color("f0c030")]]:      # a cluster of tongues, hot yellow in the heart
+		var fp: Vector2 = cc + fl[0]
+		lv.cl(Vector3(fp.x, 0, fp.y), 0.02, fl[1], fl[2], fl[3], false, glow, 5)
+	# the tents: hide over a ridge, the door facing the fire; the big one stands opposite the gate
+	var big_apex := Vector3.ZERO
+	for t in World.DEN_TENTS:
+		var a: float = t[0]
+		var sz: Vector3 = t[2]
+		var tp := Vector2(cc.x + cos(a) * float(t[1]), cc.y + sin(a) * float(t[1]))
+		var yaw := atan2(-cos(a), -sin(a))
+		var fwd := Vector3(sin(yaw), 0, cos(yaw))               # the ridge's direction, pointing at the fire
+		var low := 1e9
+		for off in [Vector3.ZERO, fwd * sz.z * 0.5, -fwd * sz.z * 0.5, Vector3(fwd.z, 0, -fwd.x) * sz.x * 0.5, -Vector3(fwd.z, 0, -fwd.x) * sz.x * 0.5]:
+			low = minf(low, World.height(tp.x + off.x, tp.y + off.z))
+		var pos := Vector3(tp.x, low - 0.12 + sz.y * 0.5, tp.y)
+		lv.prism(pos, sz, yaw, t[3], true, po)
+		var door := Vector3(tp.x, low + sz.y * 0.25, tp.y) + fwd * (sz.z * 0.5 + 0.02)
+		lv.box(door, Vector3(sz.x * 0.34, sz.y * 0.5, 0.12), Color("1d1511"), Basis(Vector3.UP, yaw), false, no_ol)
+		if t == World.DEN_TENTS[0]:
+			big_apex = Vector3(tp.x, low - 0.12 + sz.y, tp.y)
+		for sd in [-1.0, 1.0]:                                   # two crossed door poles
+			var pp: Vector3 = pos + fwd * (sz.z * 0.5 + 0.1) + Vector3(fwd.z, 0, -fwd.x) * sd * sz.x * 0.32
+			lv.cl(Vector3(pp.x, low - 0.12, pp.z), 0.07, 0.09, sz.y + 0.8, dark, false, no_ol, 5)
+	lv.cl(big_apex - Vector3(0, 0.1, 0), 0.04, 0.06, 0.8, dark, false, no_ol, 5, false)             # a skull on a short pole at the big tent's peak
+	_skull(big_apex + Vector3(0, 0.95, 0), Vector3(cos(g), 0, sin(g)), 1.3)
+	# crates, barrels, a rack of spears and bones round the camp
+	for j in World.DEN_JUNK:
+		var a: float = j[0]
+		var jp := Vector3(cc.x + cos(a) * float(j[1]), 0, cc.y + sin(a) * float(j[1]))
+		if int(j[2]) == 2:
+			lv.cl(jp, 0.42, 0.45, 0.95, Color("6b4a32"), true, po, 9)
+			lv.cl(jp + Vector3(0, 0.95, 0), 0.4, 0.4, 0.06, dark, false, no_ol, 9)
+		else:
+			var s := 0.9 if int(j[2]) == 0 else 0.7
+			lv.bx(jp, Vector3(s, s, s), Color("a8794e"), rg.randf() * TAU, true, po)
+	for i in 10:                                                  # skulls and bones, trodden into the dirt
+		var a := rg.randf() * TAU
+		var rr := rg.randf_range(3.0, 11.0)
+		var bp := Vector3(cc.x + cos(a) * rr, 0, cc.y + sin(a) * rr)
+		if rr > 6.5 and absf(angle_difference(a, g)) < 0.35:        # keep the way in from the gate clear
+			continue
+		if i % 3 == 0:
+			_skull(Vector3(bp.x, World.height(bp.x, bp.z) + 0.1, bp.z), Vector3(cos(a + 1.0), 0, sin(a + 1.0)), 0.55)
+		else:
+			lv.bx(bp, Vector3(0.5, 0.07, 0.09), bone, rg.randf() * TAU, false, no_ol)
+	var tt := World.DEN_TOTEM_AT                                           # a totem inside the gate: a pole of skulls and red rag
+	lv.cl(Vector3(tt.x, 0, tt.y), 0.28, 0.34, 4.6, Color("5c4028"), true, po, 7)
+	var ty := World.height(tt.x, tt.y)
+	for k in 3:                                                  # skulls stacked on the pole, facing the gate
+		_skull(Vector3(tt.x + cos(g) * 0.3, ty + 2.2 + k * 0.8, tt.y + sin(g) * 0.3), Vector3(cos(g), 0, sin(g)), 1.0)
+	lv.box(Vector3(tt.x, ty + 4.4, tt.y), Vector3(1.4, 0.12, 0.7), Color("a02a22"), Basis(Vector3.UP, -g), false, no_ol)
+	lv.keep_clear.append(Rect2(cc.x - 20.0, cc.y - 20.0, 40.0, 40.0))
+
+# a skull: a rounded cranium, a jaw block and two dark eye sockets on the side that faces `face` (a unit vector in x, z); `s` scales it
+func _skull(c: Vector3, face: Vector3, s: float) -> void:
+	var bone := Color("e4dcc6")
+	var ol := {"nomap": true, "outline": false}
+	var side := Vector3(-face.z, 0, face.x)
+	lv.sphere(c, 0.2 * s, bone, false, ol)
+	lv.box(c + face * 0.1 * s - Vector3(0, 0.17 * s, 0), Vector3(0.18, 0.1, 0.18) * s, bone, Basis(Vector3.UP, atan2(face.x, face.z)), false, ol)
+	for sd in [-1.0, 1.0]:
+		lv.box(c + face * 0.17 * s + side * sd * 0.075 * s + Vector3(0, 0.02 * s, 0), Vector3(0.07, 0.08, 0.05) * s, Color("1d1511"), Basis(Vector3.UP, atan2(face.x, face.z)), false, ol)
 
 # ---------------- the cave ----------------
 

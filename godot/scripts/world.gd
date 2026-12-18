@@ -23,6 +23,17 @@ const MOUND := Vector2(32, -38)
 const RUINS := Vector2(158, -60)                # the hill with the old ruins
 const CLIFF := Vector2(206, -26)                # the rock face with the cave
 const CAVE := Vector2(187, -26)
+const DEN := Vector2(118, -104)                 # the goblin den in the north-eastern hills: a palisade on level ground (M4.3b, outskirts.gd _den)
+const DEN_R := 14.0                             # the palisade's radius
+const DEN_GATE := 0.83                          # the gate's direction from the centre (radians in x, z): towards the ruins road
+const DEN_CHIEF := Vector2(114.6, -107.7)       # where the goblin chief stands: in front of the big tent
+# the den's furnishings, shared by the scenery (outskirts.gd _den) and the examiner's walking (examiner.gd): tents [angle, distance from the centre, size
+# (width, height, length along the ridge), hide colour], the big one opposite the gate; crates and barrels [angle, distance, 0 big crate / 1 small crate / 2 barrel]
+const DEN_TENTS := [[DEN_GATE + PI, 10.0, Vector3(5.2, 3.5, 6.0), Color("8a5e40")], [DEN_GATE + PI + 1.7, 10.2, Vector3(3.6, 2.5, 4.2), Color("a07850")],
+	[DEN_GATE + PI - 1.7, 10.2, Vector3(3.6, 2.5, 4.2), Color("96704a")]]
+const DEN_JUNK := [[DEN_GATE + PI + 0.62, 11.6, 0], [DEN_GATE + PI + 0.74, 11.5, 1], [DEN_GATE + PI - 0.62, 11.6, 1], [DEN_GATE + 1.9, 11.4, 0],
+	[DEN_GATE + 2.05, 11.6, 2], [DEN_GATE - 1.9, 11.5, 2], [DEN_GATE + 0.9, 12.3, 1], [DEN_GATE - 1.0, 12.3, 0]]
+const DEN_TOTEM_AT := Vector2(DEN.x + cos(DEN_GATE + 0.5) * 11.2, DEN.y + sin(DEN_GATE + 0.5) * 11.2)
 const CAVE_Y := 5.0                             # the cave floor, and the levelled apron in front of the mouth (the hill is cut back to x 188.5)
 const CAVE_ROOM := Rect2(195.5, -36.0, 20.0, 20.0)   # the chamber inside the hill (x, z), under 15 m or more of rock
 const LAKE := Vector3(118, 44, 17)
@@ -59,16 +70,35 @@ const BRIDGE := Vector2(0, 82)
 const BRIDGE_Y := 0.8                           # the levelled ground at the bridge (the deck is above it: outskirts.gd)
 # monster camps: kind, centre, count (levels rise with the distance from the town: slimes by the fields, wolves at the forest edge,
 # goblins, skeletons and bats round the ruins and the cave, the yeti alone in the far southern meadow). An optional fourth entry is the floor height
-# (a camp inside the cave: it is filled only while the cave is open, main.gd); the goblin scouts sit on the east road, 40 m from the wall.
+# (null = the ground), a fifth the gate that fills it ("cave": while the cave is open; "den": once the goblin scouts are done; main.gd) and a sixth the
+# spawn ring [min, max] in metres round the centre (default 0 to 6). The goblin scouts sit on the east road, 40 m from the wall.
 const CAMPS := [["slime", Vector2(56, 153), 5], ["slime", Vector2(-30, 152), 4], ["wolf", Vector2(-20, -116), 3], ["goblin", Vector2(138, -24), 4],
 	["skeleton", Vector2(174, -30), 3], ["bat", Vector2(172, -66), 3], ["yeti", Vector2(-60, 168), 1],
-	["goblin_scout", Vector2(99, 15), 3], ["rat", Vector2(205, -27), 4, CAVE_Y], ["bat", Vector2(209, -25), 3, CAVE_Y]]
+	["goblin_scout", Vector2(99, 15), 3], ["rat", Vector2(205, -27), 4, CAVE_Y, "cave"], ["bat", Vector2(209, -25), 3, CAVE_Y, "cave"],
+	["den_goblin", DEN, 5, null, "den", Vector2(2.5, 5.5)], ["goblin_chief", DEN_CHIEF, 1, null, "den", Vector2(0.0, 0.4)]]
 
 static var grid := PackedFloat32Array()          # heights, row by row (z), N x N
 static var shore := PackedFloat32Array()         # 1 at river, lake and beach sand, 0 away from water
 static var road_img := PackedByteArray()         # RS x RS, R: dirt, G: cobble; filled by stamp_roads()
 static var road_lines: Array = []                # [PackedVector2Array smoothed, width, kind, id]
 const RS := 1024                                 # 480 m over 1024 px
+
+# a point of the den where nobody walks: the palisade (but not its gate), a tent, a crate or barrel, the totem, the fire. `pad` widens everything.
+static func den_blocked(p: Vector2, pad := 0.0) -> bool:
+	var d := p - DEN
+	var r := d.length()
+	if r > DEN_R - 0.9 - pad and r < DEN_R + 0.9 + pad and absf(angle_difference(d.angle(), DEN_GATE)) > 3.0 / DEN_R - pad * 0.05:
+		return true
+	if r < 1.7 + pad:
+		return true
+	for t in DEN_TENTS:
+		var sz: Vector3 = t[2]
+		if p.distance_to(DEN + Vector2(cos(float(t[0])), sin(float(t[0]))) * float(t[1])) < Vector2(sz.x, sz.z).length() * 0.5 + pad:
+			return true
+	for j in DEN_JUNK:
+		if p.distance_to(DEN + Vector2(cos(float(j[0])), sin(float(j[0]))) * float(j[1])) < 0.9 + pad:
+			return true
+	return p.distance_to(DEN_TOTEM_AT) < 0.7 + pad
 
 static func smoothstep(a: float, b: float, x: float) -> float:
 	var t := clampf((x - a) / (b - a), 0.0, 1.0)
