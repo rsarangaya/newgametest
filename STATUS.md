@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.4b The tavern bully: not started.** Next: `/milestone-start M4.4b`.
+**M4.4b The tavern bully: in progress (builder).** Plan in PLANS.md M4.4b.
 
 ## Most recent approved milestone
 
