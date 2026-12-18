@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.3b Goblin den and the E-rank exam: not started.** Next: `/milestone-start M4.3b` (plan it first in PLANS.md).
+**M4.3b Goblin den and the E-rank exam: in progress (builder).** Plan in PLANS.md M4.3b; next `/milestone-qa` on the builder report.
 
 ## Most recent approved milestone
 
@@ -54,7 +54,7 @@ M4.3a Bat cave and goblin scouts (Opus QA approved 2026-12-18 after one fix; all
 
 ## Outstanding tasks
 
-1. M4.3b (plan and build).
+1. M4.3b (build, then QA).
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 
