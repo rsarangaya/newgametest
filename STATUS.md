@@ -4,15 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.1 Quest engine: built, awaiting Opus QA** (commit 56aa578, not pushed, not deployed). Next session: run `/milestone-qa M4.1`. If approved, `/milestone-complete`, then `/milestone-start M4.2`.
-
-QA started 2026-12-17, not finished. Found so far:
-- Code diff reviewed (quests.gd, player.gd hooks, savegame, settings, monster, loot, guild, interior, items): no blocking issue seen. Not yet reviewed: hud.gd tracker, questview.gd, the screenshots, the `--all` run.
-- [minor, test] `questtest` "items leaving the bag lower it again (checked by the timer)" is timing-sensitive: failed 3 runs in a row, then passed 4. It waits 0.7 s of real time for the player's 0.25 s timer; under load the timer may not fire. Fix: call `Quests.tick(p)` directly or wait for frames, not seconds.
+**M4.2 Guild board and first F-rank jobs: not started.** Next session: `/milestone-start M4.2`.
 
 ## Most recent approved milestone
 
-Phase 3, church (commit dfb7326, deployed `docs/index-35e9a68.pck`, pushed to newgame main). Approved under the old review process.
+M4.1 Quest engine (code 56aa578 and the QA-fix commit after it; Opus QA approved 2026-12-17; deployed and pushed to newgame main).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -21,7 +17,7 @@ Phase 3, church (commit dfb7326, deployed `docs/index-35e9a68.pck`, pushed to ne
 - **Classes:** Wanderer start, guild registration with the appraisal crystal and guild card, 6 first classes, 12 upgrades, 12 masters (promotion at the receptionist by class level), three arts per class, magic tiers 1-6 with circles and chants, bows and staffs aimed with the mouse, the Tamer's partner and whip.
 - **Gear:** bag, unlimited Item Box, loot drops, equipment slots, armour shown on the body, quick-use item.
 - **Town services:** enterable guild hall, Aldwick Goods, The Sleeping Slime inn (rest and save), Ironhand Smithy, Church of the Dawn; shops (buy, sell, buy back), smith upgrades +1 to +5, church healing and stat respec.
-- **UI:** title and pause menus, options with rebindable keys, save/load, HUD (skill circles, player and target frames, parchment minimap, system-message feed), full map on M, status window, quest tracker and quest log (M4.1, not yet approved).
+- **UI:** title and pause menus, options with rebindable keys, save/load, HUD (skill circles, player and target frames, parchment minimap, system-message feed), full map on M, status window, quest tracker (top left, up to 3 tracked) and quest log on J (M4.1).
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
 
 ## Current implementation state
@@ -37,6 +33,8 @@ Phase 3, church (commit dfb7326, deployed `docs/index-35e9a68.pck`, pushed to ne
 - The round shield +5 overtakes the next shop shield.
 - UAL2 free tier has no dagger or unarmed combo clips; some classes reuse sword swings.
 - The web build is 15 to 20 fps on Intel UHD integrated graphics (GPU-bound); fine on a dedicated card.
+- The message feed stacks one "Quest updated" box per kill or pickup with no cap (7 boxes reach mid-screen); fix in M4.2.
+- Flaky test (passes on rerun): tamertest "monsters can hurt the partner" (once in `--all`, 2026-12-17).
 - Godot prints a harmless "Attempt to disconnect a nonexistent connection ... skeleton_updated" on quit.
 
 ## Performance considerations
@@ -49,7 +47,7 @@ Phase 3, church (commit dfb7326, deployed `docs/index-35e9a68.pck`, pushed to ne
 
 ## Outstanding tasks
 
-1. QA M4.1, then M4.2 (PLANS.md).
+1. M4.2 (PLANS.md).
 2. Ask the owner how the Phase 3 prices feel.
 3. Backlog in PLANS.md.
 

@@ -167,7 +167,8 @@ static func accept(pl, id: String) -> String:
 	var p: Array = []
 	for o in objectives(id):
 		p.append(0)
-	pl.quests.active[id] = {"progress": p, "track": true}
+	# a new quest is tracked unless the tracker is already full
+	pl.quests.active[id] = {"progress": p, "track": track_count(pl.quests) < TRACK_MAX}
 	_changed(pl)
 	pl.system("Quest accepted: %s" % title(id))
 	check_bag(pl, true)
@@ -181,8 +182,19 @@ static func abandon(pl, id: String) -> bool:
 	pl.system("Quest abandoned: %s" % title(id))
 	return true
 
+static func track_count(q: Dictionary) -> int:
+	var n := 0
+	for id in q.active:
+		if bool(q.active[id].track):
+			n += 1
+	return n
+
+# turning tracking on is refused (with a message) when TRACK_MAX quests are tracked already
 static func set_track(pl, id: String, on: bool) -> void:
 	if is_active(pl.quests, id) and bool(pl.quests.active[id].track) != on:
+		if on and track_count(pl.quests) >= TRACK_MAX:
+			pl.system("You can track up to %d quests" % TRACK_MAX)
+			return
 		pl.quests.active[id].track = on
 		_changed(pl)
 

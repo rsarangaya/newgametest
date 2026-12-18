@@ -25,7 +25,7 @@ Full phase contents: DESIGN.md "Roadmap: full contents of each phase".
 
 Design: DESIGN.md "Quests", "Adventurer ranks (F, E, D, C, B, A, S)", "Classes" (promotion).
 
-### M4.1 Quest engine: built 2026-12-17, awaiting Opus QA
+### M4.1 Quest engine: done 2026-12-17, approved
 
 Files: `quests.gd` (data, rules), `questview.gd` (J window), player.gd, hud.gd, savegame.gd, monster.gd, loot.gd, guild.gd, interior.gd.
 
@@ -35,7 +35,7 @@ Acceptance criteria:
 - Saves and old saves load (version stays 8).
 - Tests: questtest 0 fail; quick regression set 0 fail; questshots readable at 1280x720 and 1920x1080 with no overlap with the minimap, target frame or message feed.
 
-QA must still do: diff review, run the regression set itself, look at the questshots pictures, and check the tracker in the real game.
+QA 2026-12-17: fixed the questtest timer flake and a 4th tracked quest hidden from the tracker (now refused with a message). Not verified: the tracker in the real game (nothing gives quests until M4.2), so M4.2 QA checks it.
 
 ### M4.2 Guild board and first F-rank jobs
 
@@ -46,6 +46,7 @@ Requirements:
 - The receptionist turns in finished quests (calls `Quests.complete`), with the system message and a sound.
 - First jobs from DESIGN "Quests" opening chapter 3 to 5: herb gathering (5 healing herbs at the meadow's edge: herb pickups in the world that respawn), slime extermination (5 slimes near the farm fields), delivery (take potions to the farmer: a talk objective plus a turn-in item).
 - Remove the step-1 test quests or turn them into these.
+- Message feed: one "Quest updated" box per kill or pickup stacks with no cap; merge updates for the same quest (or cap the feed) so a fast hunt does not cover the screen.
 - Guild points show on the guild card.
 
 Acceptance criteria:

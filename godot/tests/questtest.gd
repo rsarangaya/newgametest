@@ -149,7 +149,10 @@ func part_herbs() -> void:
 	p.loot._collect({"id": "healing_herb", "n": 2, "warned": false}, true)               # a real pickup
 	check(prog("herbs") == [5] and Quests.ready(p.quests, "herbs"), "a pickup counts at once: 5/5")
 	p.inv.remove("healing_herb", 2)
-	await wait(0.7)
+	# the player's own 0.25 s timer must lower it: wait on frames, with an 8 s limit
+	var t0 := Time.get_ticks_msec()
+	while prog("herbs") != [3] and Time.get_ticks_msec() - t0 < 8000:
+		await process_frame
 	check(prog("herbs") == [3] and not Quests.ready(p.quests, "herbs"), "items leaving the bag lower it again (checked by the timer): %s" % str(prog("herbs")))
 	check(not Quests.complete(p, "herbs").ok, "...and complete refuses")
 	p.inv.add("healing_herb", 9)
@@ -214,6 +217,20 @@ func part_abandon() -> void:
 	Quests.accept(p, "first_steps")
 	Quests.set_track(p, "first_steps", false)
 	check(Quests.tracked(p.quests) == ["slime_farm"], "an untracked quest leaves the tracker list")
+
+func part_track_limit() -> void:
+	fresh()
+	for i in Quests.TRACK_MAX:                                   # stand-ins for tracked quests
+		p.quests.active["fake%d" % i] = {"progress": [], "track": true}
+	check(Quests.accept(p, "slime_farm") == "" and not bool(p.quests.active["slime_farm"].track), "accepting with the tracker full leaves the new quest untracked")
+	p.sys_queue.clear()
+	Quests.set_track(p, "slime_farm", true)
+	check(not bool(p.quests.active["slime_farm"].track) and Quests.track_count(p.quests) == Quests.TRACK_MAX, "tracking a 4th quest is refused")
+	check(p.sys_queue.size() == 1 and "track up to" in str(p.sys_queue[0]), "...and says so: %s" % str(p.sys_queue))
+	check(not Quests.tracked(p.quests).has("slime_farm"), "...so the tracker list and the log agree")
+	Quests.set_track(p, "fake0", false)
+	Quests.set_track(p, "slime_farm", true)
+	check(bool(p.quests.active["slime_farm"].track) and Quests.tracked(p.quests).has("slime_farm"), "a free slot lets it be tracked")
 
 func part_save() -> void:
 	fresh()
@@ -422,6 +439,7 @@ func _run() -> void:
 	await part_steps()
 	part_full_bag()
 	part_abandon()
+	part_track_limit()
 	if _slime != null:
 		_slime.player = p
 		fresh()
