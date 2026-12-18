@@ -15,6 +15,7 @@ For the owner. Claude does not load this file every session; the rules it follow
 | Review a milestone that was built but not approved (STATUS.md says "awaiting Opus QA") | `/milestone-qa M4.1` |
 | Close a milestone that QA approved in this session | `/milestone-complete` |
 | "Just carry on" | `continue` (Claude reads STATUS.md and picks the right one of the above) |
+| A bug, a tweak, a small change, or a list of things you noticed while playing | `/quickfix the herb icon floats` (Claude sizes it: Fix and Small skip the full loop) |
 
 4. **Wait.** The session runs the whole loop without asking you:
    - **Plan (Opus):** reads STATUS.md and that milestone in PLANS.md, writes requirements and acceptance criteria into PLANS.md, briefs the builder.
@@ -22,7 +23,8 @@ For the owner. Claude does not load this file every session; the rules it follow
    - **QA (Opus):** reviews the diff, reruns the tests itself, looks at the screenshots, then says **APPROVED** or **REVISIONS REQUIRED** with a list of issues.
    - **Corrections:** issues go back to the builder; Opus re-checks only the fixes. This repeats until approved.
    - **Complete (Opus, only after APPROVED):** updates STATUS.md and PLANS.md, deploys the web build to `docs/`, commits, pushes to newgametest (`test2` to `main`). The game is live at https://rsarangaya.github.io/newgametest/ about a minute later.
-5. **Read the short report** at the end: what to try in the game, known issues, the next milestone. Then close the session and start a fresh one for the next milestone.
+5. **Read the short report** at the end: what to try in the game, known issues, the next milestone.
+6. **Autopilot:** you do not need to say "continue". After each approved milestone Claude starts a fresh session for the next one by itself (or carries on in the same one if the app does not allow that). It stops only for a real decision, a milestone QA has sent back 3 times, a stuck Godot, or the end of a phase (with a short list of things to play-test). Send a message any time to interrupt; it answers you first, then carries on.
 
 Claude stops and asks only for real decisions: a design choice not written in DESIGN.md or PLANS.md, downloading assets, anything costing money.
 

@@ -59,11 +59,25 @@ Roles: **Opus** (the main session) plans, reviews and approves; **Sonnet** (the 
 4. **Corrections**: send the findings to the builder (SendMessage to the same builder when it still has context), then QA only the corrections.
 5. **Complete** (`/milestone-complete`, only after APPROVED): update STATUS.md, mark the milestone done in PLANS.md, deploy, commit, push, name the next milestone.
 
-Never push or deploy work that has not been approved. Ask the owner only for real decisions (design choices, downloads, money); requirements already written in the docs are not questions.
+Never push or deploy work that has not been reviewed. Ask the owner only for real decisions (design choices, downloads, money); requirements already written in the docs are not questions.
+
+**Sizing:** not everything needs the full loop. Say the size in one line before starting.
+- **Fix** (1-2 files, no new feature) and **Small** (a contained feature or visible change, up to about 5 files): `/quickfix`. The builder changes and tests; Opus reviews the diff and the touched suites; commit, deploy, push.
+- **Milestone** (new systems, save-format changes, more than about 5 files): the full loop above.
+- Size up when a change touches the save format, `player.gd` movement or combat, or grows past its size.
+
+## Autopilot (owner, 2026-12-17: "i dont need to tell you to continue you just do it")
+
+After `/milestone-complete`, carry straight on to the next milestone without being asked:
+1. Start a fresh session for it (start_session, initiation "user_asked" under this standing instruction, context "fresh", use_worktree false, prompt `/milestone-start`, background: "Autopilot: next milestone from PLANS.md, see CLAUDE.md"). Then end this session's turn with the short report.
+2. If the app refuses to start a session, run `/milestone-start` here in the same session instead.
+3. Owner messages come first: answer them, then resume. Play-test reports go through `/quickfix` between milestones.
+
+Stop and ask the owner only when: a real decision is needed (design not in DESIGN.md, downloads, money); QA has sent the same milestone back 3 times; a Godot run hangs; or a phase in the Roadmap is finished (give a short play-test list, then go on to the next phase unless the owner says otherwise).
 
 ## Context economy
 
-- One milestone per session. Start fresh; load STATUS.md, the milestone section of PLANS.md and the files it touches, nothing else.
+- One milestone per session (quick changes may share one). Start fresh; load STATUS.md, the milestone section of PLANS.md and the files it touches, nothing else.
 - Use `git diff`/`git diff --stat` to focus reviews; grep before reading; read line ranges of big files.
 - Keep STATUS.md short: replace lines, do not append logs. Small edits to docs, not rewrites.
 - Short replies and short reports; no repeating finished analysis.
