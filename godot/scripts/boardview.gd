@@ -59,7 +59,7 @@ func ids() -> Array:
 	if r == "":
 		return out
 	var q: Dictionary = _pl().quests
-	var avail := Quests.board(q, r, int(_pl().guild.get("points", 0)))
+	var avail := Quests.board(q, r, int(_pl().guild.get("points", 0)), Quests.player_ctx(_pl()))
 	for id in Quests.DEFS:
 		if avail.has(id) or (Quests.is_active(q, str(id)) and Quests.rank_n(str(Quests.def(id).get("rank", "F"))) <= Quests.rank_n(r) + 1):
 			out.append(str(id))
@@ -232,6 +232,8 @@ func _page(page: Control, q: Dictionary) -> void:
 	_lbl(page, "Rank %s     Given by: %s%s" % [d.get("rank", "F"), d.get("giver", "?"), "     Repeatable" if bool(d.get("repeatable", false)) else ""], 13.0, Color(0.7, 0.78, 0.95), null, true)
 	if d.has("exam"):
 		_lbl(page, "Rank-up exam: pass it and you become rank %s." % str(d.exam), 14.0, GOLD, null, true)
+	elif d.has("trial"):
+		_lbl(page, "Class trial: pass it to unlock your class upgrade.", 14.0, GOLD, null, true)
 	elif Quests.above_rank(sel, rank()):
 		_lbl(page, "Warning: this job is above your rank. It will be dangerous.", 14.0, Color(1.0, 0.45, 0.4), null, true)
 	_lbl(page, str(d.get("desc", "")), 15.0, Color(0.95, 0.93, 0.85), null, true)

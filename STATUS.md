@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.4a Rank badge, promotion gates and the class trial: in progress (builder).** Then M4.4b (tavern bully).
+**M4.4b The tavern bully: not started.** Next: `/milestone-start M4.4b`.
 
 ## Most recent approved milestone
 
-M4.3b Goblin den and the E-rank exam (Opus QA approved 2026-12-18 after one round of visual fixes; all suites pass; deployed and pushed to newgame main).
+M4.4a Rank badge, promotion gates and the class trial (Opus QA approved 2026-12-18 first time; all 19 suites pass; deployed and pushed to newgame main).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -21,13 +21,14 @@ M4.3b Goblin den and the E-rank exam (Opus QA approved 2026-12-18 after one roun
 - **Quests (M4.2):** quest board window in the guild hall (`boardview.gd`), turn-in at the receptionist, opening chapter jobs Healing Herbs (8 herb plants west of the fields, regrow 60 s), Slimes in the Fields, A Delivery for the Farm (outdoor farmer, `farm.gd`); rank rule (own rank and one above).
 - **Cave and scouts (M4.3a):** the cave east of town opens when "Squeaks in the Cave" is taken (rats and bats in a 20 m chamber); "Goblin Scouts" on the east road; the scouts turn-in reveals the Goblin Den. Chapter points total 100.
 - **Den and E-rank exam (M4.3b):** Goblin Den palisade at World.DEN (118,-104), north-east hills (5 den goblins, a goblin chief boss), on the map once the scouts are done; `exam_e` on the board at 100+ points; the examiner (`examiner.gd`) waits at the gate and follows inside; turn-in raises the rank F -> E (card shows it).
+- **Ranks in the UI (M4.4a):** rank badge on the player frame, status line "Rank E Apprentice    Guild points 120 / 400 to D"; class upgrades need class level 20 + rank D + the class trial `trial_adv` (yeti), masters level 40 + rank B; the upgrade window ticks each requirement; guild-hall, inn and Aldwick Goods NPCs speak by rank.
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
 
 ## Current implementation state
 
-- Quests: `herbs` -> `slime_farm` -> `delivery` -> `cave_rats` -> `goblin_scouts` -> `exam_e` (prereq chain; quests may carry `reveal`, `min_points`, `exam`, reward `rank_up`; `can_accept`/`board` take the player points); objective types kill, collect, talk, reach, deliver; quests may carry a `mark` (map badge). `Quests.DEFS` is a static var (tests inject quests).
+- Quests: `herbs` -> `slime_farm` -> `delivery` -> `cave_rats` -> `goblin_scouts` -> `exam_e` (prereq chain; quests may carry `reveal`, `min_points`, `exam`, reward `rank_up`; `can_accept`/`board` take the player points and a class context from `Quests.player_ctx`; `min_rank`, `min_class_level`, `tier`, `trial` fields); objective types kill, collect, talk, reach, deliver; quests may carry a `mark` (map badge). `Quests.DEFS` is a static var (tests inject quests).
 - Rank is enforced at accept (unregistered refused; one rank above allowed with a warning). Collect objectives count the bag only. Loot and herbs share the interact key: the nearer wins (`prompt_d` in loot.gd and farm.gd, read one frame late).
 - Cave: terrain has a hole at the mouth (world.gd cave_pit/cave_hole, a concave collision patch in level.gd); open state derived from quests (main.gd _sync_cave; a close waits until the player is outside). CAMPS entries: kind, centre, count, then optional floor y (null = ground), gate ("cave" / "den", main.gd `_camp_open`), spawn ring. The feed is held (hidden, timers frozen) while the guild desk is open.
 - Save format version 8; newer keys (`spent`, `respecs`, `quests`) are optional.
@@ -41,6 +42,8 @@ M4.3b Goblin den and the E-rank exam (Opus QA approved 2026-12-18 after one roun
 - The web build is 15 to 20 fps on Intel UHD integrated graphics (GPU-bound); fine on a dedicated card.
 - Farmer says "Bring it to me" for plural items (quests.gd on_talk); the unregistered board window is a large empty panel (cosmetic).
 - Flaky test (passes on rerun): chapter2test "3 goblin scouts at their camp" (wander radius vs its 8 m limit, once 2026-12-18).
+- Rank D is not reachable yet (needs M4.5 points and the D exam), so no one can take the first class upgrade until then; classes upgraded in old saves stay.
+- rankshots.gd shot 3 "frame_E_points" is captured before the rank redraw (shows F); the Tamer partner frame can show HP above max (164 / 163).
 - Den goblins killed before talking to the examiner still count for the exam; the den fire and skulls are simple shapes (visual polish).
 - Flaky test (passes on rerun): tamertest "monsters can hurt the partner" (once in `--all`, 2026-12-17).
 - wolf.glb holds a stray Icosphere (~2 units) that may inflate its bounds; the bite reuses the Gallop clip at 2.2x (not viewed).
@@ -57,7 +60,7 @@ M4.3b Goblin den and the E-rank exam (Opus QA approved 2026-12-18 after one roun
 
 ## Outstanding tasks
 
-1. M4.4 (plan and build).
+1. M4.4b (plan and build), then M4.5 (with the D-rank exam).
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

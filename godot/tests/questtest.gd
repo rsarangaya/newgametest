@@ -4,6 +4,7 @@ extends SceneTree
 # reward, abandoning, the places and the bag re-checked on a timer, a save and reload in the middle of quests, an old save with no quests, and a
 # fuzz of random events against invariants and a shadow count. Part 2 is the HUD: the tracker, the map target, the J window with real keys.
 # Run: godot --path godot -s res://tests/questtest.gd -- <dir>
+const Classes := preload("res://scripts/classes.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Items := preload("res://scripts/items.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
@@ -598,6 +599,50 @@ func part_exam() -> void:
 	check(far_ok, "the den is 40 m or more from every other camp, the ruins and the cave")
 
 # the deliver objective
+# the class trial (M4.4a): min_rank, min_class_level and tier on can_accept and the board, then the yeti kill and the turn-in
+func part_trial() -> void:
+	var tr: Dictionary = Quests.def("trial_adv")
+	check(Quests.title("trial_adv") == "Class Trial: Proof of Strength" and tr.giver == "The guild" and tr.rank == "D" and not tr.repeatable and tr.min_rank == "D" and tr.min_class_level == 20 and tr.tier == 1, "trial_adv: data (rank D, min rank D, class level 20, tier 1, one time)")
+	check(int(tr.reward.gold) == 300 and int(tr.reward.xp) == 400 and int(tr.reward.points) == 30 and not tr.reward.has("rank_up"), "trial_adv: 300 G, 400 XP, 30 points, no rank up")
+	var os: Array = Quests.objectives("trial_adv")
+	check(os.size() == 1 and os[0].kind == "yeti" and os[0].n == 1 and Vector2(tr.mark).distance_to(Vector2(-60, 168)) < 1.0, "trial_adv: one yeti, marked at its camp")
+	var ok := {"class_level": 20, "tier": 1}
+	fresh()
+	check(Quests.can_accept(p.quests, "trial_adv", "D", 0, ok) == "", "rank D, class level 20, tier 1: allowed")
+	check(Quests.board(p.quests, "D", 0, ok).has("trial_adv"), "...and on the board")
+	check(Quests.can_accept(p.quests, "trial_adv", "E", 0, ok) == "The trial is for rank D adventurers.", "rank E (one above allowed for other jobs): refused for the trial (%s)" % Quests.can_accept(p.quests, "trial_adv", "E", 0, ok))
+	check(Quests.can_accept(p.quests, "trial_adv", "F", 0, ok) == "The trial is for rank D adventurers.", "rank F: the same reason")
+	check(not Quests.board(p.quests, "E", 0, ok).has("trial_adv") and not Quests.board(p.quests, "F", 0, ok).has("trial_adv"), "below D the board hides it")
+	check(Quests.can_accept(p.quests, "trial_adv", "C", 0, ok) == "", "rank C: allowed")
+	check(Quests.can_accept(p.quests, "trial_adv", "D", 0, {"class_level": 19, "tier": 1}) == "The trial needs class level 20.", "class level 19: refused with the reason")
+	check(not Quests.board(p.quests, "D", 0, {"class_level": 19, "tier": 1}).has("trial_adv"), "...hidden on the board")
+	for t in [0, 2, 3]:
+		check(Quests.can_accept(p.quests, "trial_adv", "D", 0, {"class_level": 20, "tier": t}) != "" and not Quests.board(p.quests, "D", 0, {"class_level": 20, "tier": t}).has("trial_adv"), "tier %d class: refused and hidden" % t)
+	check(Quests.can_accept(p.quests, "trial_adv", "D") == "" and Quests.can_accept(p.quests, "trial_adv", "D", 0) == "", "(no context given: the class rules are not checked)")
+	check(Quests.can_accept(p.quests, "trial_adv", "") != "" and Quests.can_accept(p.quests, "herbs", "F", 0, {"class_level": 1, "tier": 0}) == "", "unregistered refused; other quests ignore the class context")
+	# a real player: accept, the yeti, the turn-in
+	p.stats.set_class("swordsman")
+	p.stats.class_levels.swordsman.lv = 19
+	p.guild["rank"] = "D"
+	check(Quests.accept(p, "trial_adv") == "The trial needs class level 20." and not Quests.is_active(p.quests, "trial_adv"), "accept at class level 19 is refused")
+	p.stats.class_levels.swordsman.lv = 20
+	p.guild["rank"] = "E"
+	check(Quests.accept(p, "trial_adv") == "The trial is for rank D adventurers.", "accept at rank E is refused")
+	p.guild["rank"] = "D"
+	check(Quests.accept(p, "trial_adv") == "" and Quests.is_active(p.quests, "trial_adv"), "rank D, class level 20: taken")
+	kills("wolf", 2)
+	check(prog("trial_adv") == [0], "other kills do not count")
+	kills("yeti", 1)
+	check(Quests.ready(p.quests, "trial_adv"), "the yeti defeated: ready")
+	var up0: String = Classes.unmet_requirement("swordsman", 20, "D", p.quests)
+	check(up0 != "", "before the turn-in the upgrade is still closed (%s)" % up0)
+	p.sys_queue.clear()
+	var pt0 := pts()
+	check(bool(Quests.complete(p, "trial_adv").ok) and pts() == pt0 + 30 and p.guild.rank == "D" and p.money == 300, "turned in: +30 points, 300 G, rank unchanged")
+	check(Classes.unmet_requirement("swordsman", 20, "D", p.quests) == "", "...and the upgrade requirements are all met")
+	check(Quests.can_accept(p.quests, "trial_adv", "D", 0, ok) == "You have done that one.", "the trial cannot be taken twice")
+	p.stats.set_class("wanderer")
+
 func part_deliver() -> void:
 	fresh()
 	p.quests.done["herbs"] = 1
@@ -779,6 +824,7 @@ func _run() -> void:
 	part_rules()
 	part_chapter2()
 	part_exam()
+	part_trial()
 	part_deliver()
 	if _slime != null:
 		_slime.player = p

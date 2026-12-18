@@ -23,6 +23,7 @@ const QuestView := preload("res://scripts/questview.gd")
 const BoardView := preload("res://scripts/boardview.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Items := preload("res://scripts/items.gd")
+const Guild := preload("res://scripts/guild.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
 const Settings := preload("res://scripts/settings.gd")
@@ -128,6 +129,10 @@ var hover: Dictionary = {}
 var slot_info: Array = []                 # per skill circle, as last drawn: {id, icon, cd, sweep, dim, locked} (tests read it)
 var partner_shown := false                # the Tamer's partner frame is on screen
 var partner_rect := Rect2()               # where it is (tests read it)
+var rank_badge_rect := Rect2()            # the guild rank badge on the player frame (empty when not registered; tests read it)
+var stat_badge_rect := Rect2()            # the unspent stat points badge on the portrait (empty when none)
+const RANK_COLORS := {"F": Color(0.55, 0.45, 0.35), "E": Color(0.35, 0.7, 0.35), "D": Color(0.3, 0.55, 0.95), "C": Color(0.65, 0.4, 0.9),
+	"B": Color(0.82, 0.86, 0.92), "A": Color(1.0, 0.8, 0.25), "S": Color(0.95, 0.4, 0.2)}
 var target_shown := false                 # the target frame is on screen
 var target_name := ""
 var pulses := {}                          # art id -> seconds left of the "ready" flash
@@ -923,8 +928,20 @@ func _draw_frame(vs: Vector2) -> void:
 	var pc := o + Vector2(40.0, 52.0) * u
 	_disc(pc, 38.0 * u, col, Color(GOLD.r, GOLD.g, GOLD.b, 0.9), 2.5 * u)
 	_icon(pc, Icons.emblem(cls), 46.0 * u)
+	rank_badge_rect = Rect2()
+	stat_badge_rect = Rect2()
+	if player.guild.has("rank"):                                          # registered: the guild rank, a disc at the portrait's bottom left (the stat badge is bottom right)
+		var rk := str(player.guild.rank)
+		var rc := pc + Vector2(-28.0, 28.0) * u
+		var rcol: Color = RANK_COLORS.get(rk, RANK_COLORS.F)
+		cv.draw_circle(rc, 12.0 * u, Color(0.1, 0.07, 0.02))
+		cv.draw_circle(rc, 11.0 * u, GOLD)
+		cv.draw_circle(rc, 8.8 * u, rcol)
+		_tc(rc.x, rc.y + 5.0 * u, rk, 13.0 * u, Color(1, 1, 1) if rk != "B" and rk != "A" else Color(0.15, 0.08, 0.0), font_head)
+		rank_badge_rect = Rect2(rc - Vector2(12.0, 12.0) * u, Vector2(24.0, 24.0) * u)
 	if st.points > 0:                                                     # unspent stat points: a gold badge on the portrait
 		var bc := pc + Vector2(28.0, 28.0) * u
+		stat_badge_rect = Rect2(bc - Vector2(11.0, 11.0) * u, Vector2(22.0, 22.0) * u)
 		cv.draw_circle(bc, 11.0 * u, Color(0.1, 0.07, 0.02))
 		cv.draw_circle(bc, 9.5 * u, GOLD)
 		_tc(bc.x, bc.y + 4.2 * u, "+%d" % mini(st.points, 99), 11.5 * u, Color(0.15, 0.08, 0.0), font)
@@ -1601,12 +1618,23 @@ func _build_status() -> void:
 		stat_rows[k] = [l, b]
 	status_box.visible = false
 
+# "Rank E Apprentice    Guild points 120 / 400 to D" (at S: no "to" part)
+func _rank_line(gd: Dictionary) -> String:
+	var rk := str(gd.rank)
+	var pts := int(gd.get("points", 0))
+	var nxt: int = Quests.rank_n(rk) + 1
+	var s := "Rank %s %s    Guild points %d" % [rk, Guild.RANKS.get(rk, ""), pts]
+	if nxt >= 1 and nxt < Quests.RANKS.size():
+		var nr: String = Quests.RANKS[nxt]
+		s += " / %d to %s" % [int(Quests.RANK_POINTS[nr]), nr]
+	return s
+
 func _update_status() -> void:
 	var st = player.stats
 	var ci: Dictionary = st.info()
 	status_title.text = "STATUS    Lv %d    %s" % [st.level, ci.get("name", "")] + (" (class Lv %d)" % st.class_level() if ci.get("tier", 0) > 0 else "")
 	var gd: Dictionary = player.guild
-	var card_line := ("Guild rank %s    %s\n" % [gd.rank, gd.get("name", "")]) if gd.has("rank") else "Not registered: see the receptionist at the Adventurer's Guild\n"
+	var card_line := (_rank_line(gd) + "\n") if gd.has("rank") else "Not registered: see the receptionist at the Adventurer's Guild\n"
 	var gl := ""                                                    # what the gear adds, when it adds anything
 	var gparts: Array = []
 	for e in [["attack", st.weapon_atk], ["magic", st.gear_matk], ["defence", st.armor], ["magic defence", st.gear_mdef]]:

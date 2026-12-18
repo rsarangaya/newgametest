@@ -11,6 +11,7 @@ extends RefCounted
 const Items := preload("res://scripts/items.gd")
 const Inventory := preload("res://scripts/inventory.gd")
 const RANKS := ["F", "E", "D", "C", "B", "A", "S"]
+const RANK_POINTS := {"E": 100, "D": 400, "C": 1200, "B": 3000, "A": 7000}   # guild points that qualify for each rank (DESIGN "Adventurer ranks"); S has none
 const TRACK_MAX := 3                  # quests the HUD tracker shows at once
 
 # the opening chapter (M4.2): each job needs the one before it. `mark` is the place the map and compass point at while the quest is not finished.
@@ -43,6 +44,13 @@ static var DEFS := {                                # a var, not a const, so a t
 		"desc": "The scouts' map leads to a goblin den in the north-eastern hills. An examiner will meet you at its gate and watch you clear it: five den goblins and their chief. Dying only sends you back to town; what you have defeated stays counted.",
 		"objectives": [{"type": "talk", "npc": "examiner"}, {"type": "kill", "kind": "den_goblin", "n": 5}, {"type": "kill", "kind": "goblin_chief", "n": 1}],
 		"reward": {"gold": 150, "xp": 200, "points": 20, "items": [], "rank_up": "E"}},
+	# M4.4a: the class trial (the promotion gate of the first upgrade, classes.gd ADVANCED_REQ). `trial`: the board shows the gold line;
+	# `min_rank` hard floor; `min_class_level`; `tier`: the current class tier. Taken once, its completion is the key `trial_adv` in quests.done.
+	"trial_adv": {"title": "Class Trial: Proof of Strength", "giver": "The guild", "rank": "D", "repeatable": false, "mark": Vector2(-60.0, 168.0),
+		"trial": true, "min_rank": "D", "min_class_level": 20, "tier": 1,
+		"desc": "Before the guild lets you walk a higher path, it wants proof. A yeti has taken the southern meadow: defeat it alone, and come back.",
+		"objectives": [{"type": "kill", "kind": "yeti", "n": 1}],
+		"reward": {"gold": 300, "xp": 400, "points": 30, "items": []}},
 }
 
 # ---------- the data ----------
@@ -127,9 +135,14 @@ static func rank_n(r: String) -> int:
 # "" when the quest can be taken now, else why not. `rank` is the player's guild rank: "" = not registered (refused); null = no rank rules (engine tests).
 # A quest one rank above yours is allowed (the board warns), more than that is refused.
 # `points` (the player's guild points; null = not checked) must reach the quest's "min_points".
-static func can_accept(q: Dictionary, id: String, rank = null, points = null) -> String:
+# `ctx` ({"class_level", "tier"} from player_ctx; null = not checked) feeds the class rules "min_class_level" and "tier".
+# "min_rank" is a hard floor (no one-above allowance); the board hides what a player cannot take on those rules.
+static func can_accept(q: Dictionary, id: String, rank = null, points = null, ctx = null) -> String:
 	if not has(id):
 		return "No such quest."
+	var who := "The trial" if bool(def(id).get("trial", false)) else "That job"
+	if rank != null and def(id).has("min_rank") and str(rank) != "" and rank_n(str(rank)) < rank_n(str(def(id).min_rank)):
+		return "%s is for rank %s adventurers." % [who, def(id).min_rank]
 	if rank != null:
 		if str(rank) == "":
 			return "Register at the guild first."
@@ -144,16 +157,25 @@ static func can_accept(q: Dictionary, id: String, rank = null, points = null) ->
 		return "You are not ready for that one yet."
 	if points != null and int(points) < int(def(id).get("min_points", 0)):
 		return "You need %d guild points for the exam." % int(def(id).min_points)
+	if ctx != null:
+		if int(ctx.get("class_level", 0)) < int(def(id).get("min_class_level", 0)):
+			return "%s needs class level %d." % [who, int(def(id).min_class_level)]
+		if def(id).has("tier") and int(ctx.get("tier", 0)) != int(def(id).tier):
+			return "%s is not for your class." % who
 	return ""
+
+# the player facts the class rules of a quest need
+static func player_ctx(pl) -> Dictionary:
+	return {"class_level": pl.stats.class_level(), "tier": int(pl.stats.info().get("tier", 0))}
 
 # what the guild board offers a player of this rank: quests of his rank and one above, whose prerequisite is done, that are not taken
 # (and, unless repeatable, not finished). Empty when not registered ("").
-static func board(q: Dictionary, rank: String, points = null) -> Array:
+static func board(q: Dictionary, rank: String, points = null, ctx = null) -> Array:
 	var out: Array = []
 	if rank == "":
 		return out
 	for id in DEFS:
-		if can_accept(q, str(id), rank, points) == "" and rank_n(str(DEFS[id].get("rank", "F"))) <= rank_n(rank) + 1:
+		if can_accept(q, str(id), rank, points, ctx) == "" and rank_n(str(DEFS[id].get("rank", "F"))) <= rank_n(rank) + 1:
 			out.append(str(id))
 	return out
 
@@ -208,7 +230,7 @@ static func sanitize(d) -> Dictionary:
 
 # takes the quest; returns "" or why not. A collect objective starts at what the bag holds.
 static func accept(pl, id: String) -> String:
-	var why := can_accept(pl.quests, id, str(pl.guild.get("rank", "")), int(pl.guild.get("points", 0)))
+	var why := can_accept(pl.quests, id, str(pl.guild.get("rank", "")), int(pl.guild.get("points", 0)), player_ctx(pl))
 	if why != "":
 		return why
 	var p: Array = []

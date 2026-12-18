@@ -22,7 +22,7 @@ var loop_clip := ""               # held while standing still: "Sitting_Idle", "
 var weapon_model = null            # something in the right hand (character.gd), shown while `combat` is on: the smith's hammer
 var combat := false
 var title := ""                   # shown in the talk prompt ("the innkeeper"); empty = not someone you talk to
-var lines: Array = []
+var lines = []                    # Array of lines, or (M4.4a) a Dictionary keyed by the player's guild rank letter with a "default" entry
 var line_i := 0
 var path: Array = []              # walk between these points (global), waiting a little at each
 var path_i := 0
@@ -66,11 +66,18 @@ func speak(text: String, secs := 3.5) -> void:
 	say.text = text
 	say_t = secs
 
+# the line set for a player of this guild rank ("" = not registered): an Array as it is, a Dictionary by rank with "default" as the fallback
+func lines_for(rank: String) -> Array:
+	if lines is Dictionary:
+		return lines.get(rank, lines.get("default", []))
+	return lines
+
 # the next of its own lines, in order
-func talk() -> void:
-	if lines.is_empty():
+func talk(rank := "") -> void:
+	var ls: Array = lines_for(rank)
+	if ls.is_empty():
 		return
-	speak(lines[line_i % lines.size()], 4.5)
+	speak(ls[line_i % ls.size()], 4.5)
 	line_i += 1
 	if loop_clip == "" and path.is_empty():
 		act("talk")

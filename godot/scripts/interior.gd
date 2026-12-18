@@ -231,7 +231,7 @@ func _light(r: Dictionary, at: Vector3, col: Color, energy: float, rng: float, f
 	r.node.add_child(o)
 	r.lights.append([o, energy, flicker])
 
-func _person(r: Dictionary, model: String, at: Vector3, look: Vector3, clip := "", title := "", lines: Array = [], solid := true) -> Node3D:
+func _person(r: Dictionary, model: String, at: Vector3, look: Vector3, clip := "", title := "", lines = [], solid := true) -> Node3D:
 	var s := Standee.new()
 	r.node.add_child(s)
 	s.setup(model, r.node.to_global(at), r.node.to_global(look))
@@ -267,7 +267,7 @@ func _table(r: Dictionary, at: Vector3, round := true) -> void:
 func _stool(r: Dictionary, at: Vector3) -> void:
 	_cyl(r.node, at + Vector3.UP * 0.23, 0.22, 0.46, _mat("wood_dark"), null, 10)
 
-func _seat(r: Dictionary, model: String, table: Vector3, ang: float, clip: String, lines: Array) -> void:
+func _seat(r: Dictionary, model: String, table: Vector3, ang: float, clip: String, lines) -> void:
 	var at := table + Vector3(sin(ang), 0, cos(ang)) * 1.05
 	_stool(r, at)
 	_person(r, model, at, table, clip, "", lines)
@@ -380,15 +380,26 @@ func _guild_hall(r: Dictionary, W: float, H: float, D: float) -> void:
 	for k in 4:
 		_box(n, Vector3(-hw + 0.5, 1.15, -hd + 2.2 + k * 0.5), Vector3(0.05, 1.6, 0.1), Basis(Vector3.RIGHT, 0.1), _mat("steel"), null)
 	_seat_table(r, Vector3(-3.6, 0, -2.2), ["folk_hunter", "folk_scout"],
-		[["The yeti up north? Level 10, they say. Don't even think about it.", "Slimes shrug off blunt hits. Use a blade on them."],
-		["Wolves hunt in packs. Rookies always forget that.", "I made rank E last week. That goblin den nearly had me."]])
-	_seat_table(r, Vector3(3.8, 0, -2.6), ["folk_ranger"], [["The receptionist remembers everyone's grade. Scary, right?", "I'm saving up for a real bow."]])
+		[_ranked(["The yeti up north? Level 10, they say. Don't even think about it.", "Slimes shrug off blunt hits. Use a blade on them."],
+			["Another fresh Novice? Mind the slimes.", "Rank F, huh? Stay off the yeti's meadow."],
+			["Rank E already? Not bad. The den toughens a person.", "Mind the yeti still. It's no goblin."]),
+		_ranked(["Wolves hunt in packs. Rookies always forget that.", "I made rank E last week. That goblin den nearly had me."],
+			["Wolves hunt in packs, kid. Bring a friend.", "Rookies like you last a week, tops. Prove me wrong."],
+			["You cleared the den? Then you're no rookie. Good work.", "Wolves hunt in packs. You know that by now."])])
+	_seat_table(r, Vector3(3.8, 0, -2.6), ["folk_ranger"],
+		[_ranked(["The receptionist remembers everyone's grade. Scary, right?", "I'm saving up for a real bow."],
+			["A Novice, eh? Everyone starts somewhere. Don't die.", "The receptionist remembers everyone's grade. Even yours."],
+			["An Apprentice! The receptionist will have jobs for you.", "I'm saving up for a real bow. You, you've earned yours."])])
 	# the desk, crystal, receptionist and onlookers (guild.gd), against the back wall
 	guild = Guild.new()
 	guild.top_level = true                                      # its props are placed in world coordinates
 	n.add_child(guild)
 	guild.setup(player, hud, sfx, main.menu.theme_, main.menu.font_head, n.to_global(Vector3(0, 0, hd)), Vector3(0, 0, 1))
 	hud.modal = guild
+
+# lines by guild rank (M4.4a): F teases the novice, E respects the apprentice, `default` is for everyone else (and the unregistered)
+func _ranked(default: Array, f: Array, e: Array) -> Dictionary:
+	return {"default": default, "F": f, "E": e}
 
 func _seat_table(r: Dictionary, at: Vector3, models: Array, lines: Array) -> void:
 	_table(r, at)
@@ -419,7 +430,7 @@ func _shop(r: Dictionary, W: float, H: float, D: float) -> void:
 	_light(r, Vector3(0, H - 0.8, 0.0), Color(1.0, 0.88, 0.65), 1.5, 10.0)
 	_light(r, Vector3(0, H - 0.8, hd - 2.0), Color(1.0, 0.88, 0.65), 0.9, 6.0)
 	_box(n, Vector3(0, H - 0.6, 0.0), Vector3(0.3, 0.3, 0.3), I, _mat("lamp"), null)
-	_person(r, "folk_farmer", Vector3(0.6, 0, hd - 1.2), Vector3(0, 0, -hd), "", Shops.SHOPS.aldwick_goods.keeper, Shops.SHOPS.aldwick_goods.lines)
+	_person(r, "folk_farmer", Vector3(0.6, 0, hd - 1.2), Vector3(0, 0, -hd), "", Shops.SHOPS.aldwick_goods.keeper, Shops.line_set("aldwick_goods"))
 	r.people[-1].set_meta("shop", "aldwick_goods")                    # E opens the shop window (shopview.gd)
 	_walker(r, "folk_weaver", [Vector3(-hw + 1.6, 0, 1.5), Vector3(-hw + 1.6, 0, -1.2), Vector3(-1.0, 0, hd - 3.0), Vector3(hw - 1.6, 0, 0.5)],
 		"the old lady", ["These prices! In my day a loaf was two coppers.", "Are you one of those adventurers? Do be careful, dear."]).body.gait = "elderly"
@@ -448,10 +459,21 @@ func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
 	_box(n, Vector3(-1.0, 0.01, hd - 2.4), Vector3(2.6, 0.02, 1.6), I, _mat("rug"), null)
 	_person(r, "folk_elder", Vector3(hw - 1.2, 0, 0.0), Vector3(hw - 4.0, 0, 0.0), "", "the innkeeper", [])
 	r.people[-1].set_meta("rest", true)
-	_person(r, "folk_labourer", Vector3(hw - 3.0, 0, 2.6), Vector3(hw - 2.0, 0, 2.6), "Consume", "the drinker", ["Another round! ...Put it on my tab.", "Adventuring's thirsty work. So I hear."])
+	_person(r, "folk_labourer", Vector3(hw - 3.0, 0, 2.6), Vector3(hw - 2.0, 0, 2.6), "Consume", "the drinker",
+		_ranked(["Another round! ...Put it on my tab.", "Adventuring's thirsty work. So I hear."],
+			["A Novice at the bar? Drink milk, kid. The slimes are watching.", "Another round! ...Not for you, Novice."],
+			["An Apprentice! Have one on me.", "Adventuring's thirsty work. You've earned the rest."]))
 	_seat_table(r, Vector3(-3.6, 0, -1.6), ["folk_labourer", "folk_hunter"],
-		[["To the new adventurer! ...Whoever that is.", "The stew's good. Don't ask what's in it."], ["They say the guild crystal cracked for someone today."]])
-	_seat_table(r, Vector3(-0.6, 0, 1.3), ["folk_farmer"], [["Ten years of ledgers. Maybe I should become an adventurer."]])
+		[_ranked(["To the new adventurer! ...Whoever that is.", "The stew's good. Don't ask what's in it."],
+			["To the new Novice! May the slimes be gentle.", "Careful, Novice. The stew bites back."],
+			["To the Apprentice who cleared the den!", "The stew's on the house for den-slayers. Almost."]),
+		_ranked(["They say the guild crystal cracked for someone today."],
+			["Rank F? Hah. Come back when you have scars.", "They say the guild crystal cracked for someone today. Not you, Novice."],
+			["Rank E, was it? The whole inn heard about the den.", "They say the guild crystal cracked for someone today."])])
+	_seat_table(r, Vector3(-0.6, 0, 1.3), ["folk_farmer"],
+		[_ranked(["Ten years of ledgers. Maybe I should become an adventurer."],
+			["Ten years of ledgers. Even a Novice has a better story than me."],
+			["Ten years of ledgers. An Apprentice! I'd faint at the den."])])
 	_table(r, Vector3(-3.6, 0, 2.2))
 	_person(r, "folk_baker", Vector3(1.4, 0, hd - 2.0), Vector3(-1.0, 0, hd - 1.0), "Dance", "the dancer", ["La la la~ The fire's warm and the stew's hot!"])
 	_walker(r, "folk_weaver", [Vector3(hw - 3.0, 0, 1.8), Vector3(-2.6, 0, -1.6), Vector3(-0.2, 0, 0.3), Vector3(-2.6, 0, 2.8)], "the barmaid",
@@ -709,6 +731,7 @@ func _talk(s: Node3D) -> void:
 	player.yaw = atan2(-to.x, -to.z)
 	player.play.talks += 1
 	player.quest_talk(str(s.title))
+	var rk := str(player.guild.get("rank", ""))
 	if s.has_meta("rest"):
 		_rest(s)
 		return
@@ -718,11 +741,12 @@ func _talk(s: Node3D) -> void:
 		hud.open_church(greet)
 		return
 	if s.has_meta("shop"):                                          # the shopkeeper and the smith open their window with the next greeting
-		var greet: String = str(s.lines[s.line_i % s.lines.size()])
-		s.talk()
+		var ls: Array = s.lines_for(rk)
+		var greet: String = str(ls[s.line_i % ls.size()])
+		s.talk(rk)
 		hud.open_shop(str(s.get_meta("shop")), greet)
 		return
-	s.talk()
+	s.talk(rk)
 
 func _rest(s: Node3D) -> void:
 	if player.money < REST_COST:

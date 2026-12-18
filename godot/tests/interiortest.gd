@@ -5,6 +5,7 @@ extends SceneTree
 var out := "user://interior"
 var fails := 0
 var main: Node
+const Shops := preload("res://scripts/shops.gd")
 
 func _initialize() -> void:
 	Engine.set_meta("no_capture", true)
@@ -112,6 +113,33 @@ func _run() -> void:
 		await tap(KEY_E)
 		await wait(1.0)
 		check(I.inside == "" and main.level_node.visible and p.global_position.distance_to(b.door_out) < 3.0, "%s: back outside at the door" % b.id)
+	# M4.4a: lines by guild rank (Standee.lines as a Dictionary), an Array stays as it was
+	var drinker = null
+	var old_lady = null
+	var keeper = null
+	for s in I.rooms.inn.people:
+		if s.title == "the drinker":
+			drinker = s
+	for s in I.rooms.shop.people:
+		if s.title == "the old lady":
+			old_lady = s
+		if s.has_meta("shop"):
+			keeper = s
+	check(drinker != null and drinker.lines is Dictionary and drinker.lines.has("default") and drinker.lines.has("F") and drinker.lines.has("E"), "the inn drinker has lines by rank (default, F, E)")
+	var seen := {}
+	for rk in ["F", "E", "", "D"]:
+		drinker.line_i = 0
+		drinker.talk(rk)
+		seen[rk] = drinker.say.text
+	check(seen["F"] in drinker.lines.F and seen["E"] in drinker.lines.E and seen["F"] != seen["E"], "rank F hears the F set, rank E the E set (%s / %s)" % [seen["F"], seen["E"]])
+	check(seen[""] in drinker.lines.default and seen["D"] in drinker.lines.default, "unregistered and rank D hear the default set")
+	check(drinker.lines_for("F") == drinker.lines.F and drinker.lines_for("S") == drinker.lines.default, "lines_for: the rank's set, else default")
+	check(old_lady != null and old_lady.lines is Array and old_lady.lines_for("F") == old_lady.lines, "an Array-lines Standee is unchanged at any rank")
+	old_lady.line_i = 0
+	old_lady.talk("F")
+	check(old_lady.say.text == old_lady.lines[0], "...and speaks its first line at rank F")
+	check(keeper != null and keeper.lines is Dictionary and keeper.lines_for("F")[0] != keeper.lines_for("E")[0] and keeper.lines_for("D") == Shops.SHOPS.aldwick_goods.lines, "the Aldwick keeper: rank_lines for F and E, the shop's own lines otherwise")
+	check(Shops.line_set("ironhand_smithy") is Array, "a shop without rank_lines gives its Array")
 	# the guild desk is inside the hall now
 	check(main.guild_node != null and main.hud_node.modal == main.guild_node, "the guild desk exists (inside the hall)")
 	if had:

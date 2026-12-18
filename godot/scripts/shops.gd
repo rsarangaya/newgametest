@@ -22,6 +22,15 @@ const ASK_RARITY := 2                 # selling this rarity or better asks first
 # Aldwick is the first town: pieces of level 1 to 8, common and uncommon only. Rarer and higher pieces stay drops.
 const ALDWICK := {"max_lv": 8, "max_rar": 1}
 
+# a keeper's greetings by guild rank for Standee.lines: the shop's "lines" are the default, an optional "rank_lines" {rank letter: [lines]} add sets
+static func line_set(id: String):
+	var sh: Dictionary = SHOPS[id]
+	if not sh.has("rank_lines"):
+		return sh.lines
+	var d: Dictionary = (sh.rank_lines as Dictionary).duplicate()
+	d["default"] = sh.lines
+	return d
+
 const SHOPS := {
 	"aldwick_goods": {
 		"title": "Aldwick Goods", "keeper": "the shopkeeper",
@@ -30,6 +39,8 @@ const SHOPS := {
 			"Mind the shelves, and mind your purse."],
 		"replies": {"buy": ["A fine choice!", "Pleasure doing business.", "Thank you kindly."], "sell": ["Fair price, that.", "I'll find a buyer for it.", "Good, good."],
 			"poor": ["Come back when your purse is heavier.", "Not quite enough coin, I'm afraid."], "back": ["Changed your mind? Sensible."]},
+		"rank_lines": {"F": ["A new Novice! Potions are cheap, and you'll need them.", "Rank F? Buy a few potions before the slimes find you."],
+			"E": ["Rank E! A real adventurer. What can I get you?", "The den-slayer! Your custom is welcome."]},
 		"stock": ["potion_hp", "potion_mp", "jerky"],
 		"gear": {"tags": ["cloth", "cloak", "accessory", "staff", "wand", "tome"], "max_lv": ALDWICK.max_lv, "max_rar": ALDWICK.max_rar},
 		"chips": [["All", "all", 44.0], ["Usable", "usable", 66.0], ["Gear", "gear", 54.0]],

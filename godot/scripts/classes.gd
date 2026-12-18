@@ -1,4 +1,5 @@
 extends RefCounted
+const Quests := preload("res://scripts/quests.gd")
 # The class data (PLANS.md "Classes"). New classes are data, not code: stats.gd reads growth, multipliers, proficiency, armour
 # and passive from here; the guild registration (appraisal crystal) reads aptitude from here.
 #
@@ -140,8 +141,9 @@ const MASTERS := {
 	"beast_king": {"name": "Beast King", "from": "beast_lord", "arts": ["Alpha Call", "Primal Fury", "Bond Shield"]},
 	"spirit_caller": {"name": "Spirit Caller", "from": "summoner", "arts": ["Great Spirit", "Spirit Storm", "Possession"]},
 }
-const ADVANCED_REQ := {"level": 20}                    # class level in the tier-1 class (guild rank D and an exam come with quests, Phase 4)
-const MASTER_REQ := {"level": 40}                      # class level in the tier-2 class (rank B and a master trial later)
+# promotion gates (M4.4a): class level, guild rank (letter) and optionally a trial quest that must be done
+const ADVANCED_REQ := {"level": 20, "rank": "D", "trial": "trial_adv"}   # tier 1 -> 2
+const MASTER_REQ := {"level": 40, "rank": "B"}                            # tier 2 -> 3 (its master trial comes with later content)
 # saves from before the tree (2026-12-10): old class ids -> the tier-1 class of their line (levels kept)
 const RENAMED_V3 := {"warrior": "swordsman", "knight": "swordsman", "ranger": "archer", "cleric": "acolyte", "rogue": "thief", "monk": "acolyte"}
 
@@ -209,6 +211,36 @@ static func next_classes(id: String) -> Array:
 	return info(id).get("branches", [])
 static func promote_level(id: String) -> int:
 	return int(ADVANCED_REQ.level) if int(info(id).get("tier", 0)) == 1 else int(MASTER_REQ.level)
+
+# the requirements of the next promotion as rows {"key": "level"|"rank"|"trial", "text", "ok"}; [] when the class has no next step.
+# `rank` is the guild rank letter ("" = unregistered), `quests` the player's quest state ({"done": {id: n}}).
+static func promotion_rows(id: String, class_level: int, rank: String, quests: Dictionary) -> Array:
+	var rows: Array = []
+	if next_classes(id).is_empty():
+		return rows
+	var req: Dictionary = ADVANCED_REQ if int(info(id).get("tier", 0)) == 1 else MASTER_REQ
+	rows.append({"key": "level", "text": "Class level %d (you are %d)" % [int(req.level), class_level], "ok": class_level >= int(req.level)})
+	if req.has("rank"):
+		var rn: int = Quests.rank_n(rank)
+		rows.append({"key": "rank", "text": "Guild rank %s or higher" % req.rank, "ok": rn >= 0 and rn >= Quests.rank_n(str(req.rank))})
+	if req.has("trial"):
+		rows.append({"key": "trial", "text": "Pass the class trial: %s" % Quests.title(str(req.trial)).trim_prefix("Class Trial: "),
+			"ok": int((quests.get("done", {}) as Dictionary).get(str(req.trial), 0)) > 0})
+	return rows
+
+# "" when the next promotion is open, else the first unmet requirement as a sentence
+static func unmet_requirement(id: String, class_level: int, rank: String, quests: Dictionary) -> String:
+	for r in promotion_rows(id, class_level, rank, quests):
+		if not bool(r.ok):
+			match str(r.key):
+				"level":
+					return "An upgrade needs class level %d." % promote_level(id)
+				"rank":
+					var req: Dictionary = ADVANCED_REQ if int(info(id).get("tier", 0)) == 1 else MASTER_REQ
+					return "An upgrade needs rank %s." % req.rank
+				_:
+					return "First pass the class trial on the board."
+	return ""
 
 static func base_ids() -> Array:
 	var a := []

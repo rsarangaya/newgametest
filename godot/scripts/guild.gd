@@ -434,20 +434,31 @@ func talk() -> void:
 	player.play.talks += 1
 	player.quest_talk("receptionist")
 	if registered():
-		var nxt: Array = Classes.next_classes(player.stats.cls)
-		var ready: bool = nxt.size() > 0 and player.stats.class_level() >= Classes.promote_level(player.stats.cls)
 		var turned := _turn_in()
+		var nxt: Array = Classes.next_classes(player.stats.cls)                  # after the turn-in: a trial may just have opened the upgrade
+		var lvl_ok: bool = nxt.size() > 0 and player.stats.class_level() >= Classes.promote_level(player.stats.cls)
+		var miss := _unmet()
+		var ready: bool = nxt.size() > 0 and miss == ""
+		var hint: String = miss if lvl_ok and not ready else ""                 # level met, something else missing: she says what
 		if turned != "":
-			_card(turned + (" Also, your class level is high enough for an upgrade." if ready else ""))
+			_card(turned + (" Also, your class level is high enough for an upgrade." if ready else (" Your class level is high enough, but " + _lower(hint) if hint != "" else "")))
 			return
 		_card(("Welcome back, %s! Your class level is high enough for an upgrade. Shall we look at it?" if ready
-			else "Welcome back, %s! Here's your card. Take a job from the quest board and hand it in here when it is done.") % player.guild.name)
+			else "Welcome back, %s! Here's your card. Take a job from the quest board and hand it in here when it is done." + ((" Your class level is high enough, but " + _lower(hint)) if hint != "" else "")) % player.guild.name)
 		return
 	_clear()
 	_title("Receptionist")
 	_text("Welcome to the Adventurer's Guild, Aldwick branch! You're new here, aren't you? Registration is free for newcomers: you get a guild card, and the appraisal crystal will read which classes suit you.\n\nShall we make you an adventurer?")
 	_buttons([["Maybe later", close, true], ["Register", _ask_name]])
 	_show()
+
+# the first unmet promotion requirement as a sentence ("" = open, or no next step)
+func _unmet() -> String:
+	return Classes.unmet_requirement(player.stats.cls, player.stats.class_level(), str(player.guild.get("rank", "")), player.quests)
+
+# "An upgrade needs rank D." -> "an upgrade needs rank D."
+func _lower(t: String) -> String:
+	return t.substr(0, 1).to_lower() + t.substr(1)
 
 # pays every finished quest (quests.gd complete) with a sound; returns her line ("" when none was finished)
 func _turn_in() -> String:
@@ -650,13 +661,20 @@ func _card(say: String) -> void:
 func _upgrades() -> void:
 	var st = player.stats
 	var need: int = Classes.promote_level(st.cls)
-	var ready: bool = st.class_level() >= need
+	var rows: Array = Classes.promotion_rows(st.cls, st.class_level(), str(player.guild.get("rank", "")), player.quests)
+	var ready: bool = _unmet() == ""
 	_clear()
 	_title("Class upgrade")
 	if ready:
 		_text("You've mastered the basics of the %s. Choose your path; you keep everything you've learned so far." % st.info().name, 17)
+	elif st.class_level() >= need:
+		_text("Your class level is high enough, but the guild wants more before it lets you walk a higher path. Here's what's waiting for you.", 17)
 	else:
 		_text("A %s can be upgraded at class level %d (you are %d). Here's what's waiting for you." % [st.info().name, need, st.class_level()], 17)
+	for r in rows:                                        # one line per requirement: a tick or a cross (named for tests)
+		var rl := _text("%s  %s" % ["[x]" if bool(r.ok) else "[ ]", r.text], 16, box)
+		rl.name = "req_" + str(r.key)
+		rl.add_theme_color_override("font_color", Color(0.55, 0.9, 0.55) if bool(r.ok) else Color(1.0, 0.55, 0.45))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	box.add_child(row)

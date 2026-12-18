@@ -83,6 +83,12 @@ func board_button(text: String) -> Button:
 			return b
 	return null
 
+func guild_text(g: Node) -> String:
+	var s := ""
+	for l in g.box.find_children("*", "Label", true, false):
+		s += (l as Label).text + "\n"
+	return s
+
 func board_text() -> String:
 	var s := ""
 	for l in main.hud_node.boardview.find_children("*", "Label", true, false):
@@ -271,7 +277,7 @@ func _run() -> void:
 	await tap(KEY_TAB)
 	await wait(0.3)
 	await shot("12_status")
-	check(main.hud_node.status_lines.text.contains("Guild rank F"), "status window shows the guild rank")
+	check(main.hud_node.status_lines.text.contains("Rank F Novice") and main.hud_node.status_lines.text.contains("/ 100 to E"), "status window shows the guild rank and the points to the next")
 	await tap(KEY_TAB)
 	# M4.3a: handing in the goblin scouts adds the reveal line and the feed names the new place; the other jobs have none
 	for id in ["slime_farm", "delivery", "cave_rats"]:
@@ -340,7 +346,7 @@ func _run() -> void:
 	check(hud.feed.visible and hud.feed_items.size() >= 2 and float(hud.feed_items[0][1]) > 1.0, "the window closed: the held messages show, with their time left")
 	await tap(KEY_TAB)
 	await wait(0.3)
-	check(main.hud_node.status_lines.text.contains("Guild rank E"), "the status window shows the guild rank E")
+	check(main.hud_node.status_lines.text.contains("Rank E Apprentice") and main.hud_node.status_lines.text.contains("/ 400 to D"), "the status window shows the guild rank E and the points to D")
 	await tap(KEY_TAB)
 	await wait(0.2)
 	# class upgrade at the guild: too low a level shows the paths; at class level 20 "Become Knight"
@@ -350,10 +356,32 @@ func _run() -> void:
 	await click("Class upgrade")
 	await wait(0.2)
 	check(g.open and find_button("Become Knight") == null and g.box.find_child("up_knight", true, false) != null, "below class Lv 20: the upgrades are shown but locked")
+	# M4.4a: class level 20 alone is not enough: rank D and the class trial are needed too (rank is E here)
 	p.stats.class_levels.swordsman.lv = 20
-	await click("Back")
+	g.talk()
+	await wait(0.3)
+	check("an upgrade needs rank D." in guild_text(g), "level met, rank E: the receptionist says the upgrade needs rank D")
 	await click("Class upgrade")
 	await wait(0.2)
+	var rl: Label = g.box.find_child("req_level", true, false)
+	var rr: Label = g.box.find_child("req_rank", true, false)
+	var rt: Label = g.box.find_child("req_trial", true, false)
+	check(rl != null and rr != null and rt != null and rl.text.begins_with("[x]") and rr.text.begins_with("[ ]") and rt.text.begins_with("[ ]"), "the upgrade window lists level (ticked), rank and trial (crossed)")
+	check(find_button("Become Knight") == null, "rank E: no Become button")
+	await shot("13a_upgrade_blocked")
+	p.guild["rank"] = "D"
+	g.talk()
+	await wait(0.3)
+	check("first pass the class trial" in guild_text(g), "level and rank met, trial not done: the receptionist names the trial")
+	await click("Class upgrade")
+	check(find_button("Become Knight") == null and (g.box.find_child("req_rank", true, false) as Label).text.begins_with("[x]") and (g.box.find_child("req_trial", true, false) as Label).text.begins_with("[ ]"), "rank D, no trial: still no Become button, rank ticked")
+	p.quests.done["trial_adv"] = 1
+	g.talk()
+	await wait(0.3)
+	check("high enough for an upgrade. Shall we" in guild_text(g), "all met: the receptionist offers the upgrade")
+	await click("Class upgrade")
+	await wait(0.2)
+	check((g.box.find_child("req_trial", true, false) as Label).text.begins_with("[x]"), "all three rows ticked")
 	await shot("13_upgrade")
 	await click("Become Knight")
 	await wait(0.3)
@@ -375,7 +403,7 @@ func _run() -> void:
 	p.guild = {}
 	p.player_name = ""
 	SaveGame.load_into(p)
-	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "E" and p.player_name == "Aria", "save and load keep the class, name, card and the rank earned (E)")
+	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "D" and p.player_name == "Aria" and int(p.quests.done.get("trial_adv", 0)) == 1, "save and load keep the class, name, card and the rank (D after the upgrade test) and the trial done")
 	check(p.guild.get("apt", {}) == apt0 and int(p.guild.get("apt_seed", -2)) == seed0, "save and load keep the grades and the seed")
 	g.apt = {}
 	g._touch()                                          # a second touch of the crystal (after the reload) reads the same grades

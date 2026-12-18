@@ -145,7 +145,7 @@ Rank badge in the HUD and status window; rank gates on class promotion (D for ti
 
 Split (Opus, 2026-12-18): M4.4a rank in the UI, promotion gates and the class trial; M4.4b the tavern bully (planned in its own session).
 
-#### M4.4a Rank badge, promotion gates and the class trial
+#### M4.4a Rank badge, promotion gates and the class trial: done 2026-12-18, approved
 
 Plan (Opus, 2026-12-18). Size: Milestone (a promotion rule change, new quest rules, HUD, NPC lines across several files).
 
@@ -174,13 +174,15 @@ Regression risks and edge cases: `can_accept`/`board` signature growth (every ca
 
 Not verifiable here: reaching rank D in play (needs M4.5 points and the D exam), so the trial in play waits for that (tests inject rank D).
 
+QA 2026-12-18: approved first time; 19 suites pass. Deferred to M4.5: reaching rank D and the trial in play.
+
 #### M4.4b The tavern bully (planned in its own session)
 
 At rank F after registration a rank-D bully in The Sleeping Slime picks a fight (DESIGN "Isekai tropes": the adventurer's tavern); a non-lethal brawl outside the inn; winning gives a title (optional `guild.titles`, shown on the card) and makes him a friend with new lines; at E or above he only grumbles. Likely uses monster.gd's humanoid rig path with a folk model.
 
 ### M4.5 Repeatable hunts and bounties
 
-Board quests scaled by rank, named-monster bounties, rewards balanced against Phase 3 prices.
+Board quests scaled by rank, named-monster bounties, rewards balanced against Phase 3 prices. Includes the D-rank exam (a named monster, 400 points; DESIGN "Adventurer ranks"), so that rank D, the class trial `trial_adv` and the first class upgrade are reachable in play (check it end to end).
 
 ### M4.6 NPC side quests and class quests
 

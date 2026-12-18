@@ -5,6 +5,7 @@ extends SceneTree
 # pages open from the Esc menu. Screenshots at 1280x720 and 1920x1080.
 # Run: godot --path godot -s res://tests/hudtest.gd -- <dir>
 const Monster := preload("res://scripts/monster.gd")
+const Tamer := preload("res://scripts/tamer.gd")
 var out := "user://hud"
 var fails := 0
 var main: Node
@@ -237,6 +238,37 @@ func _run() -> void:
 	p.lock_target = null
 	await wait(0.3)
 	check(not hud.target_shown, "and hides again when the lock is released")
+	await clear()
+	# ---- M4.4a: the guild rank badge on the player frame, and the status rank line ----
+	var guild0: Dictionary = p.guild
+	var points0: int = p.stats.points
+	p.guild = {}
+	await wait(0.3)
+	check(hud.rank_badge_rect.size == Vector2.ZERO, "not registered: no rank badge")
+	hud._update_status()
+	check(hud.status_lines.text.contains("Not registered"), "not registered: the status window keeps its old line")
+	p.guild = {"name": "Tester", "rank": "E", "points": 120}
+	p.stats.points = 3
+	await wait(0.3)
+	var fr: Rect2 = hud._frame_geo(root.get_visible_rect().size).pr
+	check(hud.rank_badge_rect.size.x > 0.0 and hud.stat_badge_rect.size.x > 0.0, "registered: the rank badge and the stat points badge are both drawn")
+	check(not hud.rank_badge_rect.intersects(hud.stat_badge_rect), "the two badges do not overlap")
+	check(root.get_visible_rect().encloses(hud.rank_badge_rect) and hud.rank_badge_rect.end.x <= fr.position.x + 1.0, "the rank badge is on screen and left of the frame panel (the name and level text)")
+	hud._update_status()
+	check(hud.status_lines.text.contains("Rank E Apprentice    Guild points 120 / 400 to D"), "status line: '%s'" % hud.status_lines.text.split("\n")[0])
+	p.guild = {"name": "Tester", "rank": "S", "points": 9000}
+	hud._update_status()
+	check(hud.status_lines.text.contains("Rank S Legend    Guild points 9000") and not hud.status_lines.text.contains(" to "), "at S there is no 'to' part")
+	await set_class("beast_lord")
+	p.partner_data = {"kind": "wolf", "level": 6, "xp": 0, "hp": Tamer.max_hp_of("wolf", 6), "seed": 3, "faint": -1.0}
+	await wait(1.0)
+	check(hud.partner_shown and hud.partner_rect.size.x > 0.0, "a Tamer with a partner shows the partner frame")
+	check(not hud.rank_badge_rect.intersects(hud.partner_rect) and not hud.stat_badge_rect.intersects(hud.partner_rect), "the badges do not touch the partner frame")
+	await set_class("mage")
+	p.partner_data = {}
+	await wait(0.5)
+	p.guild = guild0
+	p.stats.points = points0
 	await clear()
 	await shots("720", true)
 	DisplayServer.window_set_size(Vector2i(1920, 1080))
