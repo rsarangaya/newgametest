@@ -104,6 +104,7 @@ var roll_tail := false              # the roll's travel is over but the get-up i
 var post_roll := false              # the next locomotion clip fades in quickly (the hand-over from a roll)
 var cur_act := ""                   # the action whose clip is playing (see ACTIONS)
 # swings whose clip outlasts the driver's lockout (the finisher and the spin: 1.17 s of clip against 0.72 s / 0.55 s)
+const ROLL_RUN_AT := 0.2                  # action_left of a roll (0.5 s) at which a held key hands over to the run clip: 0.3 s in
 const SWINGS := ["finisher", "heavy", "attack", "attack2", "attack3", "dash", "whip1", "whip2", "whip3"]
 var air_t := 0.0
 var was_air := false
@@ -889,6 +890,11 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 			ap.speed_scale = A[1]
 			action_left = lib.get_animation(A[0]).length / A[1] * A[2]
 			holding = act == "death"
+	if action_left > 0.0 and not holding and cur_act == "roll" and driver.get("roll_t") != null and float(driver.get("roll_t")) <= 0.0:
+		action_left = 0.0                                      # the travel is over: the clip's own clock (started a frame later, run by the render dt) must not hold the legs; roll_tail plays the get-up out if no key is held
+	if action_left > 0.0 and action_left <= ROLL_RUN_AT and not holding and cur_act == "roll" and stn == P.GROUND and driver.get("wish") is Vector3 and driver.get("roll_dir") is Vector3 \
+			and (driver.get("wish") as Vector3).length() > 0.1 and (driver.get("wish") as Vector3).normalized().dot(driver.get("roll_dir") as Vector3) > 0.5:
+		action_left = 0.0                                      # the tumble is done (right side up, ~0.3 s in) and the keys push the way the roll goes: the legs run for the rest of the travel, not a crouched slide
 	if action_left > 0.0 and not holding and cur_act in SWINGS and stn == P.GROUND and float(driver.get("atk_t")) < 0.0 and float(driver.get("roll_t")) <= 0.0 \
 			and float(driver.get("hurt_stun")) <= 0.0 and driver.get("plunging") != true and driver.get("wish") is Vector3 and (driver.get("wish") as Vector3).length() > 0.1:
 		action_left = 0.0                                      # the lockout is over and a move key is held: the legs take over from the swing, as after a roll
@@ -958,7 +964,7 @@ func _clips(dt: float, stn: int, v: Vector3, hs: float) -> bool:
 				fl = 4.0
 		var bl := 0.22 if loco != "Sprint" else 0.25
 		if post_roll:
-			bl = 0.14                                          # up from the roll's get-up: a short fade
+			bl = 0.1                                           # up from the roll's tumble or get-up: a short fade
 			if ap.current_animation == loco or ap.current_animation != "Roll":
 				post_roll = false
 		_play(loco, bl, maxf(hs, fl) / nominal)

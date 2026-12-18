@@ -4,12 +4,11 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 3 (money and shops). Resume from here.
 
-**IN PROGRESS (2026-12-17): the smith's upgrades** (item 1), with the builder.
+**IN PROGRESS (2026-12-17): the church** (item 1): brief being written.
 
 **Queue, in order:**
-1. Smith upgrades, +1 to +5 for gold and monster materials; they never fail. The level is part of the item's id ("steel_sword+2"), so bags, saves and shops need no new format.
-2. The church: healing and a stat respec.
-3. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
+1. The church: healing and a stat respec (no church interior yet).
+2. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes. **All building goes to Sonnet, including fixes found in review (owner, 2026-12-16):** the main session finds the cause and sends it back.
 
@@ -26,6 +25,15 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-17: Smith upgrades; the roll stall fixed for real (deployed `docs/index-003486d.pck`)
+
+Both built by the Sonnet builder, reviewed here.
+
+- **Upgrades (`upgrades.gd`, the Upgrade tab at Ironhand Smithy only):** any piece from +1 to +5 for gold and monster materials; never fails, never breaks. The level is part of the id ("steel_sword+2"; `Gear.base_id/plus/with_plus`), so bags, saves (still version 8) and shops need no new format. Starter pieces show "Not worth the steel". Bag and equip slots show a "+N" badge, gold border at +5. Forge sparks and a clang.
+- **Numbers:** gold for level n = n x 25% of the buy price, rounded up to 5 G (steel sword +1 to +5: 585 G). Materials by weapon/armour type; +4 and +5 add a magic stone, +5 a slime core. Expected kills: +1 about 5 to 7, +3 16 to 23, +5 43 to 56. Stats rounded to 0.1 under 17, whole above; every level shows a gain; +5 is about x1.3 the base (max x1.6). Only the round shield +5 overtakes the next shop piece. Sell value = base + 25% of the gold spent, so no money loop.
+- **Roll stall (owner: "the roll bug still happens"):** the cause was the Roll clip's crouched get-up playing over the last 0.15 to 0.2 s of the travel while the body still slid at 8.5 m/s. Now, with a move key held toward the roll (within 60 degrees), the run takes over at about 0.37 s, straight into a full-stride Jog or Sprint; with no key held the get-up plays out as before. The clip timer also no longer outlasts the travel by 1 to 2 frames at low frame rates. Distance, i-frames and stamina unchanged.
+- **Tests:** new `smithtest.gd` (103, with 600 random steps), `smithshots.gd`, `upgradetable.gd`, `roll2test.gd` (53 at 30 fps; builder ran 30/45/60 and an uneven clock), `roll2shots.gd`. Here all 16 suites pass with 0 fails (smith, roll2, roll, shop, bag, equip, armour, interior, guild, hud, menu, tamer, bugfixes, whip, map, class). In the browser the builder bought, sold, raised a steel sword to +2, saved and reloaded, all correct.
 
 ## 2026-12-17: The shops open (deployed `docs/index-6eccd39.pck`)
 
