@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.3 Opening chapter end and the E-rank exam: not started.** Next: `/milestone-start M4.3`.
+**M4.3a Bat cave and goblin scouts: in progress (builder).** Spec in PLANS.md M4.3a; M4.3b (den, exam) after.
 
 ## Most recent approved milestone
 
@@ -51,7 +51,7 @@ M4.2 Guild board and first F-rank jobs (Opus QA approved 2026-12-18, all 19 suit
 
 ## Outstanding tasks
 
-1. M4.3 next (/milestone-start M4.3).
+1. M4.3a (builder), then M4.3b.
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

@@ -28,6 +28,7 @@ Full phase contents: DESIGN.md "Roadmap: full contents of each phase".
 
 - The round blob shadow that follows the player (owner dislikes it): replace with a real or softer contact shadow, or remove it.
 - Plants and flowers drawn as yellow rectangles become real plant models or cards.
+- Giant rats use the wolf model scaled down (M4.3a placeholder).
 - Anything else that looks placeholder.
 
 ## Phase 4: Guild and quests
@@ -84,7 +85,33 @@ QA 2026-12-18: approved first pass (all 19 suites pass; shots read). Not verifie
 
 ### M4.3 Opening chapter end and the E-rank exam
 
-Depends on M4.2. Rat cellar or bat cave (a small cave with bats and giant rats), goblin scouts (3 goblins near the road), the goblin den reveal and the E-rank exam (clear the den with an examiner watching). Points to qualify per DESIGN "Adventurer ranks". Criteria to be written when M4.2 is approved. QA also plays the M4.2 chapter by hand in the web build (tracker, herb glow, board, farmer).
+Depends on M4.2. Rat cellar or bat cave (a small cave with bats and giant rats), goblin scouts (3 goblins near the road), the goblin den reveal and the E-rank exam (clear the den with an examiner watching). Points to qualify per DESIGN "Adventurer ranks". QA also plays the M4.2 chapter by hand in the web build (tracker, herb glow, board, farmer).
+
+Split (Opus, 2026-12-18): **M4.3a** the bat cave and the goblin scouts (chapter steps 6-7, ending with the den reveal); **M4.3b** the goblin den, the examiner and the E-rank exam. Guild points of the whole chapter add up to exactly 100 (E): herbs 5, slimes 10, delivery 10, cave 30, scouts 45 (herbs repeatable as a buffer).
+
+#### M4.3a Bat cave and goblin scouts
+
+Files: quests.gd (DEFS), outskirts.gd `_cave()` (line ~287, the boarded "CLOSED" mouth at World.CAVE (187,-26) in the cliff), world.gd (CAMPS), monster.gd (KINDS: a new "rat"), main.gd `_fill_camp` (spawn height), guild.gd `_turn_in` (the reveal line).
+
+Requirements:
+- **The cave opens** once `cave_rats` is accepted or done (derived from quest state: no new save key; boarded and "CLOSED" before). Behind the mouth, one rock chamber about 20 x 20 m with walls and a roof, dim, at most 2 lights (Compatibility redraws every lit object), merged static geometry. Reachable on foot; the player cannot fall out or climb onto the roof from inside; camera does not end up outside the rock (clamp or a cave-only camera distance if needed).
+- **Giant rat:** a new monster kind "rat" (lv 2, small, bites like the wolf, weak to fire). Model: the wolf model scaled small (about 0.55) and recoloured brown-grey, using the M4.2 Trot/Gallop clips and the measured walk_v/run_v scaled by the size; add it to PLANS "Visual polish" as a placeholder look. Camps inside the cave: 4 rats and 3 bats, spawned on the cave floor (not World.height if the floor differs) and respawning like other camps (never in sight).
+- **Quests** (rank F, prereq chain continues after `delivery`):
+  - `cave_rats` "Squeaks in the Cave": defeat 4 Rats and 3 Bats; 80 G, 120 XP, 30 points; giver "Aldwick watch"; mark at the cave.
+  - `goblin_scouts` "Goblin Scouts": defeat 3 goblin scouts near the east road; 100 G, 150 XP, 45 points; mark at their camp. Scouts are a new camp of 3 goblins (kind "goblin_scout": the goblin spec, lv 4, a different tint) on the road between the town's east side and the ruins, at least 35 m from the town wall and from other camps. Only scouts count (not the ruins goblins).
+  - Turning in `goblin_scouts`: the receptionist adds the reveal line (the scouts carried a crude map: a goblin den in the hills; the guild will set an exam) and the system feed says "New place: Goblin Den" (the den itself is M4.3b; until then the map shows nothing new).
+- Keep: the M4.2 chain, the board's rank rule, existing camps and their counts.
+
+Acceptance criteria:
+- With real key input in a test (extend chaptertest or a new chapter2test): from a save with `delivery` done, take `cave_rats` at the board, walk through the opened mouth, kill 4 rats and 3 bats, turn in; take `goblin_scouts`, kill 3 scouts, turn in; guild points end at 100 from a fresh chapter run, reveal line shown.
+- Before `cave_rats` is taken the mouth is closed (collider and "CLOSED" sign); after, open, and stays open after reload.
+- Shots at 1280x720 and 1920x1080: the open mouth from outside, the chamber with rats and bats, a rat close up, the scouts' camp on the road. Nothing floats, clips through rock, or is pitch black.
+- Perf: town draw calls unchanged; at the cave mouth, frame time and draw calls before/after within noise plus the new monsters.
+- questtest, guildtest extended; quick set 0 fail.
+
+#### M4.3b Goblin den and the E-rank exam
+
+Plan when M4.3a is approved. Outline: the den (at or near the ruins goblin camp (138,-24) or the hills: a palisade, tents, 5-6 goblins and a goblin chief), an examiner NPC who walks with the player and comments, exam quest `exam_e` available at the board only with 100+ points and `goblin_scouts` done, clearing the den passes it; the receptionist promotes F -> E (card shows E). Rank badge in the HUD stays M4.4.
 
 ### M4.4 Ranks in the game
 
