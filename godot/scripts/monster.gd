@@ -20,7 +20,8 @@ const KINDS := {
 		"xp": 12, "money": 3, "res": {"blunt": 0.5, "slash": -0.15, "fire": -0.3}, "shy": true, "hue": 0.57, "jelly": true},
 	"wolf": {"model": "wolf", "h": 0.95, "lv": 3, "st": {"STR": 7, "VIT": 4, "AGI": 10}, "walk": 1.8, "run": 7.0, "sight": 16.0, "range": 1.7, "mult": 1.0,
 		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true, "color": Color(0.46, 0.43, 0.47), "fur": true, "turn": -PI * 0.5,
-		"walk_v": 0.3, "run_v": 0.3, "gait_max": 3.5},   # the one Walking clip (also the "run") strides about 0.3 m/s at speed 1 (measured: tests/gaitprobe.gd); the clip rate is capped at gait_max
+		"clips": {"idle": "WolfArmature|WolfArmature|Idle", "walk": "WolfArmature|WolfArmature|Trot", "run": "WolfArmature|WolfArmature|Gallop"},   # made in Blender (tools/blender/make_wolf_gait.py)
+		"walk_v": 0.93, "run_v": 3.14, "gait_max": 2.4, "gait_up": 1.9, "gait_dn": 1.65},   # ground speed of each clip at rate 1 (m/s, measured by tests/gaittest.gd); trot to gallop switch speeds with hysteresis
 	"goblin": {"model": "goblin", "h": 1.0, "model_h": 1.3, "lv": 4, "st": {"STR": 8, "VIT": 6, "DEX": 8}, "walk": 1.6, "run": 4.6, "sight": 14.0, "range": 1.5, "mult": 1.1,
 		"xp": 34, "money": 9, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.3, "hunch": 1.0,
 		"weapons": ["Goblin_Club", "Goblin_Knife"], "atk_speed": 1.0,                  # Sword_Attack lands its blow 0.40 s in, the strike moment below (45% of 0.9 s)
@@ -782,7 +783,7 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 	if atk_t < 0.0 and stagger <= 0.0:
 		var hs := h.length()
 		if spec.has("walk_v") and hs > 0.3:                # a measured clip: the rate follows the real ground speed so the feet do not skate
-			gait_run = hs > spec.walk * (1.2 if gait_run else 1.4)
+			gait_run = hs > float(spec.get("gait_dn", spec.walk * 1.2) if gait_run else spec.get("gait_up", spec.walk * 1.4))
 			var cv: float = float(spec.run_v) if gait_run else float(spec.walk_v)
 			_anim("run" if gait_run else "walk", clampf(hs / cv, 0.6, float(spec.get("gait_max", 1.8))))
 		elif hs > spec.walk * 1.4:

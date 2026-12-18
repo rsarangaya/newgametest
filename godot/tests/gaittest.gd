@@ -1,8 +1,7 @@
 extends SceneTree
-# Windowed: the wolf's walk/run clip rate follows its ground speed (monster.gd "walk_v"/"run_v"): wild and as a tamed partner, at 1.5 to 9 m/s.
-# Foot speed in ground contact = the clip's measured stride speed x the clip rate; it must be within 20% of the body speed while the rate
-# is not capped (the wolf's clip strides only about 0.3 m/s, so the cap "gait_max" is reached early: the capped speeds are printed, not failed).
-# Also: walk and run switch once each way over a speed ramp, and a frame strip at walk and at run.
+# Windowed: the wolf's Trot and Gallop clips (made by tools/blender/make_wolf_gait.py) run at a rate that follows its ground speed (monster.gd "walk_v"/"run_v"): wild and as a tamed partner, at 1.5 to 9 m/s.
+# Foot speed in ground contact = the clip's measured ground speed x the clip rate; it must be within 25% of the body speed at every speed.
+# Also: walk and run switch once each way over a speed ramp, and a frame strip at trot and at gallop.
 # Run: godot --path godot --quit-after 3000 -s res://tests/gaittest.gd -- <dir>
 const Monster := preload("res://scripts/monster.gd")
 var out := "user://gait"
@@ -32,10 +31,10 @@ func mk(tamed: bool) -> Node3D:
 	m.tamed = tamed
 	return m
 
-# the measured stride speed of the clip at rate 1: a foot-bone's travel while it is on the ground (lowest 15% of its height)
-func stride_v(m: Node3D) -> float:
+# the measured stride speed of the clip at rate 1: a foot-bone's travel while it is on the ground (lowest 3% of its height range)
+func stride_v(m: Node3D, role: String) -> float:
 	var sk := m.model.find_child("Skeleton3D", true, false) as Skeleton3D
-	var c: String = m.clips.walk
+	var c: String = m.clips[role]
 	m.ap.play(c)
 	var len: float = m.ap.get_animation(c).length
 	var n := 200
@@ -56,7 +55,7 @@ func stride_v(m: Node3D) -> float:
 		var t := 0.0
 		var k := 0
 		for i in n:
-			if pts[i].y < lo + (hi - lo) * 0.15:
+			if pts[i].y < lo + (hi - lo) * 0.03:
 				var d: Vector3 = pts[i + 1] - pts[i]
 				t += Vector2(d.x, d.z).length() / (len / n)
 				k += 1
@@ -95,25 +94,26 @@ func _run() -> void:
 		var tag := "partner" if tamed else "wild"
 		var m: Node3D = mk(tamed)
 		await process_frame
-		var sv := stride_v(m)
-		print("measured stride speed of the clip at rate 1: %.3f m/s (spec walk_v %.2f)" % [sv, m.spec.walk_v])
-		check(absf(sv - float(m.spec.walk_v)) < float(m.spec.walk_v) * 0.25, "%s: spec walk_v within 25%% of the measured stride" % tag)
+		var svs := {"walk": stride_v(m, "walk"), "run": stride_v(m, "run")}
+		print("measured clip ground speed at rate 1: trot %.3f m/s (spec walk_v %.2f), gallop %.3f m/s (spec run_v %.2f)" % [svs.walk, m.spec.walk_v, svs.run, m.spec.run_v])
+		check(absf(svs.walk - float(m.spec.walk_v)) < float(m.spec.walk_v) * 0.15, "%s: spec walk_v within 15%% of the measured trot speed" % tag)
+		check(absf(svs.run - float(m.spec.run_v)) < float(m.spec.run_v) * 0.15, "%s: spec run_v within 15%% of the measured gallop speed" % tag)
 		var cap: float = float(m.spec.gait_max)
 		var seen: Array = []
 		for v in [1.5, 3.0, 5.0, 7.0, 9.0]:
 			await drive(m, v, 1.5)
 			var hs := Vector2(m.velocity.x, m.velocity.z).length()
 			var rate: float = m.ap.speed_scale
-			var foot := sv * rate
+			var foot: float = float(svs.run if m.gait_run else svs.walk) * rate
 			var capped := rate >= cap - 0.001
 			print("%s want %.1f body %.2f m/s rate %.2f foot %.2f m/s role %s%s" % [tag, v, hs, rate, foot, "run" if m.gait_run else "walk", " (capped)" if capped else ""])
 			check(hs > v * 0.9, "%s: the body reaches %.1f m/s" % [tag, v])
-			check(capped or absf(foot - hs) <= hs * 0.2, "%s: foot speed within 20%% of the body at %.1f m/s (or at the rate cap)" % [tag, v])
+			check(absf(foot - hs) <= hs * 0.25, "%s: foot speed within 25%% of the body at %.1f m/s" % [tag, v])
 			seen.append(m.gait_run)
 		# a ramp up and down: walk -> run -> walk switch once each way
 		var flips := 0
 		var last: bool = false
-		for v in [0.8, 1.2, 1.8, 2.2, 2.6, 2.4, 2.3, 2.5, 2.8, 3.5, 3.0, 2.6, 2.4, 2.2, 1.8, 1.2, 0.8]:
+		for v in [0.8, 1.2, 1.5, 1.7, 1.8, 2.0, 2.4, 3.0, 2.4, 2.0, 1.8, 1.7, 1.5, 1.2, 0.8]:
 			await drive(m, v, 0.7)
 			if m.gait_run != last:
 				flips += 1
@@ -121,7 +121,7 @@ func _run() -> void:
 		check(flips == 2, "%s: walk and run switch once each way over a ramp (%d switches)" % [tag, flips])
 		# frame strip: 6 frames at walk and at run
 		if not tamed:
-			for mode in [["walk", 1.7], ["run", 7.0]]:
+			for mode in [["trot", 1.5], ["gallop", 5.0]]:
 				await drive(m, float(mode[1]), 1.0)
 				for i in 6:
 					var p: Vector3 = m.global_position

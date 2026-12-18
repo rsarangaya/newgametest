@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**Quickfix: quadruped walk/run speed (owner report), then M4.3 Opening chapter end and the E-rank exam: not started.** Next: `/quickfix` (Outstanding task 1), then `/milestone-start M4.3`.
+**M4.3 Opening chapter end and the E-rank exam: not started.** Next: `/milestone-start M4.3`.
 
 ## Most recent approved milestone
 
@@ -19,6 +19,7 @@ M4.2 Guild board and first F-rank jobs (Opus QA approved 2026-12-18, all 19 suit
 - **Town services:** enterable guild hall, Aldwick Goods, The Sleeping Slime inn (rest and save), Ironhand Smithy, Church of the Dawn; shops (buy, sell, buy back), smith upgrades +1 to +5, church healing and stat respec.
 - **UI:** title and pause menus, options with rebindable keys, save/load, HUD (skill circles, player and target frames, parchment minimap, system-message feed), full map on M, status window, quest tracker (top left, up to 3 tracked) and quest log on J (M4.1); feed merges quest updates, max 5 boxes (M4.2).
 - **Quests (M4.2):** quest board window in the guild hall (`boardview.gd`), turn-in at the receptionist, opening chapter jobs Healing Herbs (8 herb plants west of the fields, regrow 60 s), Slimes in the Fields, A Delivery for the Farm (outdoor farmer, `farm.gd`); rank rule (own rank and one above).
+- **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
 
@@ -37,6 +38,7 @@ M4.2 Guild board and first F-rank jobs (Opus QA approved 2026-12-18, all 19 suit
 - The web build is 15 to 20 fps on Intel UHD integrated graphics (GPU-bound); fine on a dedicated card.
 - Farmer says "Bring it to me" for plural items (quests.gd on_talk); the unregistered board window is a large empty panel (cosmetic).
 - Flaky test (passes on rerun): tamertest "monsters can hurt the partner" (once in `--all`, 2026-12-17).
+- wolf.glb holds a stray Icosphere (~2 units) that may inflate its bounds; the bite reuses the Gallop clip at 2.2x (not viewed).
 - Godot prints a harmless "Attempt to disconnect a nonexistent connection ... skeleton_updated" on quit.
 
 ## Performance considerations
@@ -49,7 +51,7 @@ M4.2 Guild board and first F-rank jobs (Opus QA approved 2026-12-18, all 19 suit
 
 ## Outstanding tasks
 
-1. Before M4.3 (builder): wolf gait, owner 2026-12-17 "quadlegged pets walk/run animation dont match actual speed". The wolf glb has only Idle and Walking (stride ~0.27 m, 1.71 s); a rate cap of 3.5 reduces the slide (2026-12-18) but feet still skate. Fix: a Blender-made longer-stride walk and a gallop clip for the wolf rig.
+1. M4.3 next (/milestone-start M4.3).
 2. Ask the owner how the Phase 3 prices feel.
 3. M4.3, then the Backlog in PLANS.md.
 
