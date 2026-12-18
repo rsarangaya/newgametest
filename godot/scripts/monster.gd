@@ -22,9 +22,20 @@ const KINDS := {
 		"xp": 26, "money": 0, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true, "color": Color(0.46, 0.43, 0.47), "fur": true, "turn": -PI * 0.5,
 		"clips": {"idle": "WolfArmature|WolfArmature|Idle", "walk": "WolfArmature|WolfArmature|Trot", "run": "WolfArmature|WolfArmature|Gallop"},   # made in Blender (tools/blender/make_wolf_gait.py)
 		"walk_v": 0.93, "run_v": 3.14, "gait_max": 2.4, "gait_up": 1.9, "gait_dn": 1.65},   # ground speed of each clip at rate 1 (m/s, measured by tests/gaittest.gd); trot to gallop switch speeds with hysteresis
+	# the giant rat (M4.3a): the wolf's model at 0.55 size in a greyer, browner coat, with its clips and measured speeds scaled by the size (placeholder look)
+	"rat": {"model": "wolf", "h": 0.52, "lv": 2, "st": {"STR": 5, "VIT": 3, "AGI": 9}, "walk": 1.0, "run": 3.85, "sight": 12.0, "range": 1.1, "mult": 0.9,
+		"xp": 14, "money": 0, "res": {"fire": -0.4}, "lunge": true, "turn": -PI * 0.5, "fur": true,
+		"fur_cols": [Color(0.24, 0.17, 0.12), Color(0.46, 0.34, 0.25), Color(0.64, 0.52, 0.42)],
+		"clips": {"idle": "WolfArmature|WolfArmature|Idle", "walk": "WolfArmature|WolfArmature|Trot", "run": "WolfArmature|WolfArmature|Gallop"},
+		"walk_v": 0.51, "run_v": 1.73, "gait_max": 2.4, "gait_up": 1.05, "gait_dn": 0.91},
 	"goblin": {"model": "goblin", "h": 1.0, "model_h": 1.3, "lv": 4, "st": {"STR": 8, "VIT": 6, "DEX": 8}, "walk": 1.6, "run": 4.6, "sight": 14.0, "range": 1.5, "mult": 1.1,
 		"xp": 34, "money": 9, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.3, "hunch": 1.0,
 		"weapons": ["Goblin_Club", "Goblin_Knife"], "atk_speed": 1.0,                  # Sword_Attack lands its blow 0.40 s in, the strike moment below (45% of 0.9 s)
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
+	# the goblin scouts (M4.3a): the goblin's spec, a level higher in stats and a darker, olive-brown skin (a quest kind of their own)
+	"goblin_scout": {"model": "goblin", "h": 1.0, "model_h": 1.3, "lv": 4, "st": {"STR": 9, "VIT": 6, "DEX": 9}, "walk": 1.6, "run": 4.8, "sight": 15.0, "range": 1.5, "mult": 1.1,
+		"xp": 38, "money": 12, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.3, "hunch": 1.0, "tints": [Vector3(0.62, 0.70, 0.52), Vector3(0.70, 0.66, 0.54), Vector3(0.58, 0.66, 0.60)],
+		"weapons": ["Goblin_Club", "Goblin_Knife"], "atk_speed": 1.0,
 		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
 	"skeleton": {"model": "skeleton", "h": 1.8, "lv": 5, "st": {"STR": 10, "VIT": 6}, "walk": 1.4, "run": 3.8, "sight": 13.0, "range": 1.8, "mult": 1.2,
 		"xp": 44, "money": 6, "res": {"pierce": 0.4, "slash": 0.15, "blunt": -0.4, "light": -0.5, "dark": 0.5}, "bone": true},
@@ -255,7 +266,7 @@ func _rig(m: Node3D) -> void:
 	a.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL   # advanced in _process, then the hunch is laid over it
 	a.add_animation_library("", rig_libs[kind])
 	# skin shade (the vertex alpha marks skin; clothes keep their colour)
-	var tints := [Vector3(1, 1, 1), Vector3(0.84, 0.95, 0.80), Vector3(1.14, 1.08, 0.82), Vector3(0.74, 0.88, 0.80), Vector3(1.06, 0.95, 1.10)]
+	var tints: Array = spec.get("tints", [Vector3(1, 1, 1), Vector3(0.84, 0.95, 0.80), Vector3(1.14, 1.08, 0.82), Vector3(0.74, 0.88, 0.80), Vector3(1.06, 0.95, 1.10)])
 	skin_tint = tints[rng.randi() % tints.size()]
 	# the hunch: bent spine, head pushed forward (the head is turned back to look ahead), bent knees; the hips drop to keep the feet down
 	for e in [["Spine", 0.17], ["Chest", 0.20], ["UpperChest", 0.18], ["Neck", 0.12], ["Head", -0.42],
@@ -385,7 +396,12 @@ func _toon(n: Node) -> void:
 				m.set_surface_override_material(s, Toon.mat(Color.WHITE, false, {"use_vcol": true, "vcol_tint": skin_tint, "width": 1.6, "rim": 0.4}))
 				continue
 			if spec.has("fur"):                          # the wolf: a coat painted from the surface direction, three light bands (shaders/fur.gdshader)
-				m.set_surface_override_material(s, Toon.fur())
+				var fm: ShaderMaterial = Toon.fur()
+				if spec.has("fur_cols"):                     # a coat of its own colours (the rat): a copy of the wolf's material, the outline shared
+					fm = fm.duplicate()
+					for kv in [["back_col", 0], ["mid_col", 1], ["belly_col", 2]]:
+						fm.set_shader_parameter(kv[0], spec.fur_cols[kv[1]])
+				m.set_surface_override_material(s, fm)
 				continue
 			var src = m.mesh.surface_get_material(s)
 			var col: Color = src.albedo_color if src is StandardMaterial3D else Color(0.7, 0.7, 0.7)

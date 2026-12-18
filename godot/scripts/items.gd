@@ -16,6 +16,8 @@ const DB := {
 	"slime_core": {"name": "Slime core", "desc": "The hard little pearl a slime keeps at its centre. It still pulses faintly.", "kind": "material", "rar": 2, "stack": 99, "value": 40, "glyph": "core", "col": Color("54e0d0")},
 	"wolf_pelt": {"name": "Wolf pelt", "desc": "A thick grey hide, warm and hard-wearing. Tanners always want more.", "kind": "material", "rar": 0, "stack": 99, "value": 8, "glyph": "pelt", "col": Color("9a9298")},
 	"wolf_fang": {"name": "Wolf fang", "desc": "A long, sharp fang. Sold to smiths for hilts and charms.", "kind": "material", "rar": 1, "stack": 99, "value": 14, "glyph": "fang", "col": Color("efe7d2")},
+	"rat_tail": {"name": "Rat tail", "desc": "A long, bald tail. The guild pays a copper for every ten.", "kind": "material", "rar": 0, "stack": 99, "value": 3, "glyph": "scrap", "col": Color("b89a8a")},
+	"rat_fang": {"name": "Rat fang", "desc": "A yellow incisor, chisel-sharp. It chews through anything.", "kind": "material", "rar": 0, "stack": 99, "value": 6, "glyph": "fang", "col": Color("e0d2a8")},
 	"goblin_ear": {"name": "Goblin ear", "desc": "A pointed green ear. The guild pays a bounty for these.", "kind": "material", "rar": 0, "stack": 99, "value": 6, "glyph": "ear", "col": Color("86c04c")},
 	"club_scrap": {"name": "Crude club scrap", "desc": "A splintered piece of a goblin's club, studded with a bent nail.", "kind": "material", "rar": 0, "stack": 99, "value": 4, "glyph": "scrap", "col": Color("a67a4a")},
 	"rusty_blade": {"name": "Rusty blade", "desc": "A chipped goblin knife. Good for nothing but scrap iron.", "kind": "material", "rar": 0, "stack": 99, "value": 5, "glyph": "blade", "col": Color("a9b4c2")},

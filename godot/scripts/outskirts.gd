@@ -286,18 +286,115 @@ func _ruins() -> void:
 
 func _cave() -> void:
 	var c := World.CAVE
-	var y := World.height(c.x, c.y)
+	var y := World.CAVE_Y                                       # the hill is cut back to a flat apron at this height (world.gd cave_pad)
 	var rock := Color("8f8478")
-	for sz in [-1.0, 1.0]:                                      # a timber-and-stone frame cut into the slope
-		lv.bx(Vector3(c.x - 0.3, 0, c.y + sz * 2.7), Vector3(1.6, 5.2, 1.8), rock, 0.0, true, lv.STONE_OPTS)
-	lv.box(Vector3(c.x - 0.3, y + 5.8, c.y), Vector3(1.8, 1.5, 7.2), rock, Basis(), true, lv.STONE_OPTS)
-	lv.box(Vector3(c.x + 0.6, y + 2.1, c.y), Vector3(0.5, 4.2, 4.0), Color("08060a"), Basis(), false, {"outline": false, "rim": 0.0})   # the dark inside
-	# boarded shut: planks across, braces, a rope and a warning
-	for i in 5:
-		lv.box(Vector3(c.x - 0.75, y + 0.8 + i * 0.75, c.y), Vector3(0.16, 0.34, 3.9), PLANK if i % 2 == 0 else WOOD, Basis(), false)
+	var dark := Color("575049")
+	var so: Dictionary = lv.STONE_OPTS
+	# the stone portal in the cut: two pillars and a lintel round a 4 m wide, 4.6 m high mouth; a cap block fills the two height-field cells left out
+	# over the passage (world.gd cave_hole) up to the hill's face, so nothing but rock shows above the lintel
 	for sz in [-1.0, 1.0]:
-		lv.box(Vector3(c.x - 0.9, y + 2.3, c.y + sz * 1.0), Vector3(0.14, 4.6, 0.3), WOOD2, Basis(Vector3.RIGHT, sz * 0.25), false)
-	lv.collider(Vector3(c.x - 0.6, y, c.y), Vector3(1.2, 4.5, 4.0))
+		lv.box(Vector3(c.x + 1.2, y + 4.0, c.y + sz * 3.2), Vector3(3.2, 8.0, 2.4), rock, Basis(), true, so)
+	lv.box(Vector3(c.x + 2.2, y + 6.6, c.y), Vector3(4.4, 4.0, 8.8), rock, Basis(), true, so)
+	lv.box(Vector3(c.x + 3.2, y + 11.6, c.y), Vector3(1.8, 6.8, 4.4), rock, Basis(Vector3.BACK, -0.14), true, so)      # leans back with the hill
+	var room := World.CAVE_ROOM
+	var x0 := c.x + 2.4                                         # the passage behind the pillars runs to the chamber
+	var x1 := room.position.x + 0.2
+	lv.box(Vector3((x0 + x1) * 0.5, y + 5.4, c.y), Vector3(x1 - x0, 1.6, 6.8), dark, Basis(), true, so)   # its roof (4.6 m clear above the floor, like the mouth; the hill is above)
+	for sz in [-1.0, 1.0]:
+		lv.box(Vector3((x0 + x1) * 0.5, y + 2.4, c.y + sz * 2.6), Vector3(x1 - x0, 4.8, 1.2), dark, Basis(), true, so)
+	lv.box(Vector3((c.x - 0.8 + x1) * 0.5, y - 0.6, c.y), Vector3(x1 - (c.x - 0.8), 1.2, 4.4), Color("6a6159"), Basis(), true, so)     # the passage floor, from the mouth
+	# the chamber: floor, four walls and a roof, all thick so nothing can be seen or walked through; the hill covers it
+	var cx := room.position.x + room.size.x * 0.5
+	var cz := room.position.y + room.size.y * 0.5
+	var hh := 6.0                                               # the roof's top stays under the hill's surface all round (cavetest)
+	var wt := 2.4                                               # wall thickness: the collider's steep edge (world.gd cave_pit) lies inside it
+	lv.box(Vector3(cx, y - 0.6, cz), Vector3(room.size.x + wt * 2.0, 1.2, room.size.y + wt * 2.0), Color("6a6159"), Basis(), true, so)
+	lv.box(Vector3(cx, y + hh + 0.6, cz), Vector3(room.size.x + wt * 2.0, 1.2, room.size.y + wt * 2.0), dark, Basis(), true, so)
+	for sz in [-1.0, 1.0]:                                      # north and south
+		lv.box(Vector3(cx, y + hh * 0.5, cz + sz * (room.size.y * 0.5 + wt * 0.5)), Vector3(room.size.x + wt * 2.0, hh + 2.4, wt), dark, Basis(), true, so)
+	lv.box(Vector3(room.position.x + room.size.x + wt * 0.5, y + hh * 0.5, cz), Vector3(wt, hh + 2.4, room.size.y), dark, Basis(), true, so)      # east
+	for sz in [-1.0, 1.0]:                                      # west, either side of the passage
+		var zl := room.size.y * 0.5 - 2.6
+		lv.box(Vector3(room.position.x - wt * 0.5, y + hh * 0.5, cz + sz * (zl * 0.5 + 2.6)), Vector3(wt, hh + 2.4, zl), dark, Basis(), true, so)
+	# stalagmites and fallen rock so the room is not a box; pale crystals to the north and a lantern corner to the south (the two lights)
+	var cr := RandomNumberGenerator.new()
+	cr.seed = 187
+	for sp in [Vector2(-5.5, -6.5), Vector2(-1.5, 6.0), Vector2(5.0, -3.0), Vector2(7.5, 5.5), Vector2(1.5, -8.0), Vector2(-7.5, 3.5)]:
+		var h := cr.randf_range(1.8, 4.4)
+		lv.cl(Vector3(cx + sp.x, y, cz + sp.y), 0.0, cr.randf_range(0.7, 1.1), h, rock, true, so, 7, false)
+	for sp in [Vector2(-8.6, -8.4), Vector2(8.6, -8.6), Vector2(8.4, 8.5), Vector2(-8.6, 8.6), Vector2(0.0, -9.2), Vector2(9.0, 0.0), Vector2(-3.0, 9.1)]:
+		var s := cr.randf_range(1.1, 2.0)
+		lv.bx(Vector3(cx + sp.x, y, cz + sp.y), Vector3(s * 1.4, s * 0.9, s), rock, cr.randf() * TAU, true, so, false)
+	var glow := {"emission": 0.4, "outline": false, "rim": 0.0, "noshadow": true}
+	for k in 5:
+		lv.bx(Vector3(cx - 1.5 + k * 1.1, y, cz - 9.0 + (k % 2) * 0.5), Vector3(0.28, 0.9 + (k % 3) * 0.5, 0.28), Color("5aa8e0"), cr.randf() * TAU, false, glow, false)
+	for gx in [2.0, 3.2]:
+		lv.bx(Vector3(cx + gx, y, cz + 9.1), Vector3(0.3, 0.8, 0.3), Color("ffb860"), cr.randf() * TAU, false, glow, false)
+	# two lights at most (Compatibility lights every object in range again), switched on with the cave and faded out with distance
+	var lights := Node3D.new()
+	lights.visible = false
+	lv.add_child(lights)
+	for e in [[Vector3(cx - 4.0, y + 4.2, cz + 6.0), Color(1.0, 0.78, 0.5), 0.55, 15.0], [Vector3(cx + 2.0, y + 4.5, cz - 6.5), Color(0.55, 0.78, 1.0), 0.45, 14.0]]:
+		var l := OmniLight3D.new()
+		l.position = e[0]
+		l.light_color = e[1]
+		l.light_energy = e[2]
+		l.omni_range = e[3]
+		l.shadow_enabled = false
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 70.0
+		l.distance_fade_length = 15.0
+		lights.add_child(l)
+	lv.cave_lights = lights
+	# boarded shut until the Squeaks in the Cave job is taken (level.gd set_cave_open): planks, braces, a dark panel, a warning and a collider, one node
+	var gate := Node3D.new()
+	lv.add_child(gate)
+	lv.cave_gate = gate
+	# the boards are ONE mesh (vertex colours, no outline, no shadow): the first version was eight meshes and cost 47 draws at the mouth
+	var parts: Array = [[Vector3(c.x + 0.5, y + 2.1, c.y), Vector3(0.5, 4.2, 3.96), Color("08060a"), Basis()]]     # the dark inside
+	for i in 5:
+		parts.append([Vector3(c.x - 0.3, y + 0.8 + i * 0.75, c.y), Vector3(0.16, 0.34, 3.9), PLANK if i % 2 == 0 else WOOD, Basis()])
+	for sz in [-1.0, 1.0]:
+		parts.append([Vector3(c.x - 0.45, y + 2.3, c.y + sz * 1.0), Vector3(0.14, 4.6, 0.3), WOOD2, Basis(Vector3.RIGHT, sz * 0.25)])
+	var gv := PackedVector3Array()
+	var gn := PackedVector3Array()
+	var gc := PackedColorArray()
+	var gi := PackedInt32Array()
+	for pt in parts:
+		var bm := BoxMesh.new()
+		bm.size = pt[1]
+		var arr := bm.get_mesh_arrays()
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var base := gv.size()
+		for k in vs.size():
+			gv.append(pt[0] + (pt[3] as Basis) * vs[k])
+			gn.append((pt[3] as Basis) * ns[k])
+			gc.append(pt[2])
+		for ix in (arr[Mesh.ARRAY_INDEX] as PackedInt32Array):
+			gi.append(base + ix)
+	var garr := []
+	garr.resize(Mesh.ARRAY_MAX)
+	garr[Mesh.ARRAY_VERTEX] = gv
+	garr[Mesh.ARRAY_NORMAL] = gn
+	garr[Mesh.ARRAY_COLOR] = gc
+	garr[Mesh.ARRAY_INDEX] = gi
+	var gm := ArrayMesh.new()
+	gm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, garr)
+	var gmi := MeshInstance3D.new()
+	gmi.mesh = gm
+	gmi.material_override = Toon.mat(Color.WHITE, false, {"use_vcol": true, "outline": false})
+	gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gate.add_child(gmi)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(1.2, 4.5, 4.0)
+	cs.shape = bs
+	cs.position = Vector3(c.x - 0.6, y + 2.25, c.y)
+	body.add_child(cs)
+	gate.add_child(body)
+	lv.cave_gate_shape = cs
 	var lab := Label3D.new()
 	lab.text = "CLOSED"
 	lab.font_size = 60
@@ -305,17 +402,17 @@ func _cave() -> void:
 	lab.modulate = Color(0.95, 0.3, 0.2)
 	lab.outline_size = 10
 	lab.outline_modulate = Color(0.1, 0.03, 0.02)
-	lab.position = Vector3(c.x - 0.9, y + 3.0, c.y)
+	lab.position = Vector3(c.x - 0.55, y + 3.0, c.y)
 	lab.rotation.y = -PI * 0.5
-	lv.add_child(lab)
+	gate.add_child(lab)
 	# boulders and lanterns at the mouth
-	for p in [Vector3(c.x - 3.0, 0, c.y - 6.0), Vector3(c.x - 2.5, 0, c.y + 6.5), Vector3(c.x + 1.0, 0, c.y - 8.5), Vector3(c.x + 1.0, 0, c.y + 9.0)]:
+	for p in [Vector3(c.x - 3.0, 0, c.y - 6.0), Vector3(c.x - 2.5, 0, c.y + 6.5), Vector3(c.x - 1.0, 0, c.y - 8.5), Vector3(c.x - 1.0, 0, c.y + 9.0)]:
 		lv._rock(p, rng.randf_range(1.8, 2.6))
 	for sz in [-1.0, 1.0]:
 		var lp := Vector3(c.x - 3.2, World.height(c.x - 3.2, c.y + sz * 3.6), c.y + sz * 3.6)
 		lv.box(lp + Vector3(0, 0.9, 0), Vector3(0.12, 1.8, 0.12), IRON, Basis(), false, {"outline": false})
 		lv.box(lp + Vector3(0, 2.0, 0), Vector3(0.28, 0.38, 0.28), Color("ffd98a"), Basis(), false, {"emission": 0.9, "outline": false, "rim": 0.0, "noshadow": true})
-	lv.keep_clear.append(Rect2(c.x - 10.0, c.y - 10.0, 14.0, 20.0))
+	lv.keep_clear.append(Rect2(c.x - 10.0, c.y - 10.0, 34.0, 20.0))
 	lv.map_circles.append([c, 1.0, "hill"])
 
 # ---------------- the forest edge ----------------

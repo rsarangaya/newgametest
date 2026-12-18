@@ -88,6 +88,10 @@ var kit_batches := {}
 var fill_batches := {}
 var terrain_mat: ShaderMaterial
 var windmill_blades: Node3D
+var cave_gate: Node3D                                 # the boards, sign and collider over the cave mouth (outskirts.gd)
+var cave_gate_shape: CollisionShape3D
+var cave_lights: Node3D                               # the cave's two lights
+var cave_open := false
 
 func _ready() -> void:
 	rng.seed = 7
@@ -190,13 +194,37 @@ func _collider() -> void:
 	var shape := HeightMapShape3D.new()
 	shape.map_width = World.N
 	shape.map_depth = World.N
-	shape.map_data = World.grid
+	var data := World.grid.duplicate()
+	for j in World.N:                                     # the cave: no surface under it (see world.gd cave_pit); the patch below takes over round it
+		for i in World.N:
+			if World.cave_pit(i, j):
+				data[j * World.N + i] = -30.0
+	shape.map_data = data
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	cs.scale = Vector3(World.CELL, 1.0, World.CELL)
 	var gb := StaticBody3D.new()
 	gb.add_child(cs)
 	add_child(gb)
+	var faces := PackedVector3Array()                      # the same surface as triangles over every cell the sunk nodes touch, but not the mouth's two cells
+	for j in World.N - 1:
+		for i in World.N - 1:
+			if not (World.cave_pit(i, j) or World.cave_pit(i + 1, j) or World.cave_pit(i, j + 1) or World.cave_pit(i + 1, j + 1)) or World.cave_hole(i, j):
+				continue
+			var p00 := _node(i, j)
+			var p10 := _node(i + 1, j)
+			var p01 := _node(i, j + 1)
+			var p11 := _node(i + 1, j + 1)
+			faces.append_array([p00, p10, p01, p10, p11, p01])
+	var patch := ConcavePolygonShape3D.new()
+	patch.backface_collision = true
+	patch.set_faces(faces)
+	var pcs := CollisionShape3D.new()
+	pcs.shape = patch
+	gb.add_child(pcs)
+
+func _node(i: int, j: int) -> Vector3:
+	return Vector3(i * World.CELL - World.HALF, World.grid[j * World.N + i], j * World.CELL - World.HALF)
 
 func _terrain() -> void:
 	var tex := ImageTexture.create_from_image(Image.create_from_data(World.RS, World.RS, false, Image.FORMAT_RGB8, World.road_img))
@@ -232,6 +260,8 @@ func _terrain() -> void:
 			var idx := PackedInt32Array()
 			for j in per:
 				for i in per:
+					if World.cave_hole(ci * per + i, cj * per + j):             # the cave mouth
+						continue
 					var a := j * (per + 1) + i
 					var b := a + 1
 					var c := a + per + 1
@@ -336,6 +366,15 @@ func _process(dt: float) -> void:
 	sea_mat_far.set_shader_parameter("near_centre", Vector2(sx, sz))
 	if windmill_blades and windmill_blades.visible:
 		windmill_blades.rotate_object_local(Vector3.FORWARD, dt * 0.35)
+
+# the cave is shut (boards, "CLOSED", a collider) until the Squeaks in the Cave job is taken; main.gd derives it from the quests
+func set_cave_open(open: bool) -> void:
+	cave_open = open
+	if cave_gate:
+		cave_gate.visible = not open
+		cave_gate_shape.set_deferred("disabled", open)
+	if cave_lights:
+		cave_lights.visible = open
 
 # the far country: mountains round the horizon and the king's castle on a rocky island out to sea
 func _horizon() -> void:

@@ -279,11 +279,11 @@ func _run() -> void:
 	await hand_in("delivery", 120, 10)
 	check(int(p.guild.points) == 25, "guild points after the chapter: 25 (%d)" % int(p.guild.points))
 	await shot("c06_card")
-	# the herbs are repeatable; the others are gone from the board
+	# the herbs are repeatable and the cave job (M4.3a) follows the delivery; the first three are gone from the board
 	await put(g.board_spot, g.qb_pos)
 	await tap(KEY_E)
 	await wait(0.3)
-	check(hud.boardview.ids() == ["herbs"], "the board offers only the herb job again: %s" % str(hud.boardview.ids()))
+	check(hud.boardview.ids() == ["herbs", "cave_rats"], "the board offers the herb job again and the cave job: %s" % str(hud.boardview.ids()))
 	await tap(KEY_ESCAPE)
 	await wait(0.2)
 	await leave()

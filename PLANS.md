@@ -29,6 +29,7 @@ Full phase contents: DESIGN.md "Roadmap: full contents of each phase".
 - The round blob shadow that follows the player (owner dislikes it): replace with a real or softer contact shadow, or remove it.
 - Plants and flowers drawn as yellow rectangles become real plant models or cards.
 - Giant rats use the wolf model scaled down (M4.3a placeholder).
+- The cave mouth (a stone gatehouse block, not a natural opening) and the flat blue crystal slabs in the chamber.
 - Anything else that looks placeholder.
 
 ## Phase 4: Guild and quests
@@ -89,7 +90,7 @@ Depends on M4.2. Rat cellar or bat cave (a small cave with bats and giant rats),
 
 Split (Opus, 2026-12-18): **M4.3a** the bat cave and the goblin scouts (chapter steps 6-7, ending with the den reveal); **M4.3b** the goblin den, the examiner and the E-rank exam. Guild points of the whole chapter add up to exactly 100 (E): herbs 5, slimes 10, delivery 10, cave 30, scouts 45 (herbs repeatable as a buffer).
 
-#### M4.3a Bat cave and goblin scouts
+#### M4.3a Bat cave and goblin scouts: done 2026-12-18, approved
 
 Files: quests.gd (DEFS), outskirts.gd `_cave()` (line ~287, the boarded "CLOSED" mouth at World.CAVE (187,-26) in the cliff), world.gd (CAMPS), monster.gd (KINDS: a new "rat"), main.gd `_fill_camp` (spawn height), guild.gd `_turn_in` (the reveal line).
 

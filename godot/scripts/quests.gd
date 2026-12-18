@@ -27,6 +27,16 @@ static var DEFS := {                                # a var, not a const, so a t
 		"desc": "The farm is out of healing potions. Buy three at Aldwick Goods and bring them to the farmer by the farmhouse.",
 		"objectives": [{"type": "deliver", "item": "potion_hp", "n": 3, "npc": "farmer", "thanks": "Just what we needed. Bless you, adventurer!"}],
 		"reward": {"gold": 120, "xp": 60, "points": 10, "items": []}},
+	# M4.3a: the cave opens when this is taken (level.gd set_cave_open); the points of the whole chapter add up to 100 (the E-rank exam, M4.3b)
+	"cave_rats": {"title": "Squeaks in the Cave", "giver": "Aldwick watch", "rank": "F", "repeatable": false, "prereq": "delivery", "mark": Vector2(187.0, -26.0),
+		"desc": "Giant rats and bats have nested in the old cave in the eastern cliff, and the watch has had the boards taken down for you. Clear four rats and three bats.",
+		"objectives": [{"type": "kill", "kind": "rat", "n": 4}, {"type": "kill", "kind": "bat", "n": 3}],
+		"reward": {"gold": 80, "xp": 120, "points": 30, "items": []}},
+	"goblin_scouts": {"title": "Goblin Scouts", "giver": "The guild", "rank": "F", "repeatable": false, "prereq": "cave_rats", "mark": Vector2(99.0, 15.0),
+		"desc": "Goblin scouts are watching the east road, a good way out from the walls. Defeat three of them (only the scouts count, not the goblins at the ruins).",
+		"objectives": [{"type": "kill", "kind": "goblin_scout", "n": 3}],
+		"reward": {"gold": 100, "xp": 150, "points": 45, "items": []},
+		"reveal": {"line": "The scouts carried a crude map: it marks a goblin den in the hills. The guild will set an exam for you there.", "place": "Goblin Den"}},
 }
 
 # ---------- the data ----------

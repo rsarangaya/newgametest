@@ -23,6 +23,8 @@ const MOUND := Vector2(32, -38)
 const RUINS := Vector2(158, -60)                # the hill with the old ruins
 const CLIFF := Vector2(206, -26)                # the rock face with the cave
 const CAVE := Vector2(187, -26)
+const CAVE_Y := 5.0                             # the cave floor, and the levelled apron in front of the mouth (the hill is cut back to x 188.5)
+const CAVE_ROOM := Rect2(195.5, -36.0, 20.0, 20.0)   # the chamber inside the hill (x, z), under 15 m or more of rock
 const LAKE := Vector3(118, 44, 17)
 const MILL := Vector2(-34, 128)
 const FARM_C := Vector2(0, 122)
@@ -56,9 +58,11 @@ const RIVER := [Vector2(110, 52), Vector2(98, 67), Vector2(72, 77), Vector2(42, 
 const BRIDGE := Vector2(0, 82)
 const BRIDGE_Y := 0.8                           # the levelled ground at the bridge (the deck is above it: outskirts.gd)
 # monster camps: kind, centre, count (levels rise with the distance from the town: slimes by the fields, wolves at the forest edge,
-# goblins, skeletons and bats round the ruins and the cave, the yeti alone in the far southern meadow)
+# goblins, skeletons and bats round the ruins and the cave, the yeti alone in the far southern meadow). An optional fourth entry is the floor height
+# (a camp inside the cave: it is filled only while the cave is open, main.gd); the goblin scouts sit on the east road, 40 m from the wall.
 const CAMPS := [["slime", Vector2(56, 153), 5], ["slime", Vector2(-30, 152), 4], ["wolf", Vector2(-20, -116), 3], ["goblin", Vector2(138, -24), 4],
-	["skeleton", Vector2(174, -30), 3], ["bat", Vector2(172, -66), 3], ["yeti", Vector2(-60, 168), 1]]
+	["skeleton", Vector2(174, -30), 3], ["bat", Vector2(172, -66), 3], ["yeti", Vector2(-60, 168), 1],
+	["goblin_scout", Vector2(99, 15), 3], ["rat", Vector2(205, -27), 4, CAVE_Y], ["bat", Vector2(209, -25), 3, CAVE_Y]]
 
 static var grid := PackedFloat32Array()          # heights, row by row (z), N x N
 static var shore := PackedFloat32Array()         # 1 at river, lake and beach sand, 0 away from water
@@ -148,9 +152,26 @@ static func ensure() -> void:
 			h += ridge * (1.0 - bw)
 			h = lerpf(h, -4.0, smoothstep(170.0, 225.0, r) * bw)
 			h = lerpf(h, -8.0, smoothstep(226.0, 244.0, r))
+			h = lerpf(h, CAVE_Y, cave_pad(x, z))                                         # last, so the rim's ridge cannot lift the apron
 			grid[j * N + i] = h
 			var sh := maxf(1.0 - smoothstep(7.0, 9.5, d), 1.0 - smoothstep(19.0, 23.0, dl))
 			shore[j * N + i] = maxf(sh, bw * (1.0 - smoothstep(0.5, 1.6, h)) * smoothstep(150.0, 176.0, r))
+
+# The cave inside the hill needs a hole in the ground: a height field cannot hold a tunnel (its steep foot would stand in the passage). level.gd
+# leaves out the two cells of the mouth (x 188 to 190, z -28 to -24) in the mesh and the collider, sinks the collider under the whole cave (nodes
+# x 188 to 216, z -36 to -16) and puts a triangle mesh of the same surface, minus the hole, in its place. Indices are grid nodes (cells by their corner).
+static func cave_pit(i: int, j: int) -> bool:
+	return i >= 214 and i <= 228 and j >= 102 and j <= 112
+
+static func cave_hole(i: int, j: int) -> bool:
+	return i == 214 and (j == 106 or j == 107)
+
+# the apron before the cave mouth: flat at the cave floor from x 178 to 188.5 (the hill is cut back there), easing into the slope on the west
+static func cave_pad(x: float, z: float) -> float:
+	var dw := maxf(178.0 - x, 0.0) / 6.0
+	var de := maxf(x - 188.5, 0.0) / 1.5
+	var dz := maxf(absf(z - CAVE.y) - 6.0, 0.0) / 5.0
+	return 1.0 - smoothstep(0.0, 1.0, sqrt(dw * dw + de * de + dz * dz))
 
 # ground height at a point (bilinear on the 2 m grid)
 static func height(x: float, z: float) -> float:

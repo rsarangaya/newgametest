@@ -241,7 +241,7 @@ func tables() -> void:
 			allowed.append(Items.stone_for(10) if e[0] == "stone" else e[0])
 			ok = ok and Items.has(Items.stone_for(1) if e[0] == "stone" else e[0])
 		check(ok, "%s's table only names real items" % kind)
-	check(Loot.TABLES.keys().size() == 6 and Loot.TABLES.keys().all(func(k): return Monster.KINDS.has(k)), "every monster kind has a table (%d)" % Loot.TABLES.size())
+	check(Loot.TABLES.keys().size() == Monster.KINDS.size() and Loot.TABLES.keys().all(func(k): return Monster.KINDS.has(k)), "every monster kind has a table (%d of %d kinds; rat and goblin scout added in M4.3a)" % [Loot.TABLES.size(), Monster.KINDS.size()])
 	var seen := {}
 	var n := 4000
 	var cnt := {}

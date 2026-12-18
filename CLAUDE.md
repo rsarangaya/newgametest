@@ -70,7 +70,7 @@ Never push or deploy work that has not been reviewed. Ask the owner only for rea
 
 After `/milestone-complete`, carry straight on to the next milestone without being asked:
 1. Start a fresh session for it (start_session, initiation "user_asked" under this standing instruction, context "fresh", use_worktree false, prompt `/milestone-start`, background: "Autopilot: next milestone from PLANS.md, see CLAUDE.md"). Then end this session's turn with the short report.
-2. If the app refuses to start a session, run `/milestone-start` here in the same session instead.
+2. If the app refuses to start a session, try once more; if it still fails, stand by (report and wait). Never run the next milestone in the same session (owner, 2026-12-18).
 3. Owner messages come first: answer them, then resume. Play-test reports go through `/quickfix` between milestones.
 
 Stop and ask the owner only when: a real decision is needed (design not in DESIGN.md, downloads, money); QA has sent the same milestone back 3 times; a Godot run hangs; or a phase in the Roadmap is finished (give a short play-test list, then go on to the next phase unless the owner says otherwise).

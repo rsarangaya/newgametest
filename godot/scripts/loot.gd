@@ -23,7 +23,9 @@ const FAR := 45.0                        # beyond this it is neither drawn nor a
 const TABLES := {
 	"slime": [["slime_jelly", 0.85, 1, 2], ["slime_core", 0.06, 1, 1], ["stone", 0.10, 1, 1], ["potion_hp", 0.05, 1, 1]],
 	"wolf": [["wolf_pelt", 0.75, 1, 1], ["wolf_fang", 0.45, 1, 2], ["jerky", 0.25, 1, 1], ["stone", 0.15, 1, 1]],
+	"rat": [["rat_tail", 0.80, 1, 1], ["rat_fang", 0.30, 1, 1], ["jerky", 0.08, 1, 1], ["stone", 0.08, 1, 1]],
 	"goblin": [["goblin_ear", 0.80, 1, 1], ["club_scrap", 0.50, 1, 1], ["rusty_blade", 0.30, 1, 1], ["jerky", 0.12, 1, 1], ["stone", 0.20, 1, 1], ["potion_hp", 0.08, 1, 1], ["potion_mp", 0.05, 1, 1]],
+	"goblin_scout": [["goblin_ear", 0.80, 1, 1], ["rusty_blade", 0.35, 1, 1], ["club_scrap", 0.40, 1, 1], ["jerky", 0.20, 1, 1], ["stone", 0.22, 1, 1], ["potion_hp", 0.12, 1, 1], ["potion_mp", 0.06, 1, 1]],
 	"skeleton": [["old_bone", 0.85, 1, 3], ["skull_shard", 0.25, 1, 1], ["stone", 0.20, 1, 1], ["potion_mp", 0.08, 1, 1]],
 	"bat": [["bat_wing", 0.80, 1, 2], ["stone", 0.08, 1, 1]],
 	"yeti": [["yeti_fur", 1.0, 2, 3], ["frost_core", 0.5, 1, 1], ["stone", 1.0, 1, 2], ["potion_hp", 0.6, 1, 2], ["potion_mp", 0.4, 1, 1]],
@@ -35,6 +37,7 @@ const GEAR := {
 	"slime": [0.04, ["cloth", "accessory", "wand", "staff", "tome"]],
 	"wolf": [0.05, ["light", "cloak", "dagger", "bow", "shortbow", "whip"]],
 	"goblin": [0.12, ["weapon"]],
+	"goblin_scout": [0.15, ["weapon"]],
 	"skeleton": [0.06, ["heavy", "medium", "mace", "shield", "sword"]],
 	"bat": [0.04, ["accessory", "cloak", "wand"]],
 	"yeti": [0.7, []],

@@ -294,10 +294,14 @@ var res_fps0 := 0.0
 var res_wait := 0
 
 const Monster := preload("res://scripts/monster.gd")
+const Quests := preload("res://scripts/quests.gd")
 # monster camps (world.gd CAMPS): slimes by the fields, wolves at the forest edge, goblins, skeletons and bats round the ruins and the
 # cave, the yeti alone in the southern meadow. None inside the town wall.
 var camps: Array = []
 var camp_t := 0.0
+var cave_close_pending := false
+var cave_chk := 0.0
+var cave_rev := -1                                  # player.quest_rev when the cave's gate was last set
 var was_captured := false
 func _spawn_monsters() -> void:
 	for i in World.CAMPS.size():
@@ -307,6 +311,8 @@ func _spawn_monsters() -> void:
 func _fill_camp(i: int, initial: bool) -> void:
 	var c: Dictionary = camps[i]
 	var def: Array = c.def
+	if def.size() > 3 and not level_node.cave_open:
+		return                                             # a camp inside the cave: only while it is open
 	c.alive = c.alive.filter(func(m): return is_instance_valid(m) and m.alive() and not m.tamed)     # a tamed one is the player's: its camp fills as if it had died
 	var cc: Vector2 = def[1]
 	if not initial and Vector2(player.global_position.x, player.global_position.z).distance_to(cc) < 35.0:
@@ -316,15 +322,44 @@ func _fill_camp(i: int, initial: bool) -> void:
 		add_child(m)
 		var a := randf() * TAU
 		var q := cc + Vector2(cos(a), sin(a)) * randf_range(0.0, 6.0)
-		m.setup(def[0], Vector3(q.x, World.height(q.x, q.y) + 0.2, q.y), randi())
+		var gy: float = float(def[3]) if def.size() > 3 else World.height(q.x, q.y)       # a cave camp stands on the cave floor
+		m.setup(def[0], Vector3(q.x, gy + 0.2, q.y), randi())
 		m.player = player
 		c.alive.append(m)
 
+# the cave is open while Squeaks in the Cave is taken or done (derived from the quests: nothing is saved); opening fills its camps
+func _sync_cave() -> void:
+	var open: bool = Quests.is_active(player.quests, "cave_rats") or Quests.times_done(player.quests, "cave_rats") > 0
+	var was: bool = level_node.cave_open
+	if not open and was and _in_cave():     # dropped from inside: the gate waits until the player is out
+		cave_close_pending = true
+		return
+	cave_close_pending = false
+	level_node.set_cave_open(open)
+	if open and not was:
+		for i in camps.size():
+			if (camps[i].def as Array).size() > 3:
+				_fill_camp(i, true)
+
+# the passage or chamber (under the hill, not on top of it)
+func _in_cave() -> bool:
+	var g: Vector3 = player.global_position
+	return g.x > 187.0 and g.x < 219.0 and g.z > -38.0 and g.z < -14.0 and g.y < 11.0
+
 func _process(dt: float) -> void:
+	if cave_close_pending:
+		cave_chk -= dt
+		if cave_chk <= 0.0:
+			cave_chk = 0.3
+			if not _in_cave():
+				_sync_cave()
 	var cap := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if was_captured and not cap and not hud_node.ui_open():   # the browser released the pointer (its Esc): pause
 		pause()
 	was_captured = cap
+	if player.quest_rev != cave_rev:
+		cave_rev = player.quest_rev
+		_sync_cave()
 	camp_t -= dt
 	if camp_t <= 0.0:
 		camp_t = 20.0

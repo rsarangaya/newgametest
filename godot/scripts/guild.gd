@@ -452,19 +452,27 @@ func talk() -> void:
 # pays every finished quest (quests.gd complete) with a sound; returns her line ("" when none was finished)
 func _turn_in() -> String:
 	var paid: Array = []
+	var done_ids: Array = []
 	var why := ""
 	for id in (player.quests.active as Dictionary).keys():
 		if Quests.ready(player.quests, str(id)):
 			var r: Dictionary = Quests.complete(player, str(id))
 			if bool(r.ok):
 				paid.append(Quests.title(str(id)))
+				done_ids.append(id)
 			else:
 				why = str(r.msg)
 	if paid.is_empty():
 		return ("I'd pay you, but: " + why) if why != "" else ""
 	_snd("cash", -3.0)
-	return "Well done, %s! %s: job done. Your reward is paid, and the guild notes the points on your card.%s" % [
-		player.guild.name, " and ".join(paid), (" But: " + why) if why != "" else ""]
+	var reveal := ""
+	for id in done_ids:                                  # a job may reveal something (M4.3a: the goblin den): the receptionist says so and the feed names the place
+		var rv: Dictionary = Quests.def(str(id)).get("reveal", {})
+		if not rv.is_empty():
+			reveal += " " + str(rv.line)
+			player.system("New place: %s" % str(rv.place))
+	return "Well done, %s! %s: job done. Your reward is paid, and the guild notes the points on your card.%s%s" % [
+		player.guild.name, " and ".join(paid), reveal, (" But: " + why) if why != "" else ""]
 
 func _ask_name() -> void:
 	_clear()

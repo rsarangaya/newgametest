@@ -273,6 +273,36 @@ func _run() -> void:
 	await shot("12_status")
 	check(main.hud_node.status_lines.text.contains("Guild rank F"), "status window shows the guild rank")
 	await tap(KEY_TAB)
+	# M4.3a: handing in the goblin scouts adds the reveal line and the feed names the new place; the other jobs have none
+	for id in ["slime_farm", "delivery", "cave_rats"]:
+		p.quests.done[id] = 1
+	check(Quests.accept(p, "goblin_scouts") == "", "the scouts job is taken (the chain is done up to the cave)")
+	p.quest_kill("goblin")
+	p.quest_kill("goblin_scout")
+	p.quest_kill("goblin_scout")
+	check(not Quests.ready(p.quests, "goblin_scouts"), "2 scouts and a plain goblin: not ready")
+	p.quest_kill("goblin_scout")
+	check(Quests.ready(p.quests, "goblin_scouts"), "3 scouts: ready")
+	p.sys_queue.clear()
+	p.global_position = g.desk_spot + Vector3.UP * 0.1
+	await wait(0.4)
+	var m1: int = p.money
+	var pt1: int = int(p.guild.points)
+	await tap(KEY_E)
+	await wait(0.3)
+	var rtxt := ""
+	for l in g.box.find_children("*", "Label", true, false):
+		rtxt += (l as Label).text + "\n"
+	check(p.money == m1 + 100 and int(p.guild.points) == pt1 + 45, "the scouts job pays 100 G and 45 points (%d G, %d points)" % [p.money - m1, int(p.guild.points) - pt1])
+	check(rtxt.contains("crude map") and rtxt.contains("goblin den") and rtxt.contains("exam"), "the receptionist adds the reveal line")
+	var said_den := false
+	for it in hud.feed_items:                              # the HUD takes the queue at once
+		if ((it[0] as Control).get_child(0) as Label).text.contains("New place: Goblin Den"):
+			said_den = true
+	check(said_den, "the feed says New place: Goblin Den")
+	await shot("12b_reveal")
+	await tap(KEY_ESCAPE)
+	await wait(0.3)
 	# class upgrade at the guild: too low a level shows the paths; at class level 20 "Become Knight"
 	p.stats.class_levels.swordsman.lv = 5
 	g.talk()

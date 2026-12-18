@@ -8,6 +8,8 @@ const Quests := preload("res://scripts/quests.gd")
 const Items := preload("res://scripts/items.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Shops := preload("res://scripts/shops.gd")
+const Loot := preload("res://scripts/loot.gd")
+const Monster := preload("res://scripts/monster.gd")
 var out := "user://quest"
 var fails := 0
 var checks := 0
@@ -426,6 +428,88 @@ func part_rules() -> void:
 	check(Quests.board(p.quests, "F").has("delivery") and not Quests.board(p.quests, "F").has("slime_farm"), "slime_farm done: gone from the board; delivery open")
 	check(Quests.board(p.quests, "F").has("t_e") and not Quests.board(p.quests, "F").has("t_d"), "the board lists your rank and one above, not two")
 
+# M4.3a: the cave job and the goblin scouts continue the chapter; the whole chapter pays exactly 100 guild points
+func part_chapter2() -> void:
+	var cr: Dictionary = Quests.def("cave_rats")
+	var gs: Dictionary = Quests.def("goblin_scouts")
+	check(Quests.has("cave_rats") and Quests.has("goblin_scouts") and cr.prereq == "delivery" and gs.prereq == "cave_rats", "cave_rats follows delivery, goblin_scouts follows cave_rats")
+	check(Quests.title("cave_rats") == "Squeaks in the Cave" and cr.giver == "Aldwick watch" and cr.rank == "F" and not cr.repeatable, "cave_rats: title, giver, rank F, one time")
+	var os: Array = Quests.objectives("cave_rats")
+	check(os.size() == 2 and os[0].kind == "rat" and os[0].n == 4 and os[1].kind == "bat" and os[1].n == 3, "cave_rats: 4 rats and 3 bats")
+	check(Quests.obj_text(os[0]) == "Defeat 4 Rats" and Quests.obj_text(os[1]) == "Defeat 3 Bats", "...text: %s / %s" % [Quests.obj_text(os[0]), Quests.obj_text(os[1])])
+	check(cr.reward.gold == 80 and cr.reward.xp == 120 and cr.reward.points == 30, "cave_rats reward: 80 G, 120 XP, 30 points")
+	var so: Array = Quests.objectives("goblin_scouts")
+	check(so.size() == 1 and so[0].kind == "goblin_scout" and so[0].n == 3 and Quests.obj_text(so[0]) == "Defeat 3 Goblin Scouts", "goblin_scouts: 3 goblin scouts (%s)" % Quests.obj_text(so[0]))
+	check(gs.reward.gold == 100 and gs.reward.xp == 150 and gs.reward.points == 45 and gs.has("reveal"), "goblin_scouts reward: 100 G, 150 XP, 45 points, and a reveal")
+	var mk: Vector2 = cr.mark
+	check(mk.distance_to(Vector2(187, -26)) < 8.0 and Vector2(gs.mark).distance_to(Vector2(99, 15)) < 8.0, "the marks are the cave and the scouts' camp")
+	# the board follows the chain
+	fresh()
+	p.quests.done["herbs"] = 1
+	p.quests.done["slime_farm"] = 1
+	check(not Quests.board(p.quests, "F").has("cave_rats"), "cave_rats waits for delivery")
+	p.quests.done["delivery"] = 1
+	check(Quests.board(p.quests, "F").has("cave_rats") and not Quests.board(p.quests, "F").has("goblin_scouts"), "delivery done: cave_rats on the board, the scouts not yet")
+	# kills count by kind
+	check(Quests.accept(p, "cave_rats") == "", "cave_rats taken")
+	kills("goblin", 5)
+	kills("wolf", 3)
+	check(prog("cave_rats") == [0, 0], "goblins and wolves do not count: %s" % str(prog("cave_rats")))
+	kills("rat", 6)
+	check(prog("cave_rats") == [4, 0] and not Quests.ready(p.quests, "cave_rats"), "rats count up to 4, no further: %s" % str(prog("cave_rats")))
+	kills("bat", 3)
+	check(Quests.ready(p.quests, "cave_rats"), "4 rats and 3 bats: ready")
+	var money0: int = p.money
+	var l0: int = p.stats.level
+	var x0: int = p.stats.xp
+	var pt0 := pts()
+	check(bool(Quests.complete(p, "cave_rats").ok) and p.money == money0 + 80 and pts() == pt0 + 30 and xp_gained(l0, x0, 120), "cave_rats paid: 80 G, 120 XP, 30 points")
+	check(Quests.board(p.quests, "F").has("goblin_scouts") and not Quests.board(p.quests, "F").has("cave_rats"), "the scouts job is open, the cave job gone")
+	check(Quests.accept(p, "goblin_scouts") == "", "goblin_scouts taken")
+	kills("goblin", 6)
+	check(prog("goblin_scouts") == [0], "ruins goblins do not count as scouts: %s" % str(prog("goblin_scouts")))
+	kills("goblin_scout", 2)
+	check(not Quests.ready(p.quests, "goblin_scouts"), "2 scouts: not yet")
+	kills("goblin_scout", 4)
+	check(prog("goblin_scouts") == [3] and Quests.ready(p.quests, "goblin_scouts"), "3 scouts: ready (no more than 3 counted)")
+	# the whole chapter pays 100 points
+	fresh()
+	for id in ["herbs", "slime_farm", "delivery", "cave_rats", "goblin_scouts"]:
+		check(Quests.accept(p, id) == "", "chapter: %s taken in order" % id)
+		for o in Quests.objectives(id):
+			if str(o.type) == "kill":
+				kills(str(o.kind), int(o.n))
+			elif str(o.type) == "collect":
+				p.inv.add(str(o.item), int(o.n))
+			elif str(o.type) == "deliver":
+				p.inv.add(str(o.item), int(o.n))
+				Quests.on_talk(p, str(o.npc))
+		Quests.check_bag(p, false)
+		check(bool(Quests.complete(p, id).ok), "chapter: %s completed" % id)
+	check(pts() == 100, "the five jobs of the chapter pay exactly 100 guild points (%d)" % pts())
+	# a save written before the new jobs loads
+	var old: Dictionary = Quests.sanitize({"active": {"slime_farm": {"progress": [2], "track": true}}, "done": {"herbs": 1}})
+	check(old.active.has("slime_farm") and not Quests.has("old_job"), "an old quest state still sanitizes")
+	# the monsters and their loot
+	check(Monster.KINDS.has("rat") and Monster.KINDS.has("goblin_scout"), "the rat and the goblin scout are monster kinds")
+	var rat: Dictionary = Monster.KINDS.rat
+	var wolf: Dictionary = Monster.KINDS.wolf
+	check(int(rat.lv) == 2 and float(rat.res.fire) < 0.0 and float(rat.h) < float(wolf.h) * 0.65 and rat.model == "wolf", "the rat: level 2, weak to fire, wolf model at about half size")
+	check(is_equal_approx(float(rat.walk_v) / float(wolf.walk_v), float(rat.h) / float(wolf.h)) or absf(float(rat.walk_v) / float(wolf.walk_v) - float(rat.h) / float(wolf.h)) < 0.05, "the rat's clip speeds scale with its size (walk_v %.2f, run_v %.2f)" % [rat.walk_v, rat.run_v])
+	var gk: Dictionary = Monster.KINDS.goblin
+	var sk: Dictionary = Monster.KINDS.goblin_scout
+	check(int(sk.lv) == 4 and sk.model == "goblin" and sk.has("rig") and sk.tints != gk.get("tints", []), "the scout: the goblin's model and rig, level 4, a skin shade of its own")
+	var rg := RandomNumberGenerator.new()
+	rg.seed = 5
+	for kind in ["rat", "goblin_scout"]:
+		var seen := 0
+		var all_ok := true
+		for i in 60:
+			for d in Loot.roll(kind, int(Monster.KINDS[kind].lv), rg):
+				seen += 1
+				all_ok = all_ok and Items.has(str(d[0]))
+		check(seen > 20 and all_ok, "%s: loot rolls drop real items (%d drops in 60 kills)" % [kind, seen])
+
 # the deliver objective
 func part_deliver() -> void:
 	fresh()
@@ -606,6 +690,7 @@ func _run() -> void:
 	part_abandon()
 	part_track_limit()
 	part_rules()
+	part_chapter2()
 	part_deliver()
 	if _slime != null:
 		_slime.player = p
