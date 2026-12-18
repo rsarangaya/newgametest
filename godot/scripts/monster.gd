@@ -54,6 +54,28 @@ const KINDS := {
 		"xp": 16, "money": 1, "res": {"wind": -0.4, "earth": 0.5}, "fly": 2.2, "lift": 2.4},
 	"yeti": {"model": "yeti", "h": 4.4, "lv": 10, "st": {"STR": 22, "VIT": 30}, "walk": 1.5, "run": 4.2, "sight": 22.0, "range": 3.4, "mult": 1.7,
 		"xp": 420, "money": 140, "res": {"ice": 0.8, "fire": -0.5}, "big": true},
+	# the named bounty monsters (M4.5a, contracts.gd BOUNTIES) and the D-rank exam's beast: a common kind's model and spec, 1.4 to 2x its size, a tint of their own, four to
+	# six levels up and about 3.5x its HP (`hp_extra`: health without the defence a high VIT adds), "big" (the boss frame, the slow heavy swing, no flinching at light hits,
+	# no taming), more XP and money. "name" and "rank" go on the name plate and the target frame, like Brann. They exist only while their contract is taken (main.gd _sync_bounties).
+	"greyfang": {"model": "wolf", "h": 1.4, "lv": 8, "st": {"STR": 13, "VIT": 7, "AGI": 12}, "hp_extra": 254.0, "walk": 1.9, "run": 7.2, "sight": 18.0, "range": 2.2, "mult": 1.15,
+		"xp": 110, "money": 45, "res": {"ice": 0.3, "fire": -0.3}, "lunge": true, "fur": true, "turn": -PI * 0.5, "big": true, "name": "Greyfang", "rank": "E",
+		"fur_cols": [Color(0.5, 0.52, 0.6), Color(0.76, 0.78, 0.86), Color(0.92, 0.93, 0.97)],
+		"clips": {"idle": "WolfArmature|WolfArmature|Idle", "walk": "WolfArmature|WolfArmature|Trot", "run": "WolfArmature|WolfArmature|Gallop"},
+		"walk_v": 1.37, "run_v": 4.62, "gait_max": 2.4, "gait_up": 2.8, "gait_dn": 2.43},
+	"ashen_alpha": {"model": "wolf", "h": 1.9, "lv": 14, "st": {"STR": 24, "VIT": 14, "AGI": 14}, "hp_extra": 560.0, "walk": 2.2, "run": 7.5, "sight": 22.0, "range": 2.8, "mult": 1.5,
+		"xp": 400, "money": 120, "res": {"ice": 0.3, "fire": -0.2}, "lunge": true, "fur": true, "turn": -PI * 0.5, "big": true, "name": "The Ashen Alpha", "rank": "D",
+		"fur_cols": [Color(0.16, 0.16, 0.19), Color(0.4, 0.38, 0.4), Color(0.64, 0.62, 0.62)],
+		"clips": {"idle": "WolfArmature|WolfArmature|Idle", "walk": "WolfArmature|WolfArmature|Trot", "run": "WolfArmature|WolfArmature|Gallop"},
+		"walk_v": 1.86, "run_v": 6.28, "gait_max": 2.2, "gait_up": 3.8, "gait_dn": 3.3},
+	"king_wobble": {"model": "slime", "h": 1.2, "lv": 6, "st": {"STR": 8, "VIT": 5}, "hp_extra": 154.0, "walk": 1.3, "run": 3.0, "sight": 9.0, "range": 1.9, "mult": 1.1,
+		"xp": 70, "money": 30, "res": {"blunt": 0.5, "slash": -0.15, "fire": -0.3}, "hue": 0.13, "jelly": true, "big": true, "name": "King Wobble", "rank": "E"},
+	"skrag": {"model": "goblin", "h": 1.4, "model_h": 1.82, "lv": 9, "st": {"STR": 15, "VIT": 8, "DEX": 12}, "hp_extra": 346.0, "walk": 1.6, "run": 4.8, "sight": 16.0, "range": 1.9, "mult": 1.3,
+		"xp": 180, "money": 60, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.42, "hunch": 0.9, "big": true, "name": "Skrag One-Ear", "rank": "E",
+		"tints": [Vector3(0.74, 0.52, 0.46)], "weapons": ["Goblin_Club", "Goblin_Knife"], "weapon_odds": 1.0, "atk_speed": 0.64,
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
+	"old_rattlebones": {"model": "skeleton", "h": 2.5, "lv": 10, "st": {"STR": 18, "VIT": 9}, "hp_extra": 354.0, "walk": 1.4, "run": 3.6, "sight": 15.0, "range": 2.4, "mult": 1.35,
+		"xp": 220, "money": 60, "res": {"pierce": 0.4, "slash": 0.15, "blunt": -0.4, "light": -0.5, "dark": 0.5}, "bone": true, "bone_col": Color(0.62, 0.55, 0.78), "big": true,
+		"name": "Old Rattlebones", "rank": "D"},
 	# Brann the Boulder (M4.4b, bully.gd): the tavern bully, a rank D brawler. A folk model (the labourer, 1.1x) on the humanoid rig with no weapon and no hunch, fists
 	# (Punch_Jab), about 3x a goblin's HP (460, the extra as `hp_extra` so his defence stays low) and a punch about 1.3x a goblin's club, far under the chief's. He never dies: at 0 HP he
 	# yields ("yield": no XP, no loot, no quest_kill) and bully.gd ends the brawl. "name" and "rank" go on the name plate and the target frame.
@@ -419,7 +441,7 @@ func _toon(n: Node) -> void:
 		var m := mi as MeshInstance3D
 		if spec.has("bone"):                            # the skeleton: bone with dark joints and sockets painted in the vertices, a warm shadow (see _bone_mesh)
 			m.mesh = _bone_mesh(m.mesh)
-			m.set_surface_override_material(0, Toon.mat(Color.WHITE, false, {"use_vcol": true, "shadow_tint": Vector3(0.34, 0.26, 0.26), "width": 1.6, "rim": 0.3, "spec": 0.0}))
+			m.set_surface_override_material(0, Toon.mat(spec.get("bone_col", Color.WHITE), false, {"use_vcol": true, "shadow_tint": Vector3(0.34, 0.26, 0.26), "width": 1.6, "rim": 0.3, "spec": 0.0}))
 			m.visibility_range_end = 80.0 + spec.h * 15.0
 			m.visibility_range_end_margin = 5.0
 			continue
@@ -663,6 +685,7 @@ func _name_plate() -> void:
 	name_lbl.modulate = Color(1.0, 0.82, 0.62)
 	name_lbl.render_priority = 15
 	name_lbl.position = Vector3(0.0, float(spec.h) + 0.62, 0.0)
+	name_lbl.visibility_range_end = 60.0               # not through the hills from across the map (it is drawn on top of everything)
 	add_child(name_lbl)
 
 func _die() -> void:
@@ -671,6 +694,8 @@ func _die() -> void:
 	collision_layer = 0
 	collision_mask = 1
 	bar.visible = false
+	if name_lbl != null:                                  # a named monster's plate goes with it
+		name_lbl.visible = false
 	_anim("death", 1.0, true)
 	if player and player.has_method("gain_xp"):
 		player.gain_xp(spec.xp, spec.money, global_position + Vector3.UP * spec.h)

@@ -643,6 +643,108 @@ func part_trial() -> void:
 	check(Quests.can_accept(p.quests, "trial_adv", "D", 0, ok) == "You have done that one.", "the trial cannot be taken twice")
 	p.stats.set_class("wanderer")
 
+# M4.5a: the board's listing: every entry with its state and reason
+func state_of(l: Array, id: String) -> String:
+	for e in l:
+		if str(e.id) == id:
+			return str(e.state)
+	return "-"
+
+func why_of(l: Array, id: String) -> String:
+	for e in l:
+		if str(e.id) == id:
+			return str(e.why)
+	return ""
+
+func part_listing() -> void:
+	fresh()
+	check(Quests.listing(p.quests, "").is_empty(), "listing: an unregistered player sees nothing")
+	var cx := {"class_level": 1, "tier": 1}
+	var l: Array = Quests.listing(p.quests, "F", 0, cx)
+	check(state_of(l, "herbs") == "available" and state_of(l, "t_reach") == "available", "listing: the herb job and a plain F job are available")
+	check(state_of(l, "slime_farm") == "locked" and why_of(l, "slime_farm") == "You are not ready for that one yet.", "listing: slime_farm is locked by its prerequisite (%s)" % why_of(l, "slime_farm"))
+	check(state_of(l, "t_e") == "above", "listing: an E job at rank F is above your rank (takeable)")
+	check(state_of(l, "t_d") == "locked" and why_of(l, "t_d") == "That job is too dangerous for your rank.", "listing: a D job at rank F is locked (%s)" % why_of(l, "t_d"))
+	check(state_of(l, "trial_adv") == "locked" and why_of(l, "trial_adv") == "The trial is for rank D adventurers.", "listing: the class trial is locked by rank (%s)" % why_of(l, "trial_adv"))
+	check(state_of(l, "exam_e") == "locked" and state_of(l, "exam_d") == "locked", "listing: both exams are on the board, locked")
+	check(state_of(Quests.listing(p.quests, "F", 0, {"class_level": 20, "tier": 2}), "trial_adv") == "-", "listing: the trial of another tier is left out")
+	var take := {}
+	for e in l:
+		if str(e.state) in ["available", "above"]:
+			take[str(e.id)] = true
+	var brd: Array = Quests.board(p.quests, "F", 0, cx)
+	check(brd.size() == take.size() and brd.all(func(id): return take.has(id)), "listing: its available and above entries are exactly board() (%d)" % brd.size())
+	# yours; finished one-offs hidden; a repeatable one stays
+	check(Quests.accept(p, "herbs") == "", "(herbs taken)")
+	l = Quests.listing(p.quests, "F", 0, cx)
+	check(str(l[0].id) == "herbs" and str(l[0].state) == "yours", "listing: a job you hold comes first, state yours")
+	p.inv.add("healing_herb", 5)
+	Quests.check_bag(p, false)
+	Quests.complete(p, "herbs")
+	l = Quests.listing(p.quests, "F", 5, cx)
+	check(state_of(l, "herbs") == "available" and state_of(l, "slime_farm") == "available", "listing: herbs (repeatable) stays; slime_farm opens")
+	p.quests.done["slime_farm"] = 1
+	check(state_of(Quests.listing(p.quests, "F", 5, cx), "slime_farm") == "-", "listing: a finished one-off job is hidden")
+	# points and the exams
+	for id in ["delivery", "cave_rats", "goblin_scouts", "exam_e"]:
+		p.quests.done[id] = 1
+	l = Quests.listing(p.quests, "E", 399, cx)
+	check(state_of(l, "exam_d") == "locked" and why_of(l, "exam_d") == "Needs 400 guild points.", "listing: exam_d at 399 points: locked, '%s'" % why_of(l, "exam_d"))
+	check(Quests.accept(p, "exam_d") != "" and not Quests.is_active(p.quests, "exam_d"), "...and taking it is refused")
+	l = Quests.listing(p.quests, "E", 400, cx)
+	check(state_of(l, "exam_d") == "available", "listing: exam_d at 400 points: available")
+	check(Quests.def("exam_d").exam == "D" and Quests.def("exam_d").prereq == "exam_e" and Quests.def("exam_d").min_points == 400 and Quests.def("exam_d").reward.rank_up == "D", "exam_d: rank-up exam D, after exam_e, 400 points")
+	p.quests.done.erase("exam_e")
+	check(state_of(Quests.listing(p.quests, "E", 500, cx), "exam_d") == "locked", "listing: exam_d needs exam_e first")
+	# class rules
+	check(state_of(Quests.listing(p.quests, "D", 0, {"class_level": 19, "tier": 1}), "trial_adv") == "locked" and why_of(Quests.listing(p.quests, "D", 0, {"class_level": 19, "tier": 1}), "trial_adv") == "The trial needs class level 20.", "listing: the trial at class level 19 is locked with its reason")
+	check(state_of(Quests.listing(p.quests, "D", 0, {"class_level": 20, "tier": 1}), "trial_adv") == "available", "listing: the trial at D and level 20 is available")
+	# generated contracts, the world and the order
+	p.guild = {"name": "T", "rank": "E", "points": 120}
+	Quests.refresh(p, 11)
+	check(said("The guild board has new contracts."), "refresh: the feed says so")
+	l = Quests.listing(p.quests, "E", 120, cx)
+	var ord := {"yours": 0, "available": 1, "above": 2, "locked": 3, "others": 4}
+	var sorted := true
+	for i in range(1, l.size()):
+		if int(ord[str(l[i].state)]) < int(ord[str(l[i - 1].state)]):
+			sorted = false
+	check(sorted, "listing: sorted yours, available, above, locked, others")
+	var oth := l.filter(func(e): return e.state == "others")
+	var hi := l.filter(func(e): return e.state == "locked" and str(e.id).begins_with("w_"))
+	check(oth.size() >= 2 and oth.all(func(e): return str(e.why).begins_with("Taken by ")), "listing: other parties' contracts say 'Taken by ...' (%d)" % oth.size())
+	check(hi.size() >= 2 and hi.all(func(e): return str(e.why).ends_with(" and above.")), "listing: the high-rank contracts say 'Rank X and above' (%d)" % hi.size())
+	check(Quests.accept(p, str(oth[0].id)) == str(oth[0].why) and not Quests.is_active(p.quests, str(oth[0].id)), "an other party's contract cannot be taken (%s)" % str(oth[0].why))
+	check(Quests.accept(p, str(hi[0].id)) == str(hi[0].why), "...nor a high-rank one")
+	var taken := l.filter(func(e): return str(e.id).begins_with("c_"))
+	check(taken.size() >= 4 and taken.size() <= 6 and taken.all(func(e): return e.state in ["available", "above"]), "listing: 4 to 6 takeable generated contracts (%d)" % taken.size())
+
+# a job below your rank pays half the guild points (at least 1), the feed shows what was paid
+func part_half_points() -> void:
+	fresh()
+	p.guild = {"name": "T", "rank": "F", "points": 0}
+	Quests.accept(p, "herbs")
+	p.inv.add("healing_herb", 5)
+	Quests.check_bag(p, false)
+	Quests.complete(p, "herbs")
+	check(pts() == 5, "points: a job of your own rank pays in full (%d)" % pts())
+	p.guild["rank"] = "E"
+	p.sys_queue.clear()
+	Quests.accept(p, "herbs")
+	p.inv.add("healing_herb", 5)
+	Quests.check_bag(p, false)
+	Quests.complete(p, "herbs")
+	check(pts() == 7 and said("2 guild points"), "points: the same job at rank E pays half, 5 -> 2 (%d, feed says so)" % pts())
+	Quests.accept(p, "t_reach")
+	p.global_position = Vector3(4.6, 0.5, 63.5)
+	Quests.tick(p)
+	Quests.complete(p, "t_reach")
+	check(pts() == 8, "points: 1 point is never rounded down to 0 (%d)" % pts())
+	Quests.accept(p, "t_e")
+	kills("wolf", 1)
+	Quests.complete(p, "t_e")
+	check(pts() == 8, "points: a 0-point job pays 0 (%d)" % pts())
+
 func part_deliver() -> void:
 	fresh()
 	p.quests.done["herbs"] = 1
@@ -826,6 +928,8 @@ func _run() -> void:
 	part_exam()
 	part_trial()
 	part_deliver()
+	part_listing()
+	part_half_points()
 	if _slime != null:
 		_slime.player = p
 		fresh()

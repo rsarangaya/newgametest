@@ -1,7 +1,8 @@
 extends Control
-# The guild's quest board window (talk key at the board in the guild hall, guild.gd): the jobs of your rank and one above whose earlier job is done.
-# The list on the left shows the title and rank (jobs you hold say "Taken"); the page on the right shows the text, objectives, reward and an Accept
-# button, with a red warning on a job above your rank. Unregistered players are sent to the receptionist. Same frame, colours, freeze and keys as the
+# The guild's quest board window (talk key at the board in the guild hall, guild.gd): every contract of the world, each with its state (M4.5a, DESIGN
+# "Guild board, live"): yours, available, above your rank, locked (with the reason), taken by another party. The list on the left shows the title and
+# rank with a coloured state line; the page on the right shows the text, objectives, reward and an Accept button (only on available and above-rank
+# contracts; a red warning on the latter; locked and others' pages give the reason instead). Unregistered players are sent to the receptionist. Same frame, colours, freeze and keys as the
 # quest log (questview.gd): hud.gd opens and closes it like a shop window (open_board / close_shop); Esc, the talk key and the X close it.
 # The rules are in quests.gd; this only shows them. Built from nodes and rebuilt when the quests, the pick, the message or the window size change.
 # Tests read `sel`, `msg` and call select / act_accept.
@@ -12,6 +13,10 @@ const W := 860.0                          # the window's size at k = 1
 const H := 560.0
 const BRASS := Color(0.84, 0.68, 0.34)
 const GOLD := Color(1.0, 0.84, 0.48)
+# the state tags (quests.gd listing): the colour of the tag line, and the tone of the list button
+const TAG_COL := {"yours": Color(1.0, 0.84, 0.4), "available": Color(0.5, 0.92, 0.5), "above": Color(1.0, 0.62, 0.34), "locked": Color(0.9, 0.5, 0.5), "others": Color(0.78, 0.64, 0.98)}
+const TAG_TONE := {"yours": Color(0.2, 0.17, 0.08), "available": Color(0.12, 0.17, 0.34), "above": Color(0.2, 0.14, 0.12), "locked": Color(0.09, 0.1, 0.17), "others": Color(0.15, 0.1, 0.22)}
+const TAG_NAME := {"yours": "YOURS", "available": "AVAILABLE", "above": "ABOVE YOUR RANK", "locked": "LOCKED", "others": "TAKEN"}
 
 var hud
 var is_open := false
@@ -37,6 +42,7 @@ func open_board() -> void:
 	set_process(true)
 	age_open = 0.0
 	msg = ""
+	Quests.ensure_board(_pl())                       # a card with no contracts yet (an old save) gets its first set
 	_pick()
 	sig = 0
 	_rebuild()
@@ -52,21 +58,28 @@ func _pl():
 func rank() -> String:
 	return str(_pl().guild.get("rank", ""))
 
-# the jobs on the board: those you can take, then those you hold
+# every entry of the board, in order: [{"id", "state", "why"}] (quests.gd listing)
+func rows() -> Array:
+	if rank() == "":
+		return []
+	return Quests.listing(_pl().quests, rank(), int(_pl().guild.get("points", 0)), Quests.player_ctx(_pl()))
+
+# the jobs you hold or can take (the rows that are not locked or another party's)
 func ids() -> Array:
 	var out: Array = []
-	var r := rank()
-	if r == "":
-		return out
-	var q: Dictionary = _pl().quests
-	var avail := Quests.board(q, r, int(_pl().guild.get("points", 0)), Quests.player_ctx(_pl()))
-	for id in Quests.DEFS:
-		if avail.has(id) or (Quests.is_active(q, str(id)) and Quests.rank_n(str(Quests.def(id).get("rank", "F"))) <= Quests.rank_n(r) + 1):
-			out.append(str(id))
+	for e in rows():
+		if str(e.state) in ["yours", "available", "above"]:
+			out.append(str(e.id))
 	return out
 
+func state_of(id: String) -> Dictionary:
+	for e in rows():
+		if str(e.id) == id:
+			return e
+	return {}
+
 func _pick() -> void:
-	var l := ids()
+	var l: Array = rows().map(func(e): return str(e.id))
 	if not l.has(sel):
 		sel = str(l[0]) if l.size() > 0 else ""
 
@@ -76,7 +89,7 @@ func select(id: String) -> void:
 	_rebuild()
 
 func act_accept() -> void:
-	if sel == "":
+	if sel == "" or not str(state_of(sel).get("state", "")) in ["available", "above"]:
 		return
 	var why := Quests.accept(_pl(), sel)
 	if why == "":
@@ -197,22 +210,35 @@ func _rebuild() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(body)
 	var list_sc := ScrollContainer.new()
-	list_sc.custom_minimum_size.x = 290.0 * k
+	list_sc.custom_minimum_size.x = 320.0 * k
 	list_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(list_sc)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", int(5.0 * k))
 	list_sc.add_child(list)
-	var l := ids()
+	var l := rows()
 	if l.is_empty():
-		_lbl(list, "No jobs for you right now.\nCome back when you have done more.", 14.0, Color(0.7, 0.74, 0.85), null, true)
-	for id in l:
-		var taken := Quests.is_active(q, id)
-		var b := _btn(list, "[%s] %s%s" % [Quests.def(id).get("rank", "F"), Quests.title(id), "   (taken)" if taken else ""], 14.0, select.bind(id), id == sel)
+		_lbl(list, "No jobs on the board right now.\nCome back later.", 14.0, Color(0.7, 0.74, 0.85), null, true)
+	for e in l:
+		var id := str(e.id)
+		var st := str(e.state)
+		var b := _btn(list, "[%s] %s" % [Quests.def(id).get("rank", "F"), Quests.title(id)], 14.0, select.bind(id), id == sel, true, TAG_TONE[st])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size.y = 34.0 * k
+		b.clip_text = true
+		b.custom_minimum_size.y = 46.0 * k
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for sn in ["normal", "hover", "pressed", "disabled"]:                # room under the title for the state line
+			var sb := b.get_theme_stylebox(sn) as StyleBoxFlat
+			sb.content_margin_top = 3.0 * k
+			sb.content_margin_bottom = 19.0 * k
+		var tag := _lbl(b, _tag_text(st, str(e.why)), 11.0, TAG_COL[st])
+		tag.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		tag.offset_left = 10.0 * k
+		tag.offset_right = -6.0 * k
+		tag.offset_top = -19.0 * k
+		tag.offset_bottom = -2.0 * k
+		tag.clip_text = true
 	var page_sc := ScrollContainer.new()
 	page_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -225,17 +251,36 @@ func _rebuild() -> void:
 		_page(page, q)
 	_lbl(col, "Esc or the talk key: close     Finished jobs are handed in at the receptionist", 12.0, Color(0.6, 0.66, 0.8))
 
+# the line under a list entry's title
+func _tag_text(st: String, why: String) -> String:
+	match st:
+		"locked":
+			return "LOCKED: " + why.trim_suffix(".")
+		"others":
+			return why.trim_suffix(".")
+	return TAG_NAME[st]
+
 func _page(page: Control, q: Dictionary) -> void:
 	var d := Quests.def(sel)
 	var taken := Quests.is_active(q, sel)
+	var e := state_of(sel)
+	var st := str(e.get("state", ""))
 	_lbl(page, Quests.title(sel).to_upper(), 20.0, GOLD, hud.font_head, true)
 	_lbl(page, "Rank %s     Given by: %s%s" % [d.get("rank", "F"), d.get("giver", "?"), "     Repeatable" if bool(d.get("repeatable", false)) else ""], 13.0, Color(0.7, 0.78, 0.95), null, true)
 	if d.has("exam"):
 		_lbl(page, "Rank-up exam: pass it and you become rank %s." % str(d.exam), 14.0, GOLD, null, true)
 	elif d.has("trial"):
 		_lbl(page, "Class trial: pass it to unlock your class upgrade.", 14.0, GOLD, null, true)
-	elif Quests.above_rank(sel, rank()):
+	elif st == "above":
 		_lbl(page, "Warning: this job is above your rank. It will be dangerous.", 14.0, Color(1.0, 0.45, 0.4), null, true)
+	if st == "locked":
+		_lbl(page, "Locked: %s" % str(e.why), 14.0, TAG_COL.locked, null, true)
+	elif st == "others":
+		_lbl(page, str(e.why), 14.0, TAG_COL.others, null, true)
+	elif st == "yours":
+		_lbl(page, "You hold this job.", 14.0, TAG_COL.yours, null, true)
+	elif Quests.rank_n(str(d.get("rank", "F"))) < Quests.rank_n(rank()):
+		_lbl(page, "Below your rank: it pays half the guild points.", 13.0, Color(0.7, 0.78, 0.95), null, true)
 	_lbl(page, str(d.get("desc", "")), 15.0, Color(0.95, 0.93, 0.85), null, true)
 	_lbl(page, "OBJECTIVES", 13.0, GOLD, hud.font_head)
 	for o in Quests.objectives(sel):
@@ -245,6 +290,8 @@ func _page(page: Control, q: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", int(10.0 * k))
 	page.add_child(row)
+	if st == "locked" or st == "others":                       # nothing to press: the reason is above
+		return
 	_btn(row, "Taken" if taken else "Accept", 14.0, act_accept, not taken, not taken).custom_minimum_size = Vector2(140.0, 32.0) * k
 	if msg != "":
 		_lbl(row, msg, 14.0, Color(0.6, 0.9, 0.6) if msg.begins_with("Quest accepted") else Color(1.0, 0.6, 0.5), null, true)

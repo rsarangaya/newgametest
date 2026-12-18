@@ -233,7 +233,7 @@ func _run() -> void:
 	await go_to_board(p, g)
 	await tap(KEY_E)
 	await wait(0.3)
-	check(hud.boardview.is_open and hud.boardview.ids() == ["herbs"] and hud.boardview.sel == "herbs", "registered: the board lists the herbs job, picked")
+	check(hud.boardview.is_open and hud.boardview.ids().filter(func(i): return not str(i).begins_with("c_")) == ["herbs"] and hud.boardview.sel == "herbs", "registered: the board lists the herbs job, picked")
 	check(board_text().contains("HEALING HERBS") and board_text().contains("40 G") and board_button("Accept") != null, "...with its text, reward and an Accept button")
 	await shot("10b_board")
 	var ab := board_button("Accept")
@@ -289,7 +289,7 @@ func _run() -> void:
 	await go_to_board(p, g)
 	await tap(KEY_E)
 	await wait(0.3)
-	check(hud.boardview.ids() == ["herbs", "slime_farm"], "the board now offers herbs again and the slime job: %s" % str(hud.boardview.ids()))
+	check(hud.boardview.ids().filter(func(i): return not str(i).begins_with("c_")) == ["herbs", "slime_farm"], "the board now offers herbs again and the slime job: %s" % str(hud.boardview.ids()))
 	await tap(KEY_ESCAPE)
 	await wait(0.3)
 	p.global_position = g.desk_spot + Vector3.UP * 0.1

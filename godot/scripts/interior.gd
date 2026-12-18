@@ -13,6 +13,7 @@ const SaveGame := preload("res://scripts/savegame.gd")
 const Shops := preload("res://scripts/shops.gd")
 const Bully := preload("res://scripts/bully.gd")
 const Church := preload("res://scripts/church.gd")
+const Quests := preload("res://scripts/quests.gd")
 const World := preload("res://scripts/world.gd")
 const TEX := "res://assets/village/tex/"
 const Level := preload("res://scripts/level.gd")           # where each building stands (Level.SPOTS) and its size (Level.HOUSES)
@@ -771,6 +772,7 @@ func _rest(s: Node3D) -> void:
 	tw.tween_callback(func():
 		player.money -= REST_COST
 		player.stats.full()
+		Quests.refresh(player)                                   # a night's rest: new contracts on the guild board (before the save, so it keeps them)
 		var ok: bool = SaveGame.save(player)
 		player.system("Rested at The Sleeping Slime (-%d gold): HP and MP restored" % REST_COST)
 		if ok:

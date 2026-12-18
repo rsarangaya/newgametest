@@ -214,7 +214,7 @@ Design: DESIGN.md "Guild board, live", "Adventurer ranks". Requirements: the boa
 
 Split (Opus, 2026-12-18): **M4.5a** the live board, generated hunts/gathering/deliveries, named-monster bounties and the D-rank exam (rank D reachable end to end); **M4.5b** escorts, wanted bandits and investigations (the new NPC behaviours). In M4.5a the escort, bandit and investigation kinds appear on the board only as other parties' or locked contracts.
 
-#### M4.5a Live board, bounties and the D-rank exam
+#### M4.5a Live board, bounties and the D-rank exam: done 2026-12-18, approved
 
 Plan (Opus, 2026-12-18). Size: Milestone (a contract generator, new save keys, a board rework, named monsters, rank D).
 
@@ -241,6 +241,8 @@ Acceptance criteria:
 - contracttest, questtest, guildtest, chapter3test, classtest pass; `--quick` 0 fail.
 
 Regression risks and edge cases: `sanitize` dropping generated contracts (load order); `done` growing with generated ids; a hunt for a gated camp (cave closed); a bounty taken then the game reloaded (the monster respawns at its site, once); abandoning a bounty mid-fight (monster removed, lock-on and target frame cleared); the bounty monster killed by the partner (still counts); two bounties for the same named kind at once (generator avoids duplicates); tracker and map marks for generated contracts; the board list length at 1280x720 (scrolls); quest ids in other code assuming DEFS (questview, tracker, guild turn-in).
+
+QA 2026-12-18: approved first time; 23 suites pass. Not checked: balance in hand play, frame time with a bounty on screen, the web build.
 
 #### M4.5b Escorts, wanted bandits and investigations
 

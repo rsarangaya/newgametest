@@ -485,6 +485,8 @@ func _turn_in() -> String:
 		var up := str(Quests.def(str(id)).get("reward", {}).get("rank_up", ""))       # an exam passed: the rank is already raised (quests.gd complete)
 		if up != "":
 			reveal += " Congratulations: you are now rank %s, %s! The guild is proud of you." % [up, RANKS.get(up, "")]
+			if up == "D":
+				reveal += " A rank D adventurer may now ask for the class trial on the board. Pass it, and a higher class is yours."
 	return "Well done, %s! %s: job done. Your reward is paid, and the guild notes the points on your card.%s%s" % [
 		player.guild.name, " and ".join(paid), reveal, (" But: " + why) if why != "" else ""]
 

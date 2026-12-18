@@ -318,6 +318,8 @@ var examiner_node: Node3D                           # examiner.gd
 var bully_node: Node                                # bully.gd: Brann the Boulder's challenge and brawl (M4.4b)
 var den_open := false                               # the den's camps have been filled (goblin scouts done)
 var cave_rev := -1                                  # player.quest_rev when the cave's gate was last set
+var bounty_mobs := {}                               # quest id -> its named monster (a taken bounty's, or the D-rank exam's beast): M4.5a
+var bounty_wait := false                            # a spawn is due but a building is shown: it waits for the street
 var was_captured := false
 func _spawn_monsters() -> void:
 	for i in World.CAMPS.size():
@@ -377,6 +379,36 @@ func _sync_den() -> void:
 				_fill_camp(i, true)
 	den_open = open
 
+# the named monster of a taken bounty (or the D exam) stands at its site while the contract is taken and not yet won (derived from the quests: nothing is
+# saved, so a reload brings it back once); it is removed when the contract ends or is dropped, and never comes back after its kill (the quest is ready then)
+func _sync_bounties() -> void:
+	var q: Dictionary = player.quests
+	for id in bounty_mobs.keys():
+		var m = bounty_mobs[id]
+		if Quests.is_active(q, str(id)) and is_instance_valid(m):
+			continue
+		if is_instance_valid(m) and m.alive() and not m.tamed:
+			if player.lock_target == m:
+				player.lock_target = null
+			if player.get("aim_mon") == m:
+				player.aim_mon = null
+			m.queue_free()
+		bounty_mobs.erase(id)
+	bounty_wait = false
+	for id in q.active:
+		var d: Dictionary = Quests.def(str(id))
+		if not d.has("spawn") or bounty_mobs.has(id) or Quests.ready(q, str(id)):
+			continue
+		if interior_node.inside != "":                 # nothing may appear in the hidden world: try again on the street
+			bounty_wait = true
+			continue
+		var at: Vector2 = d.spawn.at
+		var m: CharacterBody3D = Monster.new()
+		add_child(m)
+		m.setup(str(d.spawn.kind), Vector3(at.x, World.height(at.x, at.y) + 0.2, at.y), randi())
+		m.player = player
+		bounty_mobs[str(id)] = m
+
 # the passage or chamber (under the hill, not on top of it)
 func _in_cave() -> bool:
 	var g: Vector3 = player.global_position
@@ -397,6 +429,9 @@ func _process(dt: float) -> void:
 		cave_rev = player.quest_rev
 		_sync_cave()
 		_sync_den()
+		_sync_bounties()
+	elif bounty_wait and interior_node.inside == "":
+		_sync_bounties()
 	camp_t -= dt
 	if camp_t <= 0.0:
 		camp_t = 20.0

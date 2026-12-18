@@ -7,9 +7,12 @@ extends RefCounted
 # in the bag takes them and marks it done (like "talk"). Kills, talks and reaching a place count once done and stay done; a collect objective
 # always shows what is in the bag now (it can go down again) and takes the items only at the end when it says "turn_in".
 # Progress is always within 0..n of its objective. Messages go through player.system (the HUD's feed).
+# Generated contracts (M4.5a, contracts.gd): the saved state also holds {"contracts": {id: recipe}, "world": {id: recipe}, "serial": n, "refresh_t": seconds of play since
+# the last refresh}; `GEN` is the registry of their defs, rebuilt from those recipes (register) so `has/def` find them like DEFS. "world" entries are never takeable.
 
 const Items := preload("res://scripts/items.gd")
 const Inventory := preload("res://scripts/inventory.gd")
+const Contracts := preload("res://scripts/contracts.gd")
 const RANKS := ["F", "E", "D", "C", "B", "A", "S"]
 const RANK_POINTS := {"E": 100, "D": 400, "C": 1200, "B": 3000, "A": 7000}   # guild points that qualify for each rank (DESIGN "Adventurer ranks"); S has none
 const TRACK_MAX := 3                  # quests the HUD tracker shows at once
@@ -51,15 +54,23 @@ static var DEFS := {                                # a var, not a const, so a t
 		"desc": "Before the guild lets you walk a higher path, it wants proof. A yeti has taken the southern meadow: defeat it alone, and come back.",
 		"objectives": [{"type": "kill", "kind": "yeti", "n": 1}],
 		"reward": {"gold": 300, "xp": 400, "points": 30, "items": []}},
+	# M4.5a: the D-rank exam. A unique named beast at a fixed lair (spawned only while this is taken: main.gd _sync_bounties), 400 guild points to take it.
+	"exam_d": {"title": "D-rank Exam: The Ashen Alpha", "giver": "The guild", "rank": "E", "repeatable": false, "prereq": "exam_e", "mark": Contracts.LAIR,
+		"min_points": 400, "exam": "D",
+		"desc": "A huge ash-grey wolf, the Ashen Alpha, rules the pack in the forest hollow far to the north-west. The guild wants proof that a rank D adventurer can face it. Go to the Ashen Hollow and defeat it. Dying only sends you back to town.",
+		"objectives": [{"type": "kill", "kind": "ashen_alpha", "n": 1, "label": "The Ashen Alpha"}],
+		"spawn": {"kind": "ashen_alpha", "at": Contracts.LAIR},
+		"reward": {"gold": 300, "xp": 400, "points": 40, "items": [], "rank_up": "D"}},
 }
+static var GEN := {}                                # the generated contracts' defs (id -> def), from the recipes in the player's quests
 
 # ---------- the data ----------
 
 static func has(id: String) -> bool:
-	return DEFS.has(id)
+	return DEFS.has(id) or GEN.has(id)
 
 static func def(id: String) -> Dictionary:
-	return DEFS.get(id, {})
+	return DEFS[id] if DEFS.has(id) else GEN.get(id, {})
 
 static func title(id: String) -> String:
 	return str(def(id).get("title", id))
@@ -69,18 +80,20 @@ static func objectives(id: String) -> Array:
 
 # how much of an objective makes it done
 static func goal(o: Dictionary) -> int:
-	return maxi(int(o.get("n", 1)), 1) if str(o.type) in ["kill", "collect"] else 1
+	return maxi(int(o.get("n", 1)), 1) if str(o.type) in ["kill", "collect"] else 1     # ("info": a line a world contract shows, nothing to do)
 
 static func obj_text(o: Dictionary) -> String:
 	match str(o.type):
 		"kill":
-			return "Defeat %s" % _plural(str(o.kind).capitalize(), goal(o))
+			return "Defeat %s" % (str(o.label) if o.has("label") else _plural(str(o.kind).capitalize(), goal(o)))
 		"collect":
 			return "Collect %s" % _plural(Items.item_name(str(o.item)), goal(o))
 		"talk":
-			return "Talk to the %s" % str(o.npc)
+			return "Talk to the %s" % str(o.npc).trim_prefix("the ")
 		"deliver":
-			return "Bring %s to the %s" % [_plural(Items.item_name(str(o.item)), int(o.get("n", 1))), str(o.npc)]
+			return "Bring %s to the %s" % [_plural(Items.item_name(str(o.item)), int(o.get("n", 1))), str(o.npc).trim_prefix("the ")]
+		"info":
+			return str(o.get("text", ""))
 		"reach":
 			return "Go to %s" % str(o.get("label", "the marked place"))
 	return "?"
@@ -88,7 +101,7 @@ static func obj_text(o: Dictionary) -> String:
 static func _plural(s: String, n: int) -> String:
 	return s if n == 1 else "%d %ss" % [n, s]
 
-static func reward_text(id: String) -> String:
+static func reward_text(id: String, points := -1) -> String:       # `points`: what is really paid (a job below your rank pays half), -1 = as written
 	var r: Dictionary = def(id).get("reward", {})
 	var parts: Array = []
 	if int(r.get("gold", 0)) > 0:
@@ -96,7 +109,7 @@ static func reward_text(id: String) -> String:
 	if int(r.get("xp", 0)) > 0:
 		parts.append("%d XP" % int(r.xp))
 	if int(r.get("points", 0)) > 0:
-		parts.append("%d guild points" % int(r.points))
+		parts.append("%d guild points" % (int(r.points) if points < 0 else points))
 	for e in r.get("items", []):
 		parts.append("%s x%d" % [Items.item_name(str(e[0])), int(e[1])])
 	return ", ".join(parts)
@@ -104,7 +117,8 @@ static func reward_text(id: String) -> String:
 # ---------- the state ----------
 
 static func blank() -> Dictionary:
-	return {"active": {}, "done": {}}
+	GEN.clear()                                                  # the registry belongs to the state it was built from
+	return {"active": {}, "done": {}, "contracts": {}, "world": {}, "serial": 0, "refresh_t": 0.0}
 
 static func is_active(q: Dictionary, id: String) -> bool:
 	return (q.active as Dictionary).has(id)
@@ -140,6 +154,8 @@ static func rank_n(r: String) -> int:
 static func can_accept(q: Dictionary, id: String, rank = null, points = null, ctx = null) -> String:
 	if not has(id):
 		return "No such quest."
+	if bool(def(id).get("world", false)):                         # another party's or a high-rank contract: shown, never taken
+		return str(def(id).get("why", "Not for you."))
 	var who := "The trial" if bool(def(id).get("trial", false)) else "That job"
 	if rank != null and def(id).has("min_rank") and str(rank) != "" and rank_n(str(rank)) < rank_n(str(def(id).min_rank)):
 		return "%s is for rank %s adventurers." % [who, def(id).min_rank]
@@ -174,10 +190,46 @@ static func board(q: Dictionary, rank: String, points = null, ctx = null) -> Arr
 	var out: Array = []
 	if rank == "":
 		return out
-	for id in DEFS:
-		if can_accept(q, str(id), rank, points, ctx) == "" and rank_n(str(DEFS[id].get("rank", "F"))) <= rank_n(rank) + 1:
+	for id in DEFS.keys() + GEN.keys():
+		if can_accept(q, str(id), rank, points, ctx) == "" and rank_n(str(def(str(id)).get("rank", "F"))) <= rank_n(rank) + 1:
 			out.append(str(id))
 	return out
+
+# every entry of the guild board with its state (M4.5a, DESIGN "Guild board, live"): [{"id", "state", "why"}] sorted yours, available, above, locked, others'.
+#   yours: taken by you; available: you can take it; above: takeable but above your rank (the board warns); locked: `why` says what is missing;
+#   others: taken by another party (`why` names it). Finished one-off jobs and the class trial of another tier are left out. Empty when not registered.
+const STATES := ["yours", "available", "above", "locked", "others"]
+static func listing(q: Dictionary, rank: String, points = null, ctx = null) -> Array:
+	var by := {}
+	for s in STATES:
+		by[s] = []
+	if rank == "":
+		return []
+	for id in DEFS.keys() + GEN.keys():
+		var e := _list_entry(q, str(id), rank, points, ctx)
+		if not e.is_empty():
+			by[e.state].append(e)
+	var out: Array = []
+	for s in STATES:
+		out.append_array(by[s])
+	return out
+
+static func _list_entry(q: Dictionary, id: String, rank: String, points, ctx) -> Dictionary:
+	var d := def(id)
+	if is_active(q, id):
+		return {"id": id, "state": "yours", "why": ""}
+	if bool(d.get("world", false)):
+		return {"id": id, "state": str(d.state), "why": str(d.why)}
+	if times_done(q, id) > 0 and not bool(d.get("repeatable", false)):
+		return {}
+	if d.has("tier") and ctx != null and int(ctx.get("tier", 0)) != int(d.tier):
+		return {}
+	var why := can_accept(q, id, rank, points, ctx)
+	if why == "":
+		return {"id": id, "state": "above" if above_rank(id, rank) else "available", "why": ""}
+	if d.has("min_points") and why.begins_with("You need"):
+		why = "Needs %d guild points." % int(d.min_points)
+	return {"id": id, "state": "locked", "why": why}
 
 # a quest above the player's rank (the board warns)
 static func above_rank(id: String, rank: String) -> bool:
@@ -207,6 +259,19 @@ static func sanitize(d) -> Dictionary:
 	var q := blank()
 	if not (d is Dictionary):
 		return q
+	for key in ["contracts", "world"]:                          # the generated contracts' recipes first, so their ids are known to the active list below
+		var m = d.get(key, {})
+		if m is Dictionary:
+			for id in m:
+				if m[id] is Dictionary and str(m[id].get("id", "")) == str(id):
+					var rec := _whole(m[id])
+					if not Contracts.build(rec).is_empty():
+						q[key][str(id)] = rec
+					if str(id).substr(2).is_valid_int():
+						q.serial = maxi(int(q.serial), int(str(id).substr(2)) + 1)
+	q.serial = maxi(int(q.serial), maxi(int(d.get("serial", 0)), 0))
+	q.refresh_t = maxf(float(d.get("refresh_t", 0.0)), 0.0)
+	register(q)
 	var a = d.get("active", {})
 	if a is Dictionary:
 		for id in a:
@@ -375,6 +440,8 @@ static func complete(pl, id: String) -> Dictionary:
 	if g > 0:
 		pl.money += g
 	var pts := int(rw.get("points", 0))
+	if pts > 0 and rank_n(str(def(id).get("rank", "F"))) < rank_n(str(pl.guild.get("rank", ""))):
+		pts = maxi(pts / 2, 1)                                  # a job below your rank pays half the points (DESIGN: lower-rank quests give fewer points)
 	if pts > 0:
 		pl.guild["points"] = int(pl.guild.get("points", 0)) + pts
 	for e in rw.get("items", []):
@@ -384,7 +451,81 @@ static func complete(pl, id: String) -> Dictionary:
 		pl.guild["rank"] = up
 		pl.system("Rank up: %s" % up)
 	_changed(pl)
-	pl.system("Quest complete: %s  (%s)" % [title(id), reward_text(id)])
+	pl.system("Quest complete: %s  (%s)" % [title(id), reward_text(id, pts)])
 	if int(rw.get("xp", 0)) > 0:
 		pl.add_xp(int(rw.xp))
-	return {"ok": true, "msg": reward_text(id)}
+	return {"ok": true, "msg": reward_text(id, pts)}
+
+# ---------- the live board (M4.5a) ----------
+
+# the registry again from the recipes in the state; a recipe that no longer builds is dropped
+static func register(q: Dictionary) -> void:
+	GEN.clear()
+	for key in ["contracts", "world"]:
+		var m: Dictionary = q[key]
+		for id in m.keys():
+			var d := Contracts.build(m[id])
+			if d.is_empty():
+				m.erase(id)
+			else:
+				GEN[str(id)] = d
+
+# a state made by hand (a test) may lack the generated-contract keys
+static func _keys(q: Dictionary) -> void:
+	for k in ["contracts", "world"]:
+		if not q.has(k):
+			q[k] = {}
+	if not q.has("serial"):
+		q["serial"] = 0
+	if not q.has("refresh_t"):
+		q["refresh_t"] = 0.0
+
+# a recipe read from a JSON save: whole numbers back to ints (JSON has only floats)
+static func _whole(rec: Dictionary) -> Dictionary:
+	var o := {}
+	for k in rec:
+		var v = rec[k]
+		o[str(k)] = int(v) if v is float and is_equal_approx(v, roundf(v)) else v
+	return o
+
+# a new set of takeable contracts and world entries (rank-based: contracts.gd). Contracts you hold stay; the rest of the old ones, finished or not, go,
+# and so do their entries in `done`. `seed_v` < 0: random. Does nothing for an unregistered player.
+static func refresh(pl, seed_v := -1) -> void:
+	var rank := str(pl.guild.get("rank", ""))
+	if rank == "":
+		return
+	var q: Dictionary = pl.quests
+	_keys(q)
+	for id in q.contracts.keys():
+		if not is_active(q, id):
+			q.contracts.erase(id)
+			q.done.erase(id)
+	q.world.clear()
+	var busy: Array = []
+	for id in q.active:
+		if q.contracts.has(id):
+			busy.append(Contracts.key_of(q.contracts[id]))
+	var ctx := {"serial": int(q.serial), "cave_open": is_active(q, "cave_rats") or times_done(q, "cave_rats") > 0, "busy": busy}
+	var defs := Contracts.generate(seed_v if seed_v >= 0 else randi(), rank, ctx)
+	for d in defs:
+		(q.world if bool(d.get("world", false)) else q.contracts)[str(d.recipe.id)] = d.recipe
+	q.serial = int(q.serial) + defs.size()
+	q.refresh_t = 0.0
+	register(q)
+	_changed(pl)
+	pl.system("The guild board has new contracts.")
+
+# the first look at the board of a player who has none (a new card, an old save)
+static func ensure_board(pl) -> void:
+	_keys(pl.quests)
+	if str(pl.guild.get("rank", "")) != "" and (pl.quests.contracts as Dictionary).is_empty() and (pl.quests.world as Dictionary).is_empty():
+		refresh(pl)
+
+# `dt` seconds of play: a day (20 minutes) after the last refresh the board changes again
+static func clock(pl, dt: float) -> void:
+	if str(pl.guild.get("rank", "")) == "":
+		return
+	_keys(pl.quests)
+	pl.quests.refresh_t = float(pl.quests.refresh_t) + dt
+	if float(pl.quests.refresh_t) >= Contracts.DAY_SECS:
+		refresh(pl)

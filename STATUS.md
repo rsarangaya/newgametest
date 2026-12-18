@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5a Live board, bounties and the D-rank exam: in progress (builder).** Split: M4.5a, then M4.5b (escorts, bandits, investigations), then M4.5t.
+**M4.5b Escorts, wanted bandits and investigations: not started.** Next: `/milestone-start M4.5b`, then M4.5t (taming chance, /quickfix).
 
 ## Most recent approved milestone
 
-M4.4b The tavern bully (Opus QA approved 2026-12-18 after one revision: doors shut during the brawl, neutral lines; all 20 suites pass; deployed and pushed to newgame main).
+M4.5a Live board, bounties and the D-rank exam (Opus QA approved 2026-12-18 first time; all 23 suites pass; deployed and pushed to newgame main).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -23,6 +23,7 @@ M4.4b The tavern bully (Opus QA approved 2026-12-18 after one revision: doors sh
 - **Den and E-rank exam (M4.3b):** Goblin Den palisade at World.DEN (118,-104), north-east hills (5 den goblins, a goblin chief boss), on the map once the scouts are done; `exam_e` on the board at 100+ points; the examiner (`examiner.gd`) waits at the gate and follows inside; turn-in raises the rank F -> E (card shows it).
 - **Ranks in the UI (M4.4a):** rank badge on the player frame, status line "Rank E Apprentice    Guild points 120 / 400 to D"; class upgrades need class level 20 + rank D + the class trial `trial_adv` (yeti), masters level 40 + rank B; the upgrade window ticks each requirement; guild-hall, inn and Aldwick Goods NPCs speak by rank.
 - **Tavern bully (M4.4b):** Brann the Boulder (rank D, `bully.gd`, monster kind `bully` on a folk model) calls out a rank F newcomer in The Sleeping Slime; talk twice -> a non-lethal brawl outside (`player.brawl` floors HP at 1; he yields at 0 HP; 20 m ring forfeit; doors shut meanwhile); a win gives the title "Tavern Brawler" (`guild.titles`, on the card and status window), 80 XP and a friend; at E+ he grumbles.
+- **Live board (M4.5a):** `contracts.gd` (data) generates hunts, gathering, deliveries and named-monster bounties (Greyfang, King Wobble, Skrag One-Ear, Old Rattlebones) plus never-takeable world entries; refreshed on inn rest and every 20 min of play; the board lists every entry with a state (yours, available, above, locked with reason, taken by a party); below-rank jobs pay half points; `exam_d` (the Ashen Alpha, 400 points) gives rank D, so the trial and first class upgrade are reachable in play.
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
@@ -32,6 +33,7 @@ M4.4b The tavern bully (Opus QA approved 2026-12-18 after one revision: doors sh
 - Quests: `herbs` -> `slime_farm` -> `delivery` -> `cave_rats` -> `goblin_scouts` -> `exam_e` (prereq chain; quests may carry `reveal`, `min_points`, `exam`, reward `rank_up`; `can_accept`/`board` take the player points and a class context from `Quests.player_ctx`; `min_rank`, `min_class_level`, `tier`, `trial` fields); objective types kill, collect, talk, reach, deliver; quests may carry a `mark` (map badge). `Quests.DEFS` is a static var (tests inject quests).
 - Rank is enforced at accept (unregistered refused; one rank above allowed with a warning). Collect objectives count the bag only. Loot and herbs share the interact key: the nearer wins (`prompt_d` in loot.gd and farm.gd, read one frame late).
 - Cave: terrain has a hole at the mouth (world.gd cave_pit/cave_hole, a concave collision patch in level.gd); open state derived from quests (main.gd _sync_cave; a close waits until the player is outside). CAMPS entries: kind, centre, count, then optional floor y (null = ground), gate ("cave" / "den", main.gd `_camp_open`), spawn ring. The feed is held (hidden, timers frozen) while the guild desk is open.
+- Generated contracts: `Quests.GEN` registry rebuilt from recipes in `quests.contracts` / `quests.world` (optional keys with `serial`, `refresh_t`); ids `c_<n>` / `w_<n>`; `Quests.listing()` drives the board, `board()` still returns takeable ids. Bounty and exam monsters spawn from quest state (`main.gd _sync_bounties`, def key `spawn`).
 - Save format version 8; newer keys (`spent`, `respecs`, `quests`, `guild.titles`, `guild.bully`) are optional. Titles carry no bonus yet.
 
 ## Known bugs and limitations
@@ -43,7 +45,7 @@ M4.4b The tavern bully (Opus QA approved 2026-12-18 after one revision: doors sh
 - The web build is 15 to 20 fps on Intel UHD integrated graphics (GPU-bound); fine on a dedicated card.
 - Farmer says "Bring it to me" for plural items (quests.gd on_talk); the unregistered board window is a large empty panel (cosmetic).
 - Flaky test (passes on rerun): chapter2test "3 goblin scouts at their camp" (wander radius vs its 8 m limit, once 2026-12-18).
-- Rank D is not reachable yet (needs M4.5 points and the D exam), so no one can take the first class upgrade until then; classes upgraded in old saves stay.
+- M4.5a: bounty and Ashen Alpha balance not hand-played; the exam's "alone" rule is not enforced; bounty sites can sit among trees and named monsters look small from the game camera (polish); world entries sort in data order; boardshots not re-shot after the last giver-wording fix.
 - rankshots.gd shot 3 "frame_E_points" is captured before the rank redraw (shows F); the Tamer partner frame can show HP above max (164 / 163).
 - Den goblins killed before talking to the examiner still count for the exam; the den fire and skulls are simple shapes (visual polish).
 - Flaky test (passes on rerun): tamertest "monsters can hurt the partner" (once in `--all`, 2026-12-17).
@@ -62,7 +64,7 @@ M4.4b The tavern bully (Opus QA approved 2026-12-18 after one revision: doors sh
 
 ## Outstanding tasks
 
-1. M4.5 (with the D-rank exam), then M4.6.
+1. M4.5b, M4.5t, then M4.6.
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

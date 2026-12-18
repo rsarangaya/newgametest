@@ -2202,6 +2202,7 @@ func _process(_dt: float) -> void:
 	if quest_t <= 0.0:
 		quest_t = 0.25
 		Quests.tick(self)
+		Quests.clock(self, 0.25)                           # the guild board changes after 20 minutes of play (M4.5a)
 	slow_left -= real
 	hurt_flash = maxf(hurt_flash - real * 2.5, 0.0)
 	if bubble == null:                                     # Barrier: a faint blue bubble while it holds
