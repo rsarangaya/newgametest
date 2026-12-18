@@ -48,8 +48,9 @@ M4.1 Quest engine (code 56aa578 and the QA-fix commit after it; Opus QA approved
 ## Outstanding tasks
 
 1. M4.2 (PLANS.md).
-2. Ask the owner how the Phase 3 prices feel.
-3. Backlog in PLANS.md.
+2. After M4.2 `/milestone-complete`, before M4.3: `/quickfix` owner report 2026-12-17 "quadlegged pets walk/run animation dont match actual speed" (Tamer partner and wild quadrupeds, tamer.gd/monster.gd: scale walk/run clip speed to ground speed or switch at the right threshold; test foot slide vs speed; frames at walk and run).
+3. Ask the owner how the Phase 3 prices feel.
+4. Backlog in PLANS.md.
 
 ## Open with the owner
 
