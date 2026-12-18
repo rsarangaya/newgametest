@@ -4,7 +4,7 @@ Where the game stands. Newest first; update with every change. The long log from
 
 ## NEXT: Phase 3 (money and shops). Resume from here.
 
-**IN PROGRESS (2026-12-17): the church** (item 1): brief being written.
+**IN PROGRESS (2026-12-17): the church** (item 1), with the builder: a church interior, healing (free to level 5, then 2 G x level) and a stat respec (50 G x level, first one free).
 
 **Queue, in order:**
 1. The church: healing and a stat respec (no church interior yet).
