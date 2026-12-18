@@ -2,13 +2,14 @@
 
 Where the game stands. Newest first; update with every change. The long log from the ComboTest days is in `history/`.
 
-## NEXT: Phase 3 (money and shops). Resume from here.
+## NEXT: Phase 3 done; Phase 4 (guild and quests) next. Resume from here.
 
-**IN PROGRESS (2026-12-17): the church** (item 1), with the builder: a church interior, healing (free to level 5, then 2 G x level) and a stat respec (50 G x level, first one free).
+**Phase 3 (money and shops) is done (2026-12-17).** Next: ask the owner how the prices feel, then plan Phase 4 (guild and quests) from PLANS.md.
 
 **Queue, in order:**
-1. The church: healing and a stat respec (no church interior yet).
-2. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
+1. shoptest fails about 1 run in 3 ("Esc closes it", "a teleport closes it": the shop window was already closed). Seen since the smith work, before the church. Find out whether the game closes a shop by itself (a real bug) or only the test.
+2. Phase 4 plan (guild and quests).
+3. More web frame rate, only if the owner still finds it slow. Not tried yet: simpler far houses and stalls, cheaper far townspeople, outlines only nearby on Medium.
 
 **How work is split (owner, 2026-12-10):** Opus plans, manages and reviews; Sonnet builds. The main session writes a brief and hands the code to the `builder` agent (`.claude/agents/builder.md`, model sonnet), then reviews the diff, runs the tests, updates STATUS/PLANS, deploys, commits and pushes. **All building goes to Sonnet, including fixes found in review (owner, 2026-12-16):** the main session finds the cause and sends it back.
 
@@ -25,6 +26,16 @@ Suggested order for Phase 2: (1) ~~`classes` data file and class fields on `stat
 Also decided 2026-12-09: the **cheat skill stays modest** (limits to be decided later); the **opening chapter's quests are easy** (herbs, slimes, a delivery, bats and rats, goblin scouts); the **adventurer ranks F–S** are a full system in PLANS.md (guild points, exams, what each rank unlocks). **All sound is ZzFX** (generated in `sfx.gd`, no audio files), menus included; music later with ZzFXM or similar.
 
 Open follow-ups from the environment pass: NPCs are now the biggest draw-call cost (~220 character surfaces × outline × 2 shadow splits ≈ 850 of the ~1.2–1.4k calls in town): turn off shadow casting on hair/accessory meshes, or merge NPC meshes; web frame rate still not measured in a visible browser.
+
+## 2026-12-17: The church: healing and a stat respec (deployed `docs/index-35e9a68.pck`)
+
+Built by the Sonnet builder, reviewed here. Phase 3 (money and shops) is now complete.
+
+- **Church of the Dawn interior** (interior.gd `_church`): nave, 8 pews, altar with cross and candles, a big stained window and six side windows, light shafts, chandelier, font. A priest at the altar, two townsfolk praying. Boxes merged per material; about the smithy's draw calls.
+- **The priest's window** (`churchview.gd`, the shop frame): **Healing** fills HP and MP, clears the partner's burn, chill and blind and stands a fainted partner up; free to level 5, then 2 G x level rounded to 5 G. **Return your blessings** gives back every stat point spent, to spend again in the Status window; 50 G x level, the first one free; asks first, shows +N per stat. Growth and the appraisal bonus stay. A chime and a blessing sound.
+- **Data (`church.gd`)**; stats.gd now records points spent per stat (`spent`, `spend()`, `respec()`); the save keeps `spent` and `respecs` (version still 8). Old saves: the total is exact, the per-stat split is a best guess (above 5 minus the current class's growth), never creating points.
+- The player has no ailments yet, so healing shows "None upon you" for the player.
+- **Tests:** new `churchtest.gd` (141, with a fuzz of level-ups, spends, respecs and saves) and `churchshots.gd` (8). Here: church, churchshots, interior 28, hud, and shoptest 2 of 3 runs clean (see the queue). Builder ran smith, bag, equip, menu, tamer, map, guild, class: 0 fail. Browser: heal for 15 G, free respec, save and reload all correct.
 
 ## 2026-12-17: Smith upgrades; the roll stall fixed for real (deployed `docs/index-003486d.pck`)
 

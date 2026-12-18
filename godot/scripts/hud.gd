@@ -17,6 +17,7 @@ const MapDraw := preload("res://scripts/mapdraw.gd")
 const MapView := preload("res://scripts/mapview.gd")
 const BagView := preload("res://scripts/bagview.gd")
 const ShopView := preload("res://scripts/shopview.gd")
+const ChurchView := preload("res://scripts/churchview.gd")
 const Items := preload("res://scripts/items.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
@@ -59,7 +60,9 @@ var mapview: Control                      # the full-screen map (M)
 var bagview: Control                      # the bag and Item Box window (I)
 var bag_open := false
 var shopview: Control                     # the shop window (talk to a shopkeeper: shopview.gd)
-var shop_open := false
+var churchview: Control                   # the priest's window (churchview.gd): healing and returning your stat points
+var service: Control                      # which of the two is open while shop_open
+var shop_open := false                    # a shop or the priest's window is open
 var shop_closed_at := -1                  # the frame the shop window closed (the key that closed it must not talk to the keeper again: interior.gd)
 var quick_rev := -1                       # inventory.box_rev when quick_box was worked out
 var quick_box := false                    # the Item Box holds something usable
@@ -243,6 +246,10 @@ func _ready() -> void:
 	shopview = ShopView.new()
 	shopview.hud = self
 	root.add_child(shopview)
+	churchview = ChurchView.new()
+	churchview.hud = self
+	root.add_child(churchview)
+	service = shopview
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	feed.add_theme_constant_override("separation", 6)
@@ -454,9 +461,9 @@ func _input(e: InputEvent) -> void:
 				toggle_bag()
 			return
 		if shop_open:                                                   # Esc answers a question in the window first, else closes it; so does the talk key
-			if e.physical_keycode == KEY_ESCAPE or (e.is_action_pressed("interact") and shopview.age_open > 0.2 and not shopview.confirming()):
+			if e.physical_keycode == KEY_ESCAPE or (e.is_action_pressed("interact") and service.age_open > 0.2 and not service.confirming()):
 				get_viewport().set_input_as_handled()
-				if not (e.physical_keycode == KEY_ESCAPE and shopview.cancel_confirm()):
+				if not (e.physical_keycode == KEY_ESCAPE and service.cancel_confirm()):
 					close_shop()
 				return
 		if e.physical_keycode == Settings.keys.get("bag", KEY_I) and ((bag_open and not bagview.typing()) or (not bag_open and not map_open and _can_open_map())):
@@ -516,7 +523,18 @@ func open_shop(shop_id: String, greeting := "") -> void:
 	if shop_open:
 		return
 	shop_open = true
+	service = shopview
 	shopview.open_shop(shop_id, greeting)
+	player.ui_lock = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+# the priest's window (the church, interior.gd): the same freeze and the same keys as a shop's
+func open_church(greeting := "") -> void:
+	if shop_open:
+		return
+	shop_open = true
+	service = churchview
+	churchview.open_church(greeting)
 	player.ui_lock = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -525,7 +543,10 @@ func close_shop() -> void:
 		return
 	shop_open = false
 	shop_closed_at = Engine.get_process_frames()
-	shopview.close_shop()
+	if service == churchview:
+		churchview.close_church()
+	else:
+		shopview.close_shop()
 	player.ui_lock = false
 	if playing and not Engine.has_meta("no_capture"):
 		player.click_grace = 0.3
@@ -1450,9 +1471,7 @@ func _build_status() -> void:
 		b.text = "+"
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func():
-			if player.stats.points > 0:
-				player.stats.points -= 1
-				player.stats.base[k] += 1)
+			player.stats.spend(k))
 		row.add_child(b)
 		stat_rows[k] = [l, b]
 	status_box.visible = false

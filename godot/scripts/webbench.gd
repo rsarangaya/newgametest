@@ -8,7 +8,11 @@ extends Node
 #   quality <0|1|2>, scale <f>, steps <n> (max physics steps a frame), hz <n> (physics rate)
 #   give <gold|item id> <n>      add gold or items (the bag, what does not fit goes to the Item Box); a new character has none, so this is
 #                                how the shops and the smith get tested in the browser
-#   peek                         write gold, bag, Item Box, worn gear and attack to window.gbOut (to check a save after a reload)
+#   give xp <n>                  gain n levels (3 stat points each); give points <n>, give hp <n> and give mp <n> set unspent points, HP and MP
+#   spend <STAT> <n>             put n unspent points into a stat (as the Status window's + does)
+#   enter <id> / leave           go in through a building's door without walking to it (guild, shop, inn, smithy, church) / out again
+#   talk <shop|church|rest>      talk to the nearest person in the room with that job (opens the shop's or the priest's window)
+#   peek                         write gold, bag, Item Box, worn gear, attack, level, points, spent, respecs, HP/MP, the room and the window to window.gbOut (to check a save after a reload)
 
 const Monster := preload("res://scripts/monster.gd")
 const Loot := preload("res://scripts/loot.gd")
@@ -39,6 +43,7 @@ const SPOTS := {
 	"forestedge": [Vector3(-30, 0, -96), Vector3(-10, 4, -140), 0.0],
 	"farwest": [Vector3(-200, 0, 0), Vector3(-240, 0, -30), 0.0],
 	"farsouth": [Vector3(60, 0, 200), Vector3(60, 0, 160), 0.0],
+	"church": [Vector3(32, 0, -30.6), Vector3(32, 3, -42), -0.05],         # at the church's front door
 }
 
 func setup(m: Node) -> void:
@@ -61,6 +66,12 @@ func _call(a: Array) -> void:
 		"reset": _reset()
 		"stats": win.gbOut = JSON.stringify(_stats())
 		"give": _give(arg, int(arg2) if arg2 != "" else 1)
+		"spend":
+			for i in (int(str(a[2])) if a.size() > 2 else 1):
+				main.player.stats.spend(arg)
+		"enter": main.interior_node.enter(arg)
+		"leave": main.interior_node.leave()
+		"talk": _talk(arg)
 		"peek": win.gbOut = JSON.stringify(_peek())
 		"quality":
 			Settings.quality = int(arg)
@@ -229,6 +240,15 @@ func _give(what: String, n: int) -> void:
 	var p = main.player
 	if what == "gold":
 		p.money = maxi(int(p.money) + n, 0)
+	elif what == "xp":
+		for i in n:
+			p.stats.gain_xp(p.stats.xp_next())
+	elif what == "points":
+		p.stats.points = maxi(n, 0)
+	elif what == "hp":
+		p.stats.hp = clampf(float(n), 1.0, p.stats.max_hp())
+	elif what == "mp":
+		p.stats.mp = clampf(float(n), 0.0, p.stats.max_mp())
 	elif Items.has(what) and n > 0:
 		var left: int = p.inv.add(what, n)
 		if left > 0:
@@ -240,7 +260,25 @@ func _peek() -> Dictionary:
 	for s in p.inv.slots:
 		if s != null:
 			bag[s.id] = int(bag.get(s.id, 0)) + int(s.n)
-	return {"gold": int(p.money), "bag": bag, "box": p.inv.box.duplicate(), "worn": p.eq.to_dict(), "atk": p.stats.weapon_atk, "def": p.stats.armor, "hp": p.stats.hp, "level": p.stats.level}
+	return {"gold": int(p.money), "bag": bag, "box": p.inv.box.duplicate(), "worn": p.eq.to_dict(), "atk": p.stats.weapon_atk, "def": p.stats.armor, "hp": p.stats.hp, "level": p.stats.level,
+		"mp": p.stats.mp, "max_hp": p.stats.max_hp(), "max_mp": p.stats.max_mp(), "points": p.stats.points, "base": p.stats.base, "spent": p.stats.spent, "respecs": p.respecs,
+		"inside": main.interior_node.inside, "window": ("church" if main.hud_node.service == main.hud_node.churchview else "shop") if main.hud_node.shop_open else ""}
+
+# talk to the nearest person in the room we are in who has this job (a meta flag set in interior.gd)
+func _talk(job: String) -> void:
+	var I = main.interior_node
+	if I.inside == "":
+		return
+	var best: Node3D = null
+	var bd := 1e9
+	for s in I.rooms[I.inside].people:
+		if s.has_meta(job):
+			var d: float = s.global_position.distance_to(main.player.global_position)
+			if d < bd:
+				bd = d
+				best = s
+	if best != null:
+		I._talk(best)
 
 func _goto(name: String) -> void:
 	clear_fight()

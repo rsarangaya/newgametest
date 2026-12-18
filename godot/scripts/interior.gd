@@ -1,6 +1,6 @@
 extends Node3D
 # Buildings you can enter (after ComboTest's interior.js / game.js enterBuilding): the guild hall, the general store, the inn and
-# the smithy round Aldwick's plaza get a front door with a hanging sign. At the door, E enters: the screen fades, the outside
+# the smithy round Aldwick's plaza, and the church on its mound, get a front door with a hanging sign. At the door, E enters: the screen fades, the outside
 # world is hidden (and frozen: monsters, NPCs, the sun's shadows), and the player stands inside a furnished room with people who
 # have jobs: sitting and chatting, serving, working the forge, walking between the shelves. E next to someone with something to
 # say talks to them (speech bubbles); the innkeeper lets you rest (heal and save, 5 coins). The door inside (E) takes you back
@@ -11,6 +11,8 @@ const Guild := preload("res://scripts/guild.gd")
 const Standee := preload("res://scripts/standee.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Shops := preload("res://scripts/shops.gd")
+const Church := preload("res://scripts/church.gd")
+const World := preload("res://scripts/world.gd")
 const TEX := "res://assets/village/tex/"
 const Level := preload("res://scripts/level.gd")           # where each building stands (Level.SPOTS) and its size (Level.HOUSES)
 const BUILDINGS := [
@@ -18,6 +20,7 @@ const BUILDINGS := [
 	{"id": "shop", "name": "Aldwick Goods", "kit": "house_shop", "room": Vector3(11, 4.2, 9)},
 	{"id": "inn", "name": "The Sleeping Slime", "kit": "house_long", "room": Vector3(13, 4.4, 11)},
 	{"id": "smithy", "name": "Ironhand Smithy", "kit": "house_timber", "room": Vector3(10, 4.4, 9)},
+	{"id": "church", "name": "Church of the Dawn", "kit": "", "room": Vector3(12, 7.2, 16), "nave": true},      # not a kit house: its door is on the tower (_church_spot)
 ]
 const REST_COST := 5
 
@@ -58,10 +61,10 @@ func setup(m: Node) -> void:
 # ---------- outside: a door and a sign on each building ----------
 
 func _front_door(b: Dictionary) -> void:
-	var sp: Dictionary = Level.SPOTS[b.id]
+	var sp: Dictionary = Level.SPOTS[b.id] if Level.SPOTS.has(b.id) else _church_spot()
 	var c: Vector3 = sp.pos
 	var f := Vector3(sin(float(sp.yaw)), 0, cos(float(sp.yaw)))      # the front faces the square (or the main street)
-	var l: float = Level.HOUSES[b.kit][1]
+	var l: float = Level.HOUSES[b.kit][1] if Level.HOUSES.has(b.kit) else float(sp.len)
 	var face := Basis.looking_at(-f, Vector3.UP)                      # +Z out of the front wall
 	var door := c + f * (l * 0.5 + 0.06)
 	b["door_out"] = door
@@ -83,6 +86,11 @@ func _front_door(b: Dictionary) -> void:
 		lab.width = 260
 		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box(n, door - face.x * 1.2 + face.z * 0.15 + Vector3.UP * 2.3, Vector3(0.22, 0.3, 0.22), face, _mat("lamp"), null)
+
+# the church stands on a mound at World.CHURCH with its tower (4 m wide, 10 m from the middle) on the front: the door is on the tower, on the
+# top of the stone doorstep (town.gd _church). "len" stands in for the kit house's length: the door is len / 2 in front of the middle.
+func _church_spot() -> Dictionary:
+	return {"pos": Vector3(World.CHURCH.x, World.height(World.CHURCH.x, World.CHURCH.y) + 0.2, World.CHURCH.y), "yaw": 0.0, "len": 20.0}
 
 # ---------- inside ----------
 
@@ -109,9 +117,26 @@ func _mat(k: String) -> StandardMaterial3D:
 		if k.begins_with("glass"):
 			m.emission_enabled = true
 			m.emission = m.albedo_color * 0.35
-	if k == "lamp" or k == "fire" or k == "window":
+	if k == "lamp" or k == "fire" or k == "window" or k.begins_with("stain_"):
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = {"lamp": Color(1.0, 0.82, 0.45), "fire": Color(1.0, 0.5, 0.12), "window": Color(0.78, 0.88, 1.0)}[k]
+		m.albedo_color = {"lamp": Color(1.0, 0.82, 0.45), "fire": Color(1.0, 0.5, 0.12), "window": Color(0.78, 0.88, 1.0),
+			"stain_r": Color(0.86, 0.26, 0.26), "stain_b": Color(0.3, 0.5, 0.95), "stain_g": Color(0.3, 0.8, 0.46)}[k]
+	elif k == "shaft":                                          # a slant of daylight: additive, fading along its length (the church's light shafts)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1, 1, 1, 0.26))
+		gr.set_color(1, Color(1, 1, 1, 0.0))
+		var gt := GradientTexture2D.new()
+		gt.gradient = gr
+		gt.width = 64
+		gt.height = 4
+		gt.fill_from = Vector2(0, 0.5)
+		gt.fill_to = Vector2(1, 0.5)
+		m.albedo_texture = gt
+		m.albedo_color = Color(1.0, 0.86, 0.55)
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mats[k] = m
 	return m
 
@@ -131,6 +156,37 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, b: Basis, m: Material, bod
 		cs.transform = mi.transform
 		body.add_child(cs)
 	return mi
+
+# A box merged into the room's one mesh for that material (_flush makes one MeshInstance3D a material): the church's pews, windows and candles
+# cost a draw call a material, not a draw call a box. `solid` adds a collider.
+func _bb(r: Dictionary, mat: String, at: Vector3, size: Vector3, b := Basis(), solid := false) -> void:
+	var bm := BoxMesh.new()
+	bm.size = size
+	_bm(r, mat, bm, Transform3D(b, at))
+	if solid:
+		var bs := BoxShape3D.new()
+		bs.size = size
+		var cs := CollisionShape3D.new()
+		cs.shape = bs
+		cs.transform = Transform3D(b, at)
+		r.body.add_child(cs)
+
+func _bm(r: Dictionary, mat: String, mesh: Mesh, xf: Transform3D) -> void:
+	var bat: Dictionary = r.bat
+	if not bat.has(mat):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		bat[mat] = st
+	(bat[mat] as SurfaceTool).append_from(mesh, 0, xf)
+
+func _flush(r: Dictionary) -> void:
+	for mat in r.bat:
+		var mi := MeshInstance3D.new()
+		mi.mesh = (r.bat[mat] as SurfaceTool).commit()
+		mi.material_override = _mat(str(mat))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		r.node.add_child(mi)
+	r.bat = {}
 
 func _cyl(parent: Node3D, at: Vector3, r: float, h: float, m: Material, body: StaticBody3D, seg := 12) -> void:
 	var cm := CylinderMesh.new()
@@ -271,7 +327,7 @@ func _build_room(b: Dictionary, origin: Vector3) -> void:
 	for s in [-1.0, 1.0]:
 		for z in [-hd + 0.12, hd - 0.12]:
 			_box(node, Vector3(s * (hw - 0.12), H * 0.5, z), Vector3(0.25, H, 0.25), I, _mat("wood_dark"), null)
-		for z in range(-int(hd) + 2, int(hd) - 1, 3):                  # daylight windows on the side walls
+		for z in ([] if b.get("nave", false) else range(-int(hd) + 2, int(hd) - 1, 3)):      # daylight windows on the side walls (the nave has its own)
 			_box(node, Vector3(s * (hw - 0.01), H * 0.55, z), Vector3(0.04, 1.2, 0.9), I, _mat("window"), null)
 			_box(node, Vector3(s * (hw - 0.03), H * 0.55, z), Vector3(0.06, 1.3, 0.08), I, _mat("wood_dark"), null)
 			_box(node, Vector3(s * (hw - 0.03), H * 0.55, z), Vector3(0.06, 0.08, 1.0), I, _mat("wood_dark"), null)
@@ -298,6 +354,7 @@ func _build_room(b: Dictionary, origin: Vector3) -> void:
 		"shop": _shop(r, W, H, D)
 		"inn": _inn(r, W, H, D)
 		"smithy": _smithy(r, W, H, D)
+		"church": _church(r, W, H, D)
 	node.visible = false
 	node.process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -399,6 +456,134 @@ func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
 	_person(r, "folk_baker", Vector3(1.4, 0, hd - 2.0), Vector3(-1.0, 0, hd - 1.0), "Dance", "the dancer", ["La la la~ The fire's warm and the stew's hot!"])
 	_walker(r, "folk_weaver", [Vector3(hw - 3.0, 0, 1.8), Vector3(-2.6, 0, -1.6), Vector3(-0.2, 0, 0.3), Vector3(-2.6, 0, 2.8)], "the barmaid",
 		["Coming through!", "Rooms upstairs are for paying guests, love."])
+
+# The nave: a red carpet from the door to the altar on its two steps, rows of pews, tall stained windows down both sides with slants of light
+# from them, a big window of coloured glass behind the altar, candles, banners and a hanging ring of flames. Everything but the people goes
+# through the batcher (_bb), and the flames, the glass and the shafts are unshaded, so the room has two lights (the smithy's number) and a
+# handful of draw calls.
+func _church(r: Dictionary, W: float, H: float, D: float) -> void:
+	var hw := W * 0.5
+	var hd := D * 0.5
+	var I := Basis()
+	r["bat"] = {}
+	for c in n_shell(r):                                              # the walls, floor, posts and door need not cast shadows: the ceiling alone keeps the sun out
+		if (c as MeshInstance3D).position.y < H + 0.01:
+			(c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_bb(r, "cloth_red", Vector3(0, 0.014, -0.8), Vector3(1.9, 0.028, 10.8))                       # the carpet, edged in gold
+	for s in [-1.0, 1.0]:
+		_bb(r, "gold", Vector3(s * 0.98, 0.016, -0.8), Vector3(0.07, 0.032, 10.8))
+	# the altar: two steps, a stone block under a white cloth, a cross and candles, a candelabrum on each side
+	_bb(r, "stone", Vector3(0, 0.08, hd - 2.0), Vector3(8.6, 0.16, 3.9))
+	_bb(r, "stone", Vector3(0, 0.24, hd - 1.1), Vector3(4.8, 0.16, 2.1))
+	_bb(r, "cloth_red", Vector3(0, 0.17, hd - 3.1), Vector3(2.0, 0.02, 1.7))                       # the carpet goes up both steps
+	_bb(r, "cloth_red", Vector3(0, 0.33, hd - 1.8), Vector3(2.0, 0.02, 0.85))
+	var ay := 0.32
+	_bb(r, "stone", Vector3(0, ay + 0.5, hd - 0.9), Vector3(2.6, 1.0, 0.95), I, true)
+	_bb(r, "white", Vector3(0, ay + 1.015, hd - 0.9), Vector3(2.9, 0.03, 1.15))
+	_bb(r, "white", Vector3(0, ay + 0.72, hd - 1.39), Vector3(1.9, 0.92, 0.02))
+	_bb(r, "gold", Vector3(0, ay + 0.8, hd - 1.41), Vector3(0.12, 0.7, 0.02))
+	_bb(r, "gold", Vector3(0, ay + 0.95, hd - 1.41), Vector3(0.56, 0.1, 0.02))
+	_bb(r, "gold", Vector3(0, ay + 1.45, hd - 0.9), Vector3(0.1, 0.85, 0.06))                      # the cross
+	_bb(r, "gold", Vector3(0, ay + 1.62, hd - 0.9), Vector3(0.46, 0.1, 0.06))
+	for x in [-1.05, -0.7, 0.7, 1.05]:
+		_candle(r, Vector3(x, ay + 1.03, hd - 0.9), 0.3)
+	for s in [-1.0, 1.0]:                                                                           # candelabra: a pole with three candles
+		var cx: float = s * 2.6
+		_bb(r, "gold", Vector3(cx, 0.19, hd - 1.9), Vector3(0.44, 0.06, 0.44), I, true)
+		_bb(r, "gold", Vector3(cx, 0.9, hd - 1.9), Vector3(0.07, 1.4, 0.07))
+		_bb(r, "gold", Vector3(cx, 1.6, hd - 1.9), Vector3(0.78, 0.05, 0.05))
+		for dx in [-0.34, 0.0, 0.34]:
+			_candle(r, Vector3(cx + dx, 1.625, hd - 1.9), 0.28)
+	# the window of coloured glass behind the altar: a dark frame, lead lines and panes (unshaded: it glows)
+	var wy := 4.3
+	_bb(r, "wood_dark", Vector3(0, wy, hd - 0.04), Vector3(3.8, 5.1, 0.06))
+	_bb(r, "lamp", Vector3(0, wy, hd - 0.075), Vector3(3.5, 4.8, 0.02))
+	var pane := [["stain_b", "stain_g", "stain_b"], ["stain_r", "lamp", "stain_r"], ["stain_g", "stain_b", "stain_g"], ["lamp", "stain_r", "lamp"]]
+	for row in 4:
+		for col in 3:
+			_bb(r, pane[row][col], Vector3((col - 1) * 1.1, wy + 1.8 - row * 1.2, hd - 0.09), Vector3(0.96, 1.04, 0.02))
+	for k in 4:
+		_bb(r, "wood_dark", Vector3(-1.65 + k * 1.1, wy, hd - 0.1), Vector3(0.07, 4.8, 0.03))
+	for k in 5:
+		_bb(r, "wood_dark", Vector3(0, wy + 2.4 - k * 1.2, hd - 0.1), Vector3(3.5, 0.07, 0.03))
+	# pews: four rows each side of the aisle (a seat, a back, a rail, two ends), solid
+	for s in [-1.0, 1.0]:
+		for z in [-4.4, -2.8, -1.2, 0.4]:
+			var cx: float = s * 3.05
+			_bb(r, "wood", Vector3(cx, 0.425, z), Vector3(3.1, 0.07, 0.48))
+			_bb(r, "wood", Vector3(cx, 0.8, z - 0.26), Vector3(3.1, 0.62, 0.07))
+			_bb(r, "wood_dark", Vector3(cx, 1.13, z - 0.26), Vector3(3.14, 0.05, 0.12))
+			for e in [-1.0, 1.0]:
+				_bb(r, "wood_dark", Vector3(cx + e * 1.52, 0.5, z - 0.04), Vector3(0.09, 1.0, 0.62))
+			_bb(r, "wood_dark", Vector3(cx, 0.1, z + 0.52), Vector3(2.9, 0.2, 0.22))                  # the kneeler
+			var shp := BoxShape3D.new()
+			shp.size = Vector3(3.1, 1.1, 0.8)
+			var cs := CollisionShape3D.new()
+			cs.shape = shp
+			cs.position = Vector3(cx, 0.55, z - 0.05)
+			r.body.add_child(cs)
+	# the side walls: three tall windows each (a lead frame round three panes), a banner between them, and a slant of light from the first two
+	for s in [-1.0, 1.0]:
+		for z in [-4.4, -0.4, 3.6]:
+			var x: float = s * (hw - 0.04)
+			_bb(r, "wood_dark", Vector3(x, 3.75, z), Vector3(0.06, 3.5, 1.3))
+			for k in 3:
+				_bb(r, ["stain_b", "lamp", "stain_r"][(k + int(z + 5.0)) % 3], Vector3(s * (hw - 0.065), 2.75 + k * 1.1, z), Vector3(0.02, 1.0, 1.0))
+			for k in 4:
+				_bb(r, "wood_dark", Vector3(s * (hw - 0.08), 2.2 + k * 1.1, z), Vector3(0.03, 0.07, 1.2))
+			for e in [-0.5, 0.0, 0.5]:
+				_bb(r, "wood_dark", Vector3(s * (hw - 0.08), 3.75, z + e), Vector3(0.03, 3.3, 0.07))
+		for z in [-2.4, 1.6]:
+			_bb(r, "cloth_blue", Vector3(s * (hw - 0.06), 3.9, z), Vector3(0.03, 2.8, 0.8))
+			_bb(r, "gold", Vector3(s * (hw - 0.08), 5.2, z), Vector3(0.04, 0.1, 0.9))
+			_bb(r, "gold", Vector3(s * (hw - 0.08), 3.9, z), Vector3(0.04, 0.5, 0.12))
+		for z in [-4.4, -0.4]:                                                                      # a slant of light from the window to the floor
+			var dir := Vector3(-s * cos(deg_to_rad(50.0)), -sin(deg_to_rad(50.0)), 0.0)
+			var qm := QuadMesh.new()
+			qm.size = Vector2(4.6, 1.0)
+			var yb := Vector3(0, 0, 1)
+			_bm(r, "shaft", qm, Transform3D(Basis(dir, yb, dir.cross(yb)), Vector3(s * (hw - 0.1), 3.7, z) + dir * 2.3))
+	# a ring of flames hung over the aisle
+	var ch := Vector3(0, H - 1.7, -1.6)
+	_bb(r, "wood_dark", ch + Vector3(0, 1.0, 0), Vector3(0.05, 2.0, 0.05))
+	for k in 8:
+		var a := k * TAU / 8.0
+		var p := ch + Vector3(cos(a) * 0.9, 0, sin(a) * 0.9)
+		_bb(r, "wood_dark", ch + Vector3(cos(a + TAU / 16.0) * 0.9, 0, sin(a + TAU / 16.0) * 0.9), Vector3(0.72, 0.05, 0.06), Basis(Vector3.UP, -(a + TAU / 16.0) - PI * 0.5))
+		_candle(r, p + Vector3(0, 0.15, 0), 0.22)
+	# the offering chest by the door, a stone font on the other side
+	_bb(r, "wood_dark", Vector3(-hw + 0.8, 0.32, -hd + 1.0), Vector3(0.9, 0.64, 0.5), I, true)
+	_bb(r, "gold", Vector3(-hw + 0.8, 0.67, -hd + 1.0), Vector3(0.94, 0.05, 0.54))
+	_bb(r, "gold", Vector3(-hw + 0.8, 0.4, -hd + 1.26), Vector3(0.1, 0.16, 0.03))
+	_bb(r, "stone", Vector3(hw - 0.9, 0.5, -hd + 1.2), Vector3(0.36, 1.0, 0.36), I, true)
+	_bb(r, "stone", Vector3(hw - 0.9, 1.03, -hd + 1.2), Vector3(0.7, 0.12, 0.7))
+	_bb(r, "stain_b", Vector3(hw - 0.9, 1.1, -hd + 1.2), Vector3(0.56, 0.03, 0.56))
+	_flush(r)
+	# two lights: the glow behind the altar (warm), and the nave's (paler); the candles and the glass are unshaded
+	_light(r, Vector3(0, 4.2, hd - 2.2), Color(1.0, 0.8, 0.48), 2.0, 11.0, true)
+	_light(r, Vector3(0, H - 1.2, -1.0), Color(1.0, 0.92, 0.78), 1.3, 14.0)
+	# the priest at the altar and two townsfolk praying: one in a pew, one kneeling on the step (a person costs about 18 draw calls: with a third the
+	# room would cost more than the smithy)
+	_person(r, "folk_elder", Vector3(0, 0.16, hd - 3.3), Vector3(0, 0, -hd), "", Church.CHURCH.keeper, Church.CHURCH.lines)
+	r.people[-1].set_meta("church", true)                              # E opens the priest's window (churchview.gd)
+	_pew_sitter(r, "folk_weaver", Vector3(-2.4, 0, -2.8), ["...and keep my brother safe on the road. Amen.", "Shh. I am in the middle of a prayer.", "The priest mends wounds for free, if you are new to the road."])
+	_person(r, "folk_baker", Vector3(-1.5, 0.16, hd - 3.7), Vector3(-1.5, 0, hd), "Fixing_Kneeling", "a penitent", ["I came to ask for a second chance. Everyone should get one.", "Did you know the priest can return a stat blessing? Just once for free."])
+
+func n_shell(r: Dictionary) -> Array:
+	var out: Array = []
+	for c in (r.node as Node3D).get_children():
+		if c is MeshInstance3D:
+			out.append(c)
+	return out
+
+# a candle: wax and a flame on top (batched); `h` is its height
+func _candle(r: Dictionary, at: Vector3, h: float) -> void:
+	_bb(r, "white", at + Vector3(0, h * 0.5, 0), Vector3(0.07, h, 0.07))
+	_bb(r, "lamp", at + Vector3(0, h + 0.05, 0), Vector3(0.05, 0.1, 0.05))
+
+# a townsperson sitting on a pew, facing the altar
+func _pew_sitter(r: Dictionary, model: String, at: Vector3, lines: Array) -> void:
+	_person(r, model, at, at + Vector3(0, 0, 5.0), "Sitting_Idle", "a parishioner", lines, false)
 
 func _smithy(r: Dictionary, W: float, H: float, D: float) -> void:
 	var hw := W * 0.5
@@ -525,6 +710,11 @@ func _talk(s: Node3D) -> void:
 	player.play.talks += 1
 	if s.has_meta("rest"):
 		_rest(s)
+		return
+	if s.has_meta("church"):                                        # the priest's window: healing, and returning your blessings
+		var greet: String = str(s.lines[s.line_i % s.lines.size()])
+		s.talk()
+		hud.open_church(greet)
 		return
 	if s.has_meta("shop"):                                          # the shopkeeper and the smith open their window with the next greeting
 		var greet: String = str(s.lines[s.line_i % s.lines.size()])

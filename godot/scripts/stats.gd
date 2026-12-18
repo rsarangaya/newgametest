@@ -12,6 +12,7 @@ const MAGIC := ["fire", "ice", "lightning", "wind", "earth", "light", "dark"]
 var level := 1
 var xp := 0
 var points := 0                       # unspent stat points
+var spent := {"STR": 0, "VIT": 0, "AGI": 0, "DEX": 0, "INT": 0, "MND": 0, "LUK": 0}   # points the player put into each stat (spend()); the church gives exactly these back
 var base := {"STR": 5, "VIT": 5, "AGI": 5, "DEX": 5, "INT": 5, "MND": 5, "LUK": 5}
 var resist := {}                      # type -> fraction (0.3 = takes 30% less; negative = weakness)
 var weapon_atk := 0.0                 # attack from the gear worn (player.gd refresh_gear): the weapon and anything else with +attack
@@ -114,6 +115,93 @@ static func roll(attacker, defender, mult: float, type: String) -> Array:
 	if c:
 		dmg *= 1.6
 	return [maxf(1.0, round(dmg)), c]
+
+# one stat point from the pool into a stat, noted in `spent` (the Status window's + buttons); false when there is none to spend
+func spend(k: String) -> bool:
+	if points <= 0 or not base.has(k):
+		return false
+	points -= 1
+	base[k] += 1
+	spent[k] = int(spent.get(k, 0)) + 1
+	return true
+
+func spent_total() -> int:
+	var t := 0
+	for k in PRIMARY:
+		t += int(spent.get(k, 0))
+	return t
+
+# what a respec would give back: stat -> points (only stats that have some). A stat is never taken below 1, whatever the record says.
+func refundable() -> Dictionary:
+	var out := {}
+	for k in PRIMARY:
+		var n := mini(int(spent.get(k, 0)), maxi(int(base[k]) - 1, 0))
+		if n > 0:
+			out[k] = n
+	return out
+
+# Returns every spent point to the pool (the church): growth from levels and the appraisal bonus stay, they were never in `spent`. HP, MP and
+# stamina are cut to the new maxima, never refilled. Returns what came back, stat -> points.
+func respec() -> Dictionary:
+	var back := refundable()
+	for k in PRIMARY:
+		var n: int = int(back.get(k, 0))
+		base[k] -= n
+		points += n
+		spent[k] = 0                                       # a record that claimed more than the stat could give is dropped with the rest
+	hp = minf(hp, max_hp())
+	mp = minf(mp, max_mp())
+	sp = minf(sp, max_sp())
+	return back
+
+# A save from before `spent` was recorded: the total is certain (3 points a level, less what is unspent) but not where it went. A guess that
+# can only move points, never make them: each stat's share is what it holds above 5 plus the current class's growth for every level gained,
+# the rest of the total comes off the stats with the most above 5, and no stat goes below 5. (The appraisal's +2 and growth from earlier
+# classes count as spent here: the player may see up to that much of them come back as points.)
+static func guess_spent(lv: int, unspent: int, b: Dictionary, class_id: String) -> Dictionary:
+	var out := {}
+	for k in PRIMARY:
+		out[k] = 0
+	var total := maxi(3 * (lv - 1) - unspent, 0)
+	var g: Dictionary = Classes.info(class_id).get("growth", {}) if class_id != "" else {}
+	var ex := {}
+	var ex_sum := 0
+	for k in PRIMARY:
+		ex[k] = maxi(int(b.get(k, 5)) - 5 - (lv - 1) * int(g.get(k, 0)), 0)
+		ex_sum += int(ex[k])
+	var take := mini(total, ex_sum)
+	if take > 0:
+		var frac := {}
+		var given := 0
+		for k in PRIMARY:                                     # shares in proportion to the excess, rounded down...
+			var exact: float = float(take) * float(ex[k]) / float(ex_sum)
+			out[k] = int(floor(exact))
+			frac[k] = exact - floor(exact)
+			given += int(out[k])
+		while given < take:                                   # ...then the largest remainders get what is left
+			var pick := ""
+			for k in PRIMARY:
+				if int(out[k]) < int(ex[k]) and (pick == "" or float(frac[k]) > float(frac[pick])):
+					pick = k
+			if pick == "":
+				break
+			out[pick] += 1
+			frac[pick] = -1.0
+			given += 1
+	var left := total - take
+	while left > 0:                                           # the total still not placed: from the stats with the most room above 5
+		var pick := ""
+		var room := 0
+		for k in PRIMARY:
+			var r: int = int(b.get(k, 5)) - 5 - int(out[k])
+			if r > room:
+				room = r
+				pick = k
+		if pick == "":
+			break
+		out[pick] += 1
+		left -= 1
+	return out
 
 # Take a class (at the guild). `grade` is the appraisal grade: S or A gives +2 to the class's first main stat.
 # Growth already gained stays; stat points are never refunded (PLANS.md "Changing class").

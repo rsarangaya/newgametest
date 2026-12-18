@@ -976,7 +976,7 @@ func fuzz() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.PATH))
 	var keys: Array = d.keys()
 	keys.sort()
-	check(int(d.version) == 8 and str(JSON.stringify(d)).find("buyback") < 0 and str(JSON.stringify(d)).find("shop") < 0 and keys == ["bag", "base", "class", "class_levels", "equip", "fog", "guild", "hp", "level", "money", "mp", "name", "partner", "play", "points", "pos", "quick", "sp", "time", "version", "xp", "yaw"], "the save keeps its format: version %d, the same %d keys as before, nothing of the shop or buy back in it" % [int(d.version), keys.size()])
+	check(int(d.version) == 8 and str(JSON.stringify(d)).find("buyback") < 0 and str(JSON.stringify(d)).find("shop") < 0 and keys == ["bag", "base", "class", "class_levels", "equip", "fog", "guild", "hp", "level", "money", "mp", "name", "partner", "play", "points", "pos", "quick", "respecs", "sp", "spent", "time", "version", "xp", "yaw"], "the save keeps its format: version %d, %d keys (the 24 of before and the church's two, spent and respecs), nothing of the shop or buy back in it" % [int(d.version), keys.size()])
 	var money_s: int = p.money
 	var cen := census()
 	p.money = 0

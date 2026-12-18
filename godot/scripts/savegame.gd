@@ -1,6 +1,6 @@
 extends RefCounted
 # One save slot in user://save.json (IndexedDB on the web): where the player is, level, XP, stat points, stats, HP/MP/stamina,
-# money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date.
+# money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date. Keys added later without a version bump ("spent", "respecs": the church) are optional: an older save loads without them.
 
 static var PATH: String = _path("save.json")
 const VERSION := 8                    # 8: the Tamer's partner; 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog; 6: the bag, the Item Box and the quick-use item; 7: the gear worn
@@ -8,6 +8,7 @@ const Classes := preload("res://scripts/classes.gd")
 const MapDraw := preload("res://scripts/mapdraw.gd")
 const Items := preload("res://scripts/items.gd")
 const Tamer := preload("res://scripts/tamer.gd")
+const Stats := preload("res://scripts/stats.gd")
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -29,7 +30,7 @@ static func save(player) -> bool:
 		"pos": [spot.x, spot.y, spot.z],                   # inside a building: the spot outside its door
 		"yaw": player.yaw if player.outside_spot == null else player.outside_yaw,
 		"money": player.money,
-		"level": s.level, "xp": s.xp, "points": s.points, "base": s.base,
+		"level": s.level, "xp": s.xp, "points": s.points, "base": s.base, "spent": s.spent, "respecs": player.respecs,
 		"hp": s.hp, "mp": s.mp, "sp": s.sp,
 		"class": s.cls, "class_levels": s.class_levels, "play": player.play,
 		"name": player.player_name, "guild": player.guild, "fog": MapDraw.fog_pack(player.fog),
@@ -74,6 +75,14 @@ static func load_into(player) -> bool:
 			s.class_levels[nid] = e
 	if not s.class_levels.has(s.cls):
 		s.class_levels[s.cls] = {"lv": 1, "xp": 0}
+	var rec = d.get("spent", null)                                  # the points put into each stat (the church's respec); a save from before it has none
+	s.spent = {}
+	if rec is Dictionary:
+		for k in Stats.PRIMARY:
+			s.spent[k] = clampi(int(rec.get(k, 0)), 0, maxi(int(s.base.get(k, 5)) - 1, 0))
+	else:
+		s.spent = Stats.guess_spent(s.level, s.points, s.base, s.cls)    # only the total is certain: see Stats.guess_spent
+	player.respecs = maxi(int(d.get("respecs", 0)), 0)
 	var pl: Dictionary = d.get("play", {})
 	for k in pl:
 		if player.play.has(k):

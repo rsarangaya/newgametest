@@ -183,6 +183,7 @@ var free_click := false
 var combat: bool:
 	get: return combat_t > 0.0
 var money := 0
+var respecs := 0                       # how many times the church has returned your blessings (the first is free: church.gd)
 var cash_add := 0
 var cash_t := 0.0
 var hurt_t := 9.0
