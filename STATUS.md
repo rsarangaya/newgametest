@@ -6,7 +6,9 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 **M4.1 Quest engine: built, awaiting Opus QA** (commit 56aa578, not pushed, not deployed). Next session: run `/milestone-qa M4.1`. If approved, `/milestone-complete`, then `/milestone-start M4.2`.
 
-Already found for QA: `questtest` fails 1 of 87 every run under `tools/test.sh` ("items leaving the bag lower it again (checked by the timer): [5]"); it passed once when run with no output folder. Find whether the test or the timer re-count is wrong, and send it to the builder.
+QA started 2026-12-17, not finished. Found so far:
+- Code diff reviewed (quests.gd, player.gd hooks, savegame, settings, monster, loot, guild, interior, items): no blocking issue seen. Not yet reviewed: hud.gd tracker, questview.gd, the screenshots, the `--all` run.
+- [minor, test] `questtest` "items leaving the bag lower it again (checked by the timer)" is timing-sensitive: failed 3 runs in a row, then passed 4. It waits 0.7 s of real time for the player's 0.25 s timer; under load the timer may not fire. Fix: call `Quests.tick(p)` directly or wait for frames, not seconds.
 
 ## Most recent approved milestone
 
