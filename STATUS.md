@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.2 Guild board and first F-rank jobs: not started.** Next session: `/milestone-start M4.2`.
+**M4.2 Guild board and first F-rank jobs: in progress (builder).** Spec in PLANS.md M4.2 "Plan".
 
 ## Most recent approved milestone
 
