@@ -48,7 +48,7 @@ M4.2 Guild board and first F-rank jobs (Opus QA approved 2026-12-18, all 19 suit
 
 ## Outstanding tasks
 
-1. Before M4.3: `/quickfix` owner report 2026-12-17 "quadlegged pets walk/run animation dont match actual speed" (Tamer partner and wild quadrupeds, tamer.gd/monster.gd: scale walk/run clip speed to ground speed or switch at the right threshold; test foot slide vs speed; frames at walk and run).
+1. Before M4.3, one `/quickfix` batch (builder running): (a) owner 2026-12-17 "quadlegged pets walk/run animation dont match actual speed" (monster.gd clip rate vs ground speed); (b) owner 2026-12-18 crystal aptitude "always swordsman S": grades random per character, rolled once and saved, no play counters, hook `aptitude(seed, nudges)` for the intro.
 2. Ask the owner how the Phase 3 prices feel.
 3. M4.3, then the Backlog in PLANS.md.
 

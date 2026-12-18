@@ -18,8 +18,17 @@ The roadmap as milestones with acceptance criteria. The game's design (classes, 
 | 7 | Mounts | |
 | 8 | Party | |
 | 9+ | More world: regions 2-6, dungeons, bosses, story, tier-3, hidden classes | |
+| last | Visual polish (last, after content): see "Visual polish" below | |
 
 Full phase contents: DESIGN.md "Roadmap: full contents of each phase".
+
+**Content first** (owner 2026-12-18): visual polish items are collected in the last phase and not done in between, unless something is broken.
+
+### Visual polish (last phase, not planned yet)
+
+- The round blob shadow that follows the player (owner dislikes it): replace with a real or softer contact shadow, or remove it.
+- Plants and flowers drawn as yellow rectangles become real plant models or cards.
+- Anything else that looks placeholder.
 
 ## Phase 4: Guild and quests
 
@@ -90,6 +99,8 @@ Board quests scaled by rank, named-monster bounties, rewards balanced against Ph
 ### M4.7 Main quest 1 and the first region gate
 
 ## Backlog (not scheduled)
+
+- Intro: arrival and goddess questions (nudge aptitude; DESIGN "Goddess questions").
 
 - Play-test the Phase 3 prices with the owner (shops, upgrades, church).
 - More Archer, Thief and Tamer weapons below level 5.
