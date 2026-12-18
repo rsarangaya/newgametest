@@ -3,6 +3,7 @@
 #
 #   tools/deploy_web.sh            # pack named after the current commit (commit the code first)
 #
+# Engine: GODOT env var, else the same default path as tools/test.sh.
 # Steps: export "Web" to godot/build/, copy index.* (page, js, wasm, worklet, png) to docs/, name the pack index-<commit>.pck,
 # point "mainPack" and "fileSizes" in docs/index.html at it, keep the previous pack (cached pages still ask for it for up to
 # 10 minutes) and delete any older one. The page must be copied too: it carries the WebGL patch from export_presets.cfg.
@@ -11,6 +12,8 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 G="${GODOT:-/c/Users/romeo/OneDrive/Desktop/AI TRY/avatar/godot/Godot_v4.3-stable_win64_console.exe}"
 cd "$ROOT"
+# The pack is named after HEAD, so everything outside docs/ must be committed first.
+if [ -n "$(git status --porcelain | grep -v ' docs/')" ]; then echo "Uncommitted changes outside docs/: commit first (the pack is named after HEAD)."; exit 1; fi
 if tasklist 2>/dev/null | grep -qi "godot"; then echo "A Godot is already running: wait for it."; exit 3; fi
 sha="$(git rev-parse --short HEAD)"
 pack="index-$sha.pck"

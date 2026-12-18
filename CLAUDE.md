@@ -42,7 +42,9 @@ Script map (grep inside a file before reading it; most are 300 to 2,000 lines):
 
 - `bash tools/test.sh <names>`: runs suites one at a time, prints one line each (PASS/FAIL, time, summary). Logs and screenshots are in `godot/build/testlogs/`. On a failure, grep the log for `FAIL|SCRIPT ERROR`; do not read whole logs.
 - `bash tools/test.sh --quick` (class, hud, menu, guild, quest, bag; about 4 min) and `--all` (18 suites, about 15 min).
-- Parse-check after an edit: `"$G" --headless --path godot --check-only -s res://scripts/<file>.gd` (`$G` is the Godot path in tools/test.sh).
+- **Long runs without losing the turn:** a Bash call can wait at most 10 minutes, so run the full set as two foreground calls with `timeout: 600000`: `bash tools/test.sh class hud menu guild quest bag map shop church` and `bash tools/test.sh smith equip armour interior tamer whip roll roll2 bugfixes`. Do not end the turn while a test runs in the background.
+- **Flaky tests:** a failure that passes on a rerun is run a third time. In a suite the milestone did not touch, record it in STATUS.md "Known bugs" (suite and check) and go on. In the milestone's own tests or code, it is a REVISIONS issue: tests wait on frames or events, never on fixed real time.
+- Godot path: `G="$(bash tools/test.sh --godot)"` (override with the `GODOT` env var). Parse-check after an edit: `"$G" --headless --path godot --check-only -s res://scripts/<file>.gd`.
 - Screenshots: run the feature's `tests/<name>shots.gd -- <dir>`; look at the PNGs with Read.
 - Performance: `tests/perf.gd` (counts), `tests/perfprobe.gd` (frame time), `tests/webbench.js` in the browser pane (`.claude/launch.json` "godot-web").
 - Deploy (after approval only): `bash tools/deploy_web.sh`, commit `docs/`, push.
@@ -69,5 +71,5 @@ Never push or deploy work that has not been approved. Ask the owner only for rea
 ## Git
 
 - Work on `test2`; publish with `git push newgame test2:main` (repo rsarangaya/newgametest, Pages from `/docs`). `origin` is the old ComboTest repo: do not push there.
-- Commit author: if git has no identity, reuse the last commit's (`git log -1 --format='%an <%ae>'`).
+- Git has no identity on this machine: always commit with `git -c user.name=Claude -c user.email=noreply@anthropic.com commit ...` (the author of every commit here), or the commit fails. Commit before `tools/deploy_web.sh`: it names the pack after HEAD and refuses to run with uncommitted changes.
 - One commit for the milestone code with its STATUS/PLANS update; a separate "Deploy ... web build (index-<commit>.pck)" commit for `docs/`.

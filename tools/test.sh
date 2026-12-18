@@ -4,12 +4,13 @@
 #   tools/test.sh quest guild           # named suites (tests/<name>test.gd, or tests/<name>.gd)
 #   tools/test.sh --quick               # the quick regression set
 #   tools/test.sh --all                 # the full regression set (QA runs this before approving)
+#   tools/test.sh --godot               # print the resolved Godot path and exit: G="$(bash tools/test.sh --godot)"
 #
 # Logs and screenshots go to godot/build/testlogs/<suite>/ (git-ignored). On a failure, read only the FAIL lines:
 #   grep -n "FAIL\|SCRIPT ERROR\|Parse Error" godot/build/testlogs/<suite>.log
 # Safety (owner rule after a lost save, 2026-12-10): one Godot at a time, in the foreground, never force-killed.
 # Every run has --quit-after so a script error cannot hang forever. Tests use user://test/, never the real save.
-# Override the engine with GODOT=/path/to/godot.exe, the frame cap with QUIT_AFTER=N.
+# Engine: one default path below, overridden by the GODOT env var (GODOT=/path/to/godot.exe). Frame cap: QUIT_AFTER=N.
 
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,9 +21,10 @@ QUICK="class hud menu guild quest bag"
 ALL="class hud menu guild quest bag map shop church smith equip armour interior tamer whip roll roll2 bugfixes"
 
 case "${1:-}" in
+	--godot) echo "$G"; exit 0 ;;
 	--quick) set -- $QUICK ;;
 	--all) set -- $ALL ;;
-	""|-h|--help) sed -n 2,12p "$0"; exit 2 ;;
+	""|-h|--help) sed -n 2,13p "$0"; exit 2 ;;
 esac
 
 if tasklist 2>/dev/null | grep -qi "godot"; then
@@ -43,8 +45,8 @@ for s in "$@"; do
 	secs=$(( $(date +%s) - t0 ))
 	errs=$(grep -c "SCRIPT ERROR\|Parse Error" "$log")
 	fails=$(grep -c "^ *FAIL" "$log")
-	summary=$(tr -d "\r" < "$log" | grep -iE "failed|ALL PASS|: PASS$" | grep -v "^ *FAIL" | tail -1 | tr -d '\r' | cut -c1-80)
-	nonzero=$(printf '%s' "$summary" | grep -Eo '[ :,(] *[1-9][0-9]* failed' | head -1)
+	summary=$(tr -d "\r" < "$log" | grep -iE "failed|failures|fails[:=]|ALL PASS|: PASS$" | grep -v "^ *FAIL" | tail -1 | tr -d '\r' | cut -c1-80)
+	nonzero=$(printf '%s' "$summary" | grep -Eio '([1-9][0-9]* (failed|failures)|fails[:=] *[1-9])' | head -1)
 	if [ $code -ne 0 ] || [ "$errs" -gt 0 ] || [ "$fails" -gt 0 ] || [ -n "$nonzero" ]; then
 		st=FAIL; bad=1
 	elif [ -z "$summary" ]; then
