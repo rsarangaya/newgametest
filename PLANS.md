@@ -279,6 +279,12 @@ Not verifiable here: how escorts and bandits feel in hand play (balance of the a
 
 Design: DESIGN.md "Taming chance". Replace "always works at 35% HP or below" (`tamer.gd` TAME_HP, TAME_LEVELS) with a chance from remaining HP and strength (level gap, elite, boss = never), never 100%; show the chance before the cast; a failure costs MP and angers the monster. Tests: the chance curve at sample HP and levels, never 1.0, bosses refused, a fuzz of attempts.
 
+### M4.5u Save export/import and debug mode (owner 2026-12-23: "export save and import JSON", "debug mode")
+
+Small to plan (`/milestone-start` sizes it; two builder briefs if needed). Build after M4.5t.
+- **Export / import the save as JSON:** in the pause and title menus. Export writes the current save as a readable `.json` file (web: a browser download; Windows: a file dialog). Import picks a `.json` file, checks it (valid JSON, a known `version`, sane types; a broken or newer file is refused with a message and changes nothing), asks before replacing the current save, keeps the old save as a backup, then loads it. Old versions load as they do today. Tests: export then import gives the same character; broken, empty, newer-version and non-save files are refused with the save untouched; never the real save in tests (`user://test/`).
+- **Debug mode:** off by default, a switch in Options (kept in settings, not in the save), a "DEBUG" mark on the HUD while on. Proposed panel (plan to confirm against the code): set level, gold, class, class level, guild rank and points; give an item; full heal; god mode; teleport to a named place; finish or fail a tracked quest; refresh the board; spawn a monster; show frame rate, position and player state (animation, locks: useful for stuck-pose reports). Takes in the existing Shift+F8 tier override. Tests: nothing works while it is off; each action does what it says; the panel follows the window rules (hud.gd).
+
 ### M4.6 The opening and tutorial (owner 2026-12-18)
 
 Design: DESIGN.md "Opening and tutorial", "Class quests" (goddess questions). New characters only; old saves skip it. Split:
