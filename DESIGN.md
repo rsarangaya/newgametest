@@ -30,6 +30,19 @@ You wake up in a fantasy world as an adventurer. The world is open in the *Breat
 - Monsters are levelled by region. Straying into a later area is possible in places but dangerous.
 - Day and night: some monsters only come out at night, and shops close.
 
+
+**Bestiary direction (owner, 2026-12-23: "Think stereotypical isekai monsters: hobgoblins, orcs, giants, etc.").** Classic fantasy kinds, each fighting in its own way, spread so that something new turns up every few levels:
+
+| Levels | New kinds | How they fight |
+|---|---|---|
+| 1-8 | Horned rabbit, wild boar, giant spider, goblin archer | quick hops, a straight charge, webs that slow, arrows from range |
+| 8-15 | **Hobgoblin** (leads goblins), goblin shaman, kobold, **orc**, dire wolf | shield and orders, heals and firebolts, packs with traps, heavy blows that break a guard, pack howl |
+| 15-22 | Orc warrior and orc chief, ogre, lizardman, treant, harpy | group tactics, ground slam, spear reach, roots, dives from the air |
+| 22-30 | Troll, minotaur, stone golem, wraith, young wyvern | regenerates unless burned, charge and stagger, armour that needs blunt or magic, passes through blows, breath and flight |
+| Landmarks | **Hill Giant** (Meadowlands), later the big monster of each region | seen from far away, phases, breakable parts |
+
+Variants (a tint, a size, an "elite") come on top of these and do not count as new kinds. Original designs only.
+
 ### Environment redo (owner 2026-12-11: "improve the town ... I dont like the random ramps and things that lead to nowhere. Minimap too is weird, the circle markers are not accurate and does not fit the aesthetic of the game. the whole environment needs a redo")
 Today's map is the old movement test course: a flat round island, a plaza with 8 houses in a ring, straight roads that stop in the grass, and a sky deck, a stepped spire, a climbing wall, floating islands and jump pads that lead nowhere. It becomes the start of the Meadowlands, built so that everything is somewhere and every road goes somewhere.
 - **Rule:** no structure without a reason. Parkour stays (climbing, mantling, sliding), but on things that belong in the world: walls, rooftops, rocks, ruins, cliffs and trees, not test props.
@@ -105,9 +118,9 @@ The class is who you are in this world: it sets your stat growth, what you fight
 
 **The class tree (decided 2026-12-10, after Ragnarok Online's jobs).** The owner asked for upgrades like "swordsman -> knight, cleric -> priest -> monk", with Ragnarok as the reference: there, a Novice takes a first job at job level 10, each first job splits into two second jobs at job level 40-50 (Acolyte -> Priest or Monk, Swordman -> Knight or Crusader...), and later rebirth and third jobs; skills carry over. Here: Wanderer -> one of **six first classes** at registration -> at **class level 20** one of **two upgrades** -> at **class level 40** that upgrade's **master class**. Names that are Ragnarok's own (Lord Knight, Champion, Stalker, Assassin Cross...) are not used; generic ones are fine (owner, 2026-12-10).
 
-**Upgrade at class level 15** (owner, 2026-12-23: "20 is too far and makes the game too repetitive"; was 20). The master class stays at 40 until the owner decides.
+**Upgrade at class level 15** (owner, 2026-12-23: "20 is too far and makes the game too repetitive"; was 20). The master class unlocks at class level **30** (owner, 2026-12-23; was 40).
 
-| First class (tier 1) | Upgrade (tier 2, class Lv 15) | Master (tier 3, class Lv 40) |
+| First class (tier 1) | Upgrade (tier 2, class Lv 15) | Master (tier 3, class Lv 30) |
 |---|---|---|
 | Swordsman | Knight (two-handed offence) / Guardian (shield, defence) | Grand Knight / Paladin |
 | Mage | Wizard (destruction) / Sage (scholar, utility) | Archmage / Elder Sage |

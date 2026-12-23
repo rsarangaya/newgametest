@@ -281,9 +281,9 @@ QA 2026-12-23: approved after one revision (Tame refused on people; a tamed ambu
 
 Design: DESIGN.md "Taming chance". Replace "always works at 35% HP or below" (`tamer.gd` TAME_HP, TAME_LEVELS) with a chance from remaining HP and strength (level gap, elite, boss = never), never 100%; show the chance before the cast; a failure costs MP and angers the monster. Tests: the chance curve at sample HP and levels, never 1.0, bosses refused, a fuzz of attempts.
 
-### M4.5v First class upgrade at class level 15 (owner 2026-12-23; Small, with M4.5t)
+### M4.5v First upgrade at class level 15, masters at 30 (owner 2026-12-23; Small, with M4.5t)
 
-"lvl 15 is the next class upgrade. 20 is too far and makes the game too repetitive." `classes.gd` ADVANCED_REQ level 15 and `quests.gd` `trial_adv` min_class_level 15; every text and test that says 20. Rank D and the class trial stay required. The master level (40) is unchanged until the owner decides. Check: at class level 15 the trial shows on the board, is winnable, and the upgrade window opens; at 14 both say 15 is needed.
+"lvl 15 is the next class upgrade. 20 is too far and makes the game too repetitive." `classes.gd` ADVANCED_REQ level 15 and `quests.gd` `trial_adv` min_class_level 15; every text and test that says 20. Rank D and the class trial stay required. Master classes unlock at class level 30 (was 40; rank B stays): MASTER_REQ and every text and test that says 40. Check: at class level 15 the trial shows on the board, is winnable, and the upgrade window opens; at 14 both say 15 is needed.
 
 ### M4.5u Save export/import and debug mode (owner 2026-12-23: "export save and import JSON", "debug mode")
 
@@ -326,11 +326,13 @@ Target (default, the owner may change it): the world grows from 480 x 480 m (`wo
 Grow the terrain, sea edge, map and fog to the new size; new zones around the town (farmland and a lake to the south, forest edge to the west, rocky hills to the north-east past the den, coast to the east) with roads joining them. Criteria: no seams, holes or floating props at the old edge; minimap and full map match the world; web frame rate in town and in each new zone no worse than today beyond noise on Medium and Low; switched-on scatter MultiMeshes stay well under 600 (more draws a blank world on the web); old saves load and keep their position.
 
 ### MX.2 Things to fight
-Owner, 2026-12-23: "need more variety too of enemies". **At least 4 new species** (new model and behaviour, not a tint), for example wild boar (charges), giant spider (webs, slows), hornet (ranged sting), goblin archer or shaman, a treant or golem as an elite. Free CC0 models need the owner's go-ahead before a download; otherwise build them in Blender. Each new kind gets loot, a Tamer entry, board hunts and a sound.
+Owner, 2026-12-23: "need more variety too of enemies". **At least 4 new species** (new model and behaviour, not a tint), picked from DESIGN.md "Bestiary direction": the level 1-8 and 8-15 rows (hobgoblins and orcs first), and the Hill Giant as the zone landmark if it fits. Free CC0 models need the owner's go-ahead before a download; otherwise build them in Blender. Each new kind gets loot, a Tamer entry, board hunts and a sound.
 Monster camps and roaming packs in the new zones, levelled by distance from town (about 1-4 near Aldwick up to 10-12 at the far edges): slimes, wolves, goblins, giant rats, bats and skeletons in new mixes, a few tougher "elite" variants, and respawns. Criteria: a fresh level-1 character can walk the roads safely near town; each zone has at least 2 camps; no monster spawns in water, in rock or inside buildings; draw calls and frame time checked with many monsters alive.
 
 ### MX.3 Things to do
 Points of interest: ruins, a second small cave, treasure chests, herb and ore spots, a lookout with a view; new map icons. Board quests (M4.5 hunts and bounties) pick targets in the new zones. Criteria: every point of interest reachable on foot and marked on the map once found; chests and gather spots save their state.
+
+- **Levels 15 to 30 must stay interesting (owner, 2026-12-23: masters at 30 "as long as there are enough quests/monster varieties to keep it interesting").** Check at the end of Phase 4X, and before masters can be reached in play: at least two new monster kinds per 5 levels, contracts of ranks C and B with their own monsters, and the C and B rank exams. Today the board's takeable contracts stop at rank D and no exam leads past D, so rank B, and with it the master class, cannot be reached yet.
 
 ## Backlog (not scheduled)
 
