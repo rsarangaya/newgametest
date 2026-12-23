@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.6b Arrival, status and skills: not started.** Next: `/milestone-start M4.6b` (order b, e, c, d).
+**M4.6b Arrival, status and skills: in progress (builder).** Spec in PLANS.md M4.6b (order b, e, c, d).
 
 ## Most recent approved milestone
 
