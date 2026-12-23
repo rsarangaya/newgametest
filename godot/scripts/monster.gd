@@ -82,6 +82,21 @@ const KINDS := {
 	"bully": {"folk": "folk_labourer", "h": 1.98, "lv": 8, "st": {"STR": 9, "VIT": 8, "DEX": 8}, "hp_extra": 240.0, "walk": 1.6, "run": 4.0, "sight": 30.0, "range": 1.6, "mult": 1.0,
 		"xp": 0, "money": 0, "res": {}, "rig": true, "r": 0.4, "hunch": 0.0, "yield": true, "name": "Brann the Boulder", "rank": "D", "atk_speed": 1.0,
 		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Punch_Jab", "hit": "Hit_Chest", "yield": "Idle_No"}},
+	# Wanted bandits (M4.5b, contracts.gd WANTED): folk models on the humanoid rig, upright, a weapon from assets/weapons in the right hand (`hand`, picked by the seed).
+	# A bandit is a goblin-plus fighter; they never come within the wall (`no_town`). The leaders are named, about 3x a bandit's HP (`hp_extra`) and yield at 0 HP like
+	# Brann but pay out (`yield_pays`: XP, money and the quest kill, then they sink away after 3 s). Their quest kind is `qkind` (the Ferry brothers share one).
+	"bandit": {"folk": "folk_hunter", "folks": ["folk_hunter", "folk_scout", "folk_labourer", "folk_ranger"], "h": 1.78, "lv": 6, "st": {"STR": 10, "VIT": 7, "DEX": 9}, "walk": 1.7, "run": 4.9, "sight": 16.0, "range": 1.7, "mult": 1.2,
+		"xp": 58, "money": 22, "res": {}, "rig": true, "r": 0.36, "hunch": 0.0, "atk_speed": 1.0, "no_town": true, "hand": ["dagger", "axe_small", "sword"],
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
+	"red_jory": {"folk": "folk_hunter", "h": 1.95, "lv": 9, "st": {"STR": 14, "VIT": 10, "DEX": 11}, "hp_extra": 324.0, "walk": 1.7, "run": 5.0, "sight": 18.0, "range": 1.8, "mult": 1.3,
+		"xp": 170, "money": 70, "res": {}, "rig": true, "r": 0.4, "hunch": 0.0, "atk_speed": 1.0, "no_town": true, "hand": ["sword"], "yield": true, "yield_pays": true, "name": "Red Jory", "rank": "E",
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01", "yield": "Idle_No"}},
+	"hal_ferry": {"folk": "folk_labourer", "h": 2.0, "lv": 11, "st": {"STR": 17, "VIT": 12, "DEX": 10}, "hp_extra": 320.0, "walk": 1.6, "run": 4.8, "sight": 18.0, "range": 1.9, "mult": 1.35,
+		"xp": 230, "money": 90, "res": {}, "rig": true, "r": 0.42, "hunch": 0.0, "atk_speed": 1.0, "no_town": true, "hand": ["axe_small"], "yield": true, "yield_pays": true, "qkind": "ferry_brother", "name": "Hal Ferry", "rank": "D",
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01", "yield": "Idle_No"}},
+	"cob_ferry": {"folk": "folk_scout", "h": 1.9, "lv": 11, "st": {"STR": 14, "VIT": 12, "DEX": 14}, "hp_extra": 320.0, "walk": 1.7, "run": 5.2, "sight": 18.0, "range": 1.7, "mult": 1.3,
+		"xp": 230, "money": 90, "res": {}, "rig": true, "r": 0.38, "hunch": 0.0, "atk_speed": 1.0, "no_town": true, "hand": ["dagger"], "yield": true, "yield_pays": true, "qkind": "ferry_brother", "name": "Cob Ferry", "rank": "D",
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01", "yield": "Idle_No"}},
 }
 
 var kind := ""
@@ -155,6 +170,11 @@ var lbl_sig := ""
 # a wild monster the partner hit: it may turn on the partner (for FOE_SECS), then goes for whichever of the two is closer
 var ally_hit := false
 var foe_t := 0.0
+# an ambusher (escort.gd) goes for `prey` (the escort's client) first; once the player hits it, for whichever of the two is nearer. Only ambushers have one.
+var prey: Node3D = null
+var prey_free := false
+var qkind := ""                        # the quest kind its death counts as, "" = its own, "-" = none (ambushers must not count towards a wanted contract)
+var yield_t := 0.0
 const EYE_BONE := "Bone.003"                         # the wolf's head bone
 const EYE_AT := Vector3(2.55, 3.1, 0.24)                # skeleton space: forward, up, and half the distance between the eyes
 const FOE_SECS := 4.0
@@ -181,7 +201,10 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	pivot = Node3D.new()                                   # the procedural bite (kinds without an attack clip) tips this
 	add_child(pivot)
 	if spec.has("folk"):                                   # a townsperson's model (res://models): its own rig and cel materials (character.gd)
-		model = (load("res://models/" + str(spec.folk) + ".glb") as PackedScene).instantiate()
+		var folk := str(spec.folk)
+		if spec.has("folks"):                                 # a few looks for one kind (the bandits), by the seed
+			folk = str(spec.folks[posmod(seed, (spec.folks as Array).size())])
+		model = (load("res://models/" + folk + ".glb") as PackedScene).instantiate()
 	else:
 		model = _jelly() if spec.has("jelly") else (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
 	pivot.add_child(model)
@@ -242,6 +265,7 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 		ch.free()
 		for gi in model.find_children("*", "GeometryInstance3D", true, false):
 			(gi as GeometryInstance3D).visibility_range_end = 80.0 + spec.h * 15.0
+		_hand_weapon()
 	elif not spec.has("jelly"):
 		_toon(model)
 	if spec.has("fur"):
@@ -298,6 +322,45 @@ func _eyes(scale_s: float) -> void:
 	e.material_override = mat
 	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	att.add_child(e)
+
+# a weapon model (assets/weapons) in the right hand of a rigged folk kind: the slot and the grip are the player's (character.gd), the meshes cel-shaded
+func _hand_weapon() -> void:
+	var hands: Array = spec.get("hand", [])
+	if hands.is_empty() or skel == null or skel.find_bone("RightHand") < 0:
+		return
+	var w := str(hands[posmod(seed_v, hands.size())])
+	if not ResourceLoader.exists(Character.WEAPON_DIR + w + ".glb"):
+		return
+	const Toon := preload("res://scripts/toon.gd")
+	var att := BoneAttachment3D.new()
+	att.bone_name = "RightHand"
+	skel.add_child(att)
+	var slot := Node3D.new()
+	att.add_child(slot)
+	slot.position = Vector3(0.0, 0.06, 0.02)
+	slot.basis = Character.SLOT_TURN
+	var m: Node3D = (load(Character.WEAPON_DIR + w + ".glb") as PackedScene).instantiate()
+	slot.add_child(m)
+	var hold: Array = Character.HOLD_R.get(w, [])
+	if hold.size() == 2:
+		var hb := Basis(Quaternion(Vector3.UP, Character.SLOT_TURN.inverse() * (hold[0] as Vector3).normalized()))
+		m.basis = hb
+		m.position = -(hb * Vector3(0.0, float(hold[1]), 0.0))
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		for s in mesh.get_surface_count():
+			var src = mesh.surface_get_material(s)
+			var col: Color = src.albedo_color if src is StandardMaterial3D else Color.WHITE
+			var tex = src.albedo_texture if src is StandardMaterial3D else null
+			var tm: ShaderMaterial = Toon.mat(col, true, {"width": 1.0, "spec": 0.8, "rim": 0.5})
+			if tex:
+				tm = tm.duplicate()
+				tm.set_shader_parameter("use_tex", true)
+				tm.set_shader_parameter("albedo_tex", tex)
+			(mi as MeshInstance3D).set_surface_override_material(s, tm)
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(mi as MeshInstance3D).visibility_range_end = 80.0 + float(spec.h) * 15.0
+		flash_meshes.append(mi)
 
 # a rigged kind (the goblin): keep one of its two meshes (the same goblin with a club, or with a knife), give it the humanoid clips, and work out its hunch
 func _rig(m: Node3D) -> void:
@@ -555,6 +618,8 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 		pc = Color(1.0, 0.35, 0.3)                          # a soft red, like the damage you take
 	FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.2), str(int(dmg)) + ("!" if crit else ""), pc, 1.3 if crit else 1.0)
 	bar_t = 4.0 if tamed else 6.0
+	if prey != null:
+		prey_free = true                                    # hit by the player's side: it may turn on the player (whichever is nearer)
 	if not tamed:
 		aggro = true
 		state = "chase"
@@ -670,6 +735,36 @@ func _yield() -> void:
 		player.aim_mon = null
 	bar.visible = false
 	_anim("yield", 1.0, true)
+	if spec.get("yield_pays", false):                      # a wanted leader gives himself up: it counts as the kill and pays, then he is led off (_physics_process)
+		_say("Enough! I yield!", 3.0)
+		if player and player.has_method("gain_xp"):
+			player.gain_xp(spec.xp, spec.money, global_position + Vector3.UP * spec.h)
+			var qk := _quest_kind()
+			if qk != "" and player.has_method("quest_kill"):
+				player.quest_kill(qk)
+
+# what a kill of this monster is called to the quests
+func _quest_kind() -> String:
+	if qkind == "-":
+		return ""
+	return qkind if qkind != "" else str(spec.get("qkind", kind))
+
+# a line over the head for a moment (the leaders' surrender)
+func _say(text: String, secs: float) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.fixed_size = true
+	l.pixel_size = 0.0011
+	l.font_size = 40
+	l.outline_size = 12
+	l.no_depth_test = true
+	l.render_priority = 12
+	l.position = Vector3(0.0, float(spec.h) + 1.0, 0.0)
+	add_child(l)
+	get_tree().create_timer(secs).timeout.connect(func():
+		if is_instance_valid(l):
+			l.queue_free())
 
 # the name plate over a named monster (Brann): a billboard that keeps its size on screen
 func _name_plate() -> void:
@@ -699,8 +794,9 @@ func _die() -> void:
 	_anim("death", 1.0, true)
 	if player and player.has_method("gain_xp"):
 		player.gain_xp(spec.xp, spec.money, global_position + Vector3.UP * spec.h)
-		if player.has_method("quest_kill"):
-			player.quest_kill(kind)
+		var qk := _quest_kind()
+		if qk != "" and player.has_method("quest_kill"):
+			player.quest_kill(qk)
 	var loot = player.get("loot") if player else null          # what it carried lies on the ground (loot.gd)
 	if loot != null:
 		loot.drop(kind, global_position, int(stats.level), rng)
@@ -720,6 +816,12 @@ func _physics_process(dt: float) -> void:
 		velocity.z *= yd
 		velocity.y = -1.0 if is_on_floor() and velocity.y <= 0.0 else velocity.y - 19.0 * dt
 		move_and_slide()
+		if spec.get("yield_pays", false):                  # a wanted leader is led off: after 3 s he sinks away
+			yield_t += dt
+			if yield_t > 3.0:
+				model.position.y -= dt * 1.2
+			if yield_t > 5.0:
+				queue_free()
 		return
 	if dead_t >= 0.0:
 		dead_t += dt
@@ -784,6 +886,8 @@ func _physics_process(dt: float) -> void:
 	var tgt: Node3D = player                                  # who it is after: the player, or the partner that hit it
 	if ally_hit:
 		tgt = _wild_foe(dt)
+	elif prey != null:
+		tgt = _prey_foe()
 	var pp: Vector3 = tgt.global_position if tgt else global_position + Vector3(999, 0, 0)
 	var to_p := pp - global_position
 	to_p.y = 0
@@ -801,8 +905,8 @@ func _physics_process(dt: float) -> void:
 	if state != "chase" and player_ok and blind_t <= 0.0 and dist < (spec.sight * (0.45 if spec.get("shy", false) and not aggro else 1.0)):
 		state = "chase"
 	if state == "chase":
-		if not player_ok or dist > spec.sight * 2.0 or global_position.distance_to(home) > 40.0:
-			state = "return"
+		if not player_ok or dist > spec.sight * 2.0 or global_position.distance_to(home) > 40.0 or (spec.get("no_town", false) and World.in_town(global_position.x, global_position.z, -6.0)):
+			state = "return"                                  # (bandits never come within the wall)
 			aggro = false
 		elif atk_t >= 0.0:
 			pass
@@ -953,6 +1057,15 @@ func _wild_foe(dt: float) -> Node3D:
 	if player == null:
 		return pt
 	return pt if global_position.distance_squared_to(pt.global_position) < global_position.distance_squared_to(player.global_position) else player
+
+# an ambusher: the escort's client first (it falls back to the player once the client is down), the nearer of the two after the player hit it
+func _prey_foe() -> Node3D:
+	if not is_instance_valid(prey) or not prey.is_alive():
+		prey = null
+		return player
+	if not prey_free or player == null:
+		return prey
+	return prey if global_position.distance_squared_to(prey.global_position) < global_position.distance_squared_to(player.global_position) else player
 
 # this monster becomes the player's partner: calm, out of the group of enemies, its own level and stats; `d` is saved data (or {})
 func become_partner(plr: Node3D, d: Dictionary) -> void:
@@ -1325,10 +1438,14 @@ func _ally_step(dt: float) -> void:
 		stuck_t = maxf(stuck_t - dt * 2.0, 0.0)
 	_locomote(dt, want, speed)
 
+# Brann (yield without pay) is never fought by the partner; the wanted leaders are
+func _spares(c) -> bool:
+	return bool(c.spec.get("yield", false)) and not bool(c.spec.get("yield_pays", false))
+
 # what to fight: what Command named, else what the player hit or what hit the player or it (within 14 m of the player), kept until it dies
 # or the player is more than 18 m away
 func _choose_foe(dpl: float) -> void:
-	if Tamer.valid(cmd_foe) and cmd_foe.alive() and dpl <= Tamer.FAR and not cmd_foe.spec.get("yield", false):
+	if Tamer.valid(cmd_foe) and cmd_foe.alive() and dpl <= Tamer.FAR and not _spares(cmd_foe):
 		foe = cmd_foe
 		return
 	if cmd_foe != null:
@@ -1350,7 +1467,7 @@ func _choose_foe(dpl: float) -> void:
 	var ppos: Vector3 = player.global_position
 	for e in [[player.last_hit, player.last_hit_t], [player.last_hurter, player.last_hurter_t], [attacked_by, attacked_t]]:
 		var c = e[0]
-		if Tamer.valid(c) and c.alive() and not c.tamed and not c.spec.get("yield", false) and now - float(e[1]) < 10.0 and float(e[1]) > bt and c.global_position.distance_to(ppos) <= Tamer.FIGHT_NEAR:
+		if Tamer.valid(c) and c.alive() and not c.tamed and not _spares(c) and now - float(e[1]) < 10.0 and float(e[1]) > bt and c.global_position.distance_to(ppos) <= Tamer.FIGHT_NEAR:
 			foe = c
 			bt = float(e[1])
 

@@ -179,6 +179,10 @@ func _process(dt: float) -> void:
 		return
 	if loot != null and float(loot.prompt_d) <= prompt_d:              # a pickup on the ground is nearer: loot.gd's prompt and key
 		return
+	if loot != null:
+		for o in loot.also:                                            # so is the examiner, an escort's client or a clue
+			if float(o.prompt_d) < prompt_d:
+				return
 	var key := Settings.key_name("interact").to_upper()
 	if hud != null:
 		hud.offer("%s  %s" % [key, "Talk to the farmer" if talk_it else "Pick the healing herb"], prompt_d)

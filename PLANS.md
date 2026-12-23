@@ -244,7 +244,7 @@ Regression risks and edge cases: `sanitize` dropping generated contracts (load o
 
 QA 2026-12-18: approved first time; 23 suites pass. Not checked: balance in hand play, frame time with a bounty on screen, the web build.
 
-#### M4.5b Escorts, wanted bandits and investigations
+#### M4.5b Escorts, wanted bandits and investigations: done 2026-12-23, approved
 
 Design: DESIGN "Guild board, live": escorts (an NPC who follows and can be hurt), wanted criminals and bandits (bounties on people), investigations (clues to find). These three kinds move from "others' only" to takeable contracts.
 
@@ -274,6 +274,8 @@ Acceptance criteria:
 Regression risks and edge cases: `prey` leaking into normal monsters (only ambushers have it); `_wild_foe` and the partner rule; the bully's `yield` path when generalised (Brann must still end the brawl without a quest kill); a rigged folk kind that has no "weapons" list and the weapon attachment on a model the monster scales (attach before scaling, check size); the client inside a building's footprint or the town wall's collision (start spots outside the gates); the client stuck behind a rock (teleport to 4 m behind the player if stuck 6 s out of the player's sight); escort taken while indoors (spawn waits for the street, like `bounty_wait`); two escorts at once (generator: one escort at a time is takeable while one is active, `busy`); clue spots under scatter trees or on water; the interact key fighting loot/herbs/examiner; ambushers spawned inside rocks (use World.height and an open-ground check); failure while the player has the quest log or the board open.
 
 Not verifiable here: how escorts and bandits feel in hand play (balance of the ambushes against a real E/D player); written down by QA from scripted fights.
+
+QA 2026-12-23: approved after one revision (Tame refused on people; a tamed ambusher is no longer freed; the partner fights wanted leaders). Draws and frame time equal to the base. Not checked: hand-play balance, the web build in play.
 
 ### M4.5t Taming chance (Small, `/quickfix`)
 

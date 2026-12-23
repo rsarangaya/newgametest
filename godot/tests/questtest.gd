@@ -745,6 +745,51 @@ func part_half_points() -> void:
 	Quests.complete(p, "t_e")
 	check(pts() == 8, "points: a 0-point job pays 0 (%d)" % pts())
 
+# M4.5b: the clue and escort objectives, a failed contract, the verb of a kill line
+func part_m45b() -> void:
+	fresh()
+	p.guild = {"name": "T", "rank": "E", "points": 100}
+	var clue := {"type": "clue", "area": "the old sheepfold", "spots": [Vector2(1, 1), Vector2(2, 2), Vector2(3, 3)], "texts": ["a", "b", "c"]}
+	Quests.DEFS["t_clue"] = {"title": "Look Around", "giver": "x", "rank": "E", "repeatable": true, "desc": "", "objectives": [clue],
+		"reward": {"gold": 7, "xp": 0, "points": 3, "items": []}}
+	Quests.DEFS["t_bring"] = {"title": "Bring Him", "giver": "x", "rank": "E", "repeatable": true, "desc": "", "objectives": [{"type": "kill", "kind": "x", "n": 1, "verb": "Bring in", "label": "Red Jory"}],
+		"reward": {"gold": 1, "xp": 0, "points": 0, "items": []}}
+	Quests.DEFS["t_escort"] = {"title": "Walk Her", "giver": "x", "rank": "E", "repeatable": true, "desc": "", "objectives": [{"type": "escort", "name": "Mira", "to_name": "the old mill", "from": Vector2(0, 0), "to": Vector2(50, 0), "r": 6.0}],
+		"reward": {"gold": 1, "xp": 0, "points": 0, "items": []}}
+	check(Quests.obj_text(clue) == "Find clues near the old sheepfold" and Quests.goal(clue) == 3, "clue: line 'Find clues near ...' and a goal of 3 (%s)" % Quests.obj_text(clue))
+	check(Quests.obj_text(Quests.DEFS["t_bring"].objectives[0]) == "Bring in Red Jory", "a kill line with a verb: 'Bring in Red Jory'")
+	check(Quests.obj_text(Quests.DEFS["t_escort"].objectives[0]).begins_with("Escort Mira"), "escort line: '%s'" % Quests.obj_text(Quests.DEFS["t_escort"].objectives[0]))
+	check(Quests.obj_text({"type": "kill", "kind": "wolf", "n": 2}).begins_with("Defeat"), "a kill line without a verb still says 'Defeat'")
+	Quests.accept(p, "t_clue")
+	check(Quests.progress(p.quests, "t_clue", 0) == 0 and not Quests.ready(p.quests, "t_clue"), "clue: 0/3 at the start")
+	Quests.read_clue(p, "t_clue", 0, 2)
+	Quests.read_clue(p, "t_clue", 0, 2)
+	check(Quests.mask(p.quests, "t_clue", 0) == 4 and Quests.progress(p.quests, "t_clue", 0) == 1 and said("Quest updated"), "a clue read once counts once (mask 4, 1/3, feed 'Quest updated')")
+	Quests.read_clue(p, "t_clue", 0, 0)
+	Quests.read_clue(p, "t_clue", 0, 1)
+	check(Quests.progress(p.quests, "t_clue", 0) == 3 and Quests.ready(p.quests, "t_clue") and said("Quest ready"), "any order: 3/3, ready, feed 'Quest ready'")
+	Quests.complete(p, "t_clue")
+	check(p.money == 7 and pts() == 103 and Quests.times_done(p.quests, "t_clue") == 1, "turned in: paid (%d G, %d points)" % [p.money, pts()])
+	# a failed contract
+	p.sys_queue.clear()
+	var gold0: int = p.money
+	var pts0: int = pts()
+	Quests.accept(p, "t_escort")
+	Quests.live["t_escort"] = {"line": "Escort: Mira (HP 5/120)", "mark": Vector2(1, 1)}
+	check(Quests.target(p.quests) == Vector2(1, 1), "a live mark replaces the target while it is not ready")
+	Quests.fail(p, "t_escort", "she has fallen")
+	check(not Quests.is_active(p.quests, "t_escort") and Quests.times_done(p.quests, "t_escort") == 0 and said("Contract failed: Walk Her"), "fail: not taken, not done, feed 'Contract failed: Walk Her'")
+	check(p.money == gold0 and pts() == pts0 and not Quests.live.has("t_escort"), "...no reward, no points, the live line gone")
+	Quests.accept(p, "t_escort")
+	check(Quests.is_active(p.quests, "t_escort"), "a failed contract can be taken again")
+	Quests.abandon(p, "t_escort")
+	Quests.live["x"] = {"line": "a", "mark": null}
+	Quests.blank()
+	check(Quests.live.is_empty(), "blank() clears the live lines (a load)")
+	for k in ["t_clue", "t_bring", "t_escort"]:
+		Quests.DEFS.erase(k)
+	fresh()
+
 func part_deliver() -> void:
 	fresh()
 	p.quests.done["herbs"] = 1
@@ -930,6 +975,7 @@ func _run() -> void:
 	part_deliver()
 	part_listing()
 	part_half_points()
+	part_m45b()
 	if _slime != null:
 		_slime.player = p
 		fresh()

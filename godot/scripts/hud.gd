@@ -580,6 +580,9 @@ func _quest_tracker() -> void:
 			var fin: bool = have >= g
 			var l := _label(font, int(round(14.0 * u)), Color(1.0, 0.85, 0.4) if fin else Color(0.9, 0.94, 1.0), 3, quest_box)
 			l.text = "  %s%s" % [Quests.obj_text(o), ("   %d/%d" % [have, g]) if g > 1 else ("   done" if fin else "")]
+		if Quests.live.has(id) and Quests.live[id].has("line"):                                   # what only the world knows (the escort's client and its HP)
+			var ll := _label(font, int(round(14.0 * u)), Color(0.7, 0.92, 1.0), 3, quest_box)
+			ll.text = "  " + str(Quests.live[id].line)
 		var gap := Control.new()
 		gap.custom_minimum_size.y = 6.0 * u
 		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE

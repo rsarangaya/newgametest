@@ -134,6 +134,80 @@ const HIGH := [
 	{"kind": "bandit", "rank": "A", "title": "Wanted: The Pale Marquis", "text": "A noble turned assassin, with a price on his head in three kingdoms."},
 ]
 
+# ---------- M4.5b: escorts, wanted bandits and investigations (DESIGN "Guild board, live") ----------
+
+# escorts: the client waits just outside a gate (START_*, on the road, 8 m out), then follows the player to `to` (80-170 m away, open ground validated like SITES)
+const START_S := Vector2(0.6, 63.5)
+const START_N := Vector2(0.0, -71.0)
+const ESCORT_R := 6.0                  # the client is "there" within this of the destination
+const ROUTES := [
+	{"id": "south_fields", "name": "the southern fields", "from": START_S, "to": Vector2(100, 112), "ranks": ["F", "E", "D"]},
+	{"id": "west_fields", "name": "the west side of the southern fields", "from": START_S, "to": Vector2(-110, 112), "ranks": ["F", "E", "D"]},
+	{"id": "lakeside", "name": "the lakeside hills", "from": START_S, "to": Vector2(165, 25), "ranks": ["E", "D"]},
+	{"id": "coast_road", "name": "the coast road", "from": START_S, "to": Vector2(-115, 68), "ranks": ["F", "E", "D"]},
+	{"id": "west_hills", "name": "the hills west of town", "from": START_S, "to": Vector2(-130, 25), "ranks": ["E", "D"]},
+	{"id": "west_meadow", "name": "the western meadow", "from": START_N, "to": Vector2(-125, -50), "ranks": ["F", "E", "D"]},
+	{"id": "north_forest", "name": "the northern forest", "from": START_N, "to": Vector2(45, -150), "ranks": ["F", "E"]},
+	{"id": "ruins_road", "name": "the road to the ruins", "from": START_N, "to": Vector2(100, -60), "ranks": ["E", "D"]},
+]
+# the clients: name, trade (how the guild words it), a townsfolk model
+const CLIENTS := [
+	{"name": "Mira", "who": "weaver", "model": "folk_weaver"}, {"name": "Garrick", "who": "salt merchant", "model": "folk_elder"},
+	{"name": "Tilda", "who": "baker", "model": "folk_baker"}, {"name": "Hobb", "who": "peddler", "model": "folk_farmer"},
+]
+const ESCORT_HP := {"F": 120, "E": 220, "D": 320}
+const ESCORT_TEXT := [
+	"%s the %s has business in %s and no sword to speak of. Meet the client outside the %s gate and see them there alive. Beasts have been seen on the road.",
+	"The guild has been asked to guard %s the %s on the way to %s. The client waits outside the %s gate. Keep close, and keep the client breathing.",
+]
+
+# wanted bandits: a hideout (open ground, 35 m clear), the named leader(s) who yield at 0 HP and bandits who do not. A wanted camp is at most 5 characters.
+const HIDEOUTS := [
+	{"name": "the north-western woods", "at": Vector2(-100, -100)},
+	{"name": "the forest clearing north of town", "at": Vector2(45, -112)},
+	{"name": "the south-eastern flats", "at": Vector2(160, 95)},
+	{"name": "the riverside meadow", "at": Vector2(-60, 100)},
+]
+const WANTED := {
+	"red_jory": {"name": "Red Jory", "rank": "E", "leaders": ["red_jory"], "qkind": "red_jory", "bandits": 3, "sites": [1, 2, 0], "title": "Wanted: Red Jory",
+		"text": ["Red Jory, a highwayman with a red scarf, robs carters from his hideout in %s. Bring him in: he gives himself up when beaten. His gang will not."]},
+	"ferry_brothers": {"name": "The Ferry Brothers", "rank": "D", "leaders": ["hal_ferry", "cob_ferry"], "qkind": "ferry_brother", "bandits": 3, "sites": [3, 2, 0], "title": "Wanted: The Ferry Brothers",
+		"text": ["Hal and Cob Ferry rob the river crossings and lie low in %s. Bring in both brothers; they yield when beaten. Their gang fights on."]},
+}
+
+# investigations: an area with candidate clue spots (open ground, clear of trees) and what each spot says. The seed picks 3 (F, E) or 4 (D) of them.
+const AREAS := {
+	"sheepfold": {"name": "the old sheepfold", "at": Vector2(60, 108),
+		"spots": [Vector2(56.5, 113), Vector2(54, 106.5), Vector2(59, 102), Vector2(65, 105), Vector2(65, 111.5), Vector2(53.5, 99)],
+		"texts": ["Torn wool on a thorn bush, and drag marks towards the river.", "A broken hurdle: the posts were pulled out from the outside.", "A cold fire ring, and mutton bones that no wolf cracked.",
+			"Boot prints in the mud, too large for any shepherd.", "A bloodless smear on the gatepost, and a scrap of red cloth.", "A flock bell in the grass, its clapper cut off."]},
+	"willows": {"name": "the riverside willows", "at": Vector2(-90, 55),
+		"spots": [Vector2(-93.5, 60), Vector2(-96, 53.5), Vector2(-85, 52), Vector2(-85, 58.5), Vector2(-93, 47), Vector2(-79.5, 52.5)],
+		"texts": ["Wheel ruts that end at the water's edge.", "A lantern, still warm, hung on a willow bough.", "A satchel of letters, soaked and unread.",
+			"Footprints go in and none come out.", "A child's shoe on a root, laces cut, not torn.", "A rope tied to a trunk and trailing into the river."]},
+	"milestone": {"name": "the old milestone", "at": Vector2(-115, -85),
+		"spots": [Vector2(-118.5, -80), Vector2(-121, -86.5), Vector2(-116, -91), Vector2(-110, -88), Vector2(-110, -81.5), Vector2(-121.5, -94)],
+		"texts": ["Three crooks lie in the grass, snapped clean.", "Scratches on the milestone: tally marks, and one name.", "A dead campfire with three bedrolls, untouched.",
+			"A trail of crushed grass leading to the hills.", "A pipe, still smelling of sweet tobacco.", "Dried blood on a flat stone, and no body."]},
+	"wagon": {"name": "the broken wagon", "at": Vector2(-100, 105),
+		"spots": [Vector2(-103.5, 110), Vector2(-106, 103.5), Vector2(-101, 99), Vector2(-95, 102), Vector2(-95, 108.5), Vector2(-106.5, 96)],
+		"texts": ["A wagon axle sawn halfway through.", "Crates split open and emptied; the straw is still fresh.", "Hoof prints, shod, circling the wagon.",
+			"A strongbox without its lock, lid thrown back.", "A torn sleeve with the guild's grey stitching.", "A handbill pinned to a wheel: a price on the carter's head."]},
+	"stones": {"name": "the standing stones", "at": Vector2(-75, -105),
+		"spots": [Vector2(-78.5, -100), Vector2(-76, -111), Vector2(-70, -108), Vector2(-70, -101.5), Vector2(-83.5, -105), Vector2(-81.5, -114)],
+		"texts": ["Candle wax and a chalk circle between the stones.", "A hooded cloak snagged on a stone, singed at the hem.", "Lines of fresh footprints, all leading in the same direction.",
+			"A ledger page: dates, weights, and the word 'tonight'.", "A scorched patch where no grass will grow.", "A whistle carved from bone, still warm."]},
+}
+const INVEST := [
+	{"area": "sheepfold", "rank": "F", "title": "The Vanishing Sheep", "text": "Sheep keep vanishing from %s and the shepherds will not say why. Search the area for clues and report to the guild."},
+	{"area": "willows", "rank": "F", "title": "A Cart Without a Carter", "text": "A carter's goods were found at %s, and the carter was not. Look for clues and report what you find."},
+	{"area": "milestone", "rank": "E", "title": "The Silent Milestone", "text": "Three travellers stopped at %s and were never seen again. Find out why."},
+	{"area": "wagon", "rank": "E", "title": "The Wagon Left Behind", "text": "A wagon was left at %s with its goods scattered. Search for clues to who did it."},
+	{"area": "stones", "rank": "D", "title": "Candles at the Standing Stones", "text": "Lights burn at night in %s, and a farmhand who went to look has not come back. Find the clues. Be ready for whoever left them.", "culprit": true},
+	{"area": "willows", "rank": "D", "title": "The Ferryman's Missing Toll", "text": "A ferryman swears someone is robbing him near %s. Find the clues, and do not trust the willows.", "culprit": true},
+	{"area": "sheepfold", "rank": "D", "title": "Fires Round the Sheepfold", "text": "Someone camps at %s and lights fires at night. Search the area and report what the clues say."},
+]
+
 # ---------- helpers ----------
 
 static func rank_n(r: String) -> int:
@@ -173,6 +247,12 @@ static func key_of(r: Dictionary) -> String:
 			return "%s:%s" % [str(r.t), str(r.get("item", ""))]
 		"bounty":
 			return "bounty:%s" % str(r.get("mon", ""))
+		"escort":
+			return "escort:%s" % str(r.get("route", ""))
+		"wanted":
+			return "wanted:%s" % str(r.get("mon", ""))
+		"investigate":
+			return "investigate:%s" % str(r.get("area", ""))
 	return ""
 
 static func _rewards(rng: RandomNumberGenerator, band: Dictionary, v: float) -> Dictionary:
@@ -245,13 +325,90 @@ static func build(r) -> Dictionary:
 			d = {"title": str(m.title), "desc": str(_pick(rng, m.text)) % str(SITES[si].name), "rank": rank, "giver": giver, "mark": site,
 				"objectives": [{"type": "kill", "kind": str(r.mon), "n": 1, "label": str(m.name)}], "bounty": true,
 				"spawn": {"kind": str(r.mon), "at": site}, "reward": _rewards(rng, BANDS["bounty_" + rank], 0.5)}
+		"escort":
+			d = _build_escort(r, rng, rank, gv)
+		"wanted":
+			d = _build_wanted(r, rng, rank, gv)
+		"investigate":
+			d = _build_invest(r, rng, rank, gv)
 		"world":
 			return _build_world(r, rng)
 		_:
 			return {}
+	if d.is_empty():
+		return {}
 	d["repeatable"] = false
 	d["recipe"] = r
 	d["gen"] = true
+	return d
+
+static func _route(id: String) -> Dictionary:
+	for r in ROUTES:
+		if str(r.id) == id:
+			return r
+	return {}
+
+# an escort: the client, the route and the ambushes of its rank (F none; E one of wolves or goblins at 35%; D two bands of bandits at 35% and 70% of the way)
+static func _build_escort(r: Dictionary, rng: RandomNumberGenerator, rank: String, gv: Array) -> Dictionary:
+	var rt := _route(str(r.get("route", "")))
+	var ci := int(r.get("client", 0))
+	if rt.is_empty() or not (rt.ranks as Array).has(rank) or ci < 0 or ci >= CLIENTS.size() or not ESCORT_HP.has(rank):
+		return {}
+	var c: Dictionary = CLIENTS[ci]
+	var gate := "south" if (rt.from as Vector2).y > 0.0 else "north"
+	var tx: String = _pick(rng, ESCORT_TEXT)
+	var amb: Array = []
+	if rank == "E":
+		amb.append([0.35, str(_pick(rng, ["wolf", "goblin"])), rng.randi_range(2, 3)])
+	elif rank == "D":
+		amb.append([0.35, "bandit", 3])
+		amb.append([0.7, "bandit", 3])
+	var dist := (rt.from as Vector2).distance_to(rt.to)
+	var o := {"type": "escort", "from": rt.from, "to": rt.to, "r": ESCORT_R, "name": str(c.name), "who": str(c.who), "model": str(c.model), "hp": int(ESCORT_HP[rank]),
+		"dest": str(rt.name), "ambush": amb}
+	return {"title": "Escort: %s the %s" % [c.name, str(c.who).capitalize()], "desc": tx % [c.name, c.who, rt.name, gate], "rank": rank, "giver": str(c.name), "mark": rt.from,
+		"objectives": [o], "reward": _rewards(rng, BANDS[rank], clampf((dist - 80.0) / 90.0, 0.0, 1.0))}
+
+# a wanted band: its hideout, the leader(s) (kill objective on the leader's quest kind) and the bandits; paid from the bounty bands
+static func _build_wanted(r: Dictionary, rng: RandomNumberGenerator, rank: String, gv: Array) -> Dictionary:
+	var w: Dictionary = WANTED.get(str(r.get("mon", "")), {})
+	var si := int(r.get("site", -1))
+	if w.is_empty() or str(w.rank) != rank or si < 0 or si >= HIDEOUTS.size() or not (w.sites as Array).has(si):
+		return {}
+	var h: Dictionary = HIDEOUTS[si]
+	var nl: int = (w.leaders as Array).size()
+	var nb := int(w.bandits)
+	return {"title": str(w.title), "desc": str(_pick(rng, w.text)) % str(h.name), "rank": rank, "giver": str(gv[0]), "mark": h.at,
+		"objectives": [{"type": "kill", "kind": str(w.qkind), "n": nl, "label": str(w.name), "verb": "Bring in"}, {"type": "kill", "kind": "bandit", "n": nb, "label": "bandits"}],
+		"wanted": {"at": h.at, "leaders": (w.leaders as Array).duplicate(), "bandits": nb, "leader_obj": 0, "bandit_obj": 1},
+		"reward": _rewards(rng, BANDS["bounty_" + rank], 0.5)}
+
+# an investigation: n of the area's spots (3 for F and E, 4 for D), and for a `culprit` template a fight at the end (2-3 bandits, a kill objective)
+static func _build_invest(r: Dictionary, rng: RandomNumberGenerator, rank: String, gv: Array) -> Dictionary:
+	var t := _find(INVEST, "area", str(r.get("area", "")), rank)
+	if t.is_empty():
+		return {}
+	var a: Dictionary = AREAS[str(t.area)]
+	var n := 4 if rank == "D" else 3
+	var idx: Array = range((a.spots as Array).size())
+	for i in range(idx.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var tmp = idx[i]
+		idx[i] = idx[j]
+		idx[j] = tmp
+	idx = idx.slice(0, n)
+	var spots: Array = []
+	var texts: Array = []
+	for i in idx:
+		spots.append(a.spots[i])
+		texts.append(a.texts[i])
+	var os: Array = [{"type": "clue", "spots": spots, "texts": texts, "area": str(a.name)}]
+	var d := {"title": str(t.title), "desc": str(t.text) % str(a.name), "rank": rank, "giver": str(gv[0]), "mark": a.at, "objectives": os,
+		"reward": _rewards(rng, BANDS[rank], 0.3 + 0.4 * rng.randf())}
+	if bool(t.get("culprit", false)):
+		var cn := rng.randi_range(2, 3)
+		os.append({"type": "kill", "kind": "culprit", "n": cn, "label": "the culprits"})
+		d["culprit"] = {"at": a.at, "n": cn, "obj": 1, "kind": "bandit"}
 	return d
 
 static func _find(list: Array, field: String, value: String, rank: String) -> Dictionary:
@@ -295,7 +452,7 @@ static func generate(seed_v: int, rank: String, ctx := {}) -> Array:
 	for k in ctx.get("busy", []):
 		used[str(k)] = true
 	var base := clampi(rank_n(rank), 0, TOP)
-	var types := ["hunt", "gather", "delivery", "bounty", "hunt", "gather"]
+	var types := ["hunt", "gather", "delivery", "bounty", "hunt", "gather", "escort", "wanted", "investigate"]
 	for i in range(types.size() - 1, 0, -1):                            # a shuffled order of kinds, so a refresh is not always the same mix
 		var j := rng.randi() % (i + 1)
 		var tmp = types[i]
@@ -325,11 +482,17 @@ static func generate(seed_v: int, rank: String, ctx := {}) -> Array:
 	var n_high := wn - n_others
 	var pool_o := range(OTHERS.size())
 	var pool_h := range(HIGH.size())
+	var titles := {}
+	for d in out:
+		titles[str(d.title)] = true
 	for k in wn:
 		var high := k >= n_others
 		var pool: Array = pool_h if high else pool_o
 		var pi := rng.randi() % pool.size()
 		var idx: int = pool[pi]
+		if titles.has(str((HIGH if high else OTHERS)[idx].title)) and pool.size() > 1:          # not the same title as a takeable contract (Red Jory, the Ferry Brothers)
+			pi = (pi + 1) % pool.size()
+			idx = pool[pi]
 		pool.remove_at(pi)
 		var rec := {"t": "world", "id": "w_%d" % (serial + out.size()), "rank": str((HIGH if high else OTHERS)[idx].rank), "seed": rng.randi() % 1000000,
 			"src": "high" if high else "others", "i": idx, "party": rng.randi() % PARTIES.size()}
@@ -358,4 +521,20 @@ static func _recipe(rng: RandomNumberGenerator, t: String, rk: String, cave_open
 				if str(BOUNTIES[k].rank) == rk and not used.has("bounty:%s" % k):
 					var sites: Array = BOUNTIES[k].sites
 					cands.append({"t": "bounty", "rank": rk, "mon": str(k), "site": int(sites[rng.randi() % sites.size()]), "seed": seed_v})
+		"escort":
+			var one := false                                           # one escort at a time: none while one is held (or already drawn into this set)
+			for k in used:
+				one = one or str(k).begins_with("escort:")
+			for ri in ROUTES.size():
+				if not one and (ROUTES[ri].ranks as Array).has(rk):
+					cands.append({"t": "escort", "rank": rk, "route": str(ROUTES[ri].id), "client": rng.randi() % CLIENTS.size(), "seed": seed_v})
+		"wanted":
+			for k in WANTED:
+				if str(WANTED[k].rank) == rk and not used.has("wanted:%s" % k):
+					var sites: Array = WANTED[k].sites
+					cands.append({"t": "wanted", "rank": rk, "mon": str(k), "site": int(sites[rng.randi() % sites.size()]), "seed": seed_v})
+		"investigate":
+			for e in INVEST:
+				if str(e.rank) == rk and not used.has("investigate:%s" % e.area):
+					cands.append({"t": "investigate", "rank": rk, "area": str(e.area), "seed": seed_v})
 	return cands[rng.randi() % cands.size()] if not cands.is_empty() else {}

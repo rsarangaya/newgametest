@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5b Escorts, wanted bandits and investigations: in progress (builder).** Plan in PLANS.md M4.5b. Then M4.5t (taming chance, /quickfix).
+**M4.5t Taming chance: not started (`/quickfix`).** Before it: the Backstab stuck-pose quickfix (Outstanding tasks). Then M4.5u, then M4.6.
 
 ## Most recent approved milestone
 
-M4.5a Live board, bounties and the D-rank exam (Opus QA approved 2026-12-18 first time; all 23 suites pass; deployed and pushed to newgame main).
+M4.5b Escorts, wanted bandits and investigations (Opus QA approved 2026-12-23 after one revision: people cannot be tamed, a tamed ambusher is kept; all suites pass).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -24,6 +24,7 @@ M4.5a Live board, bounties and the D-rank exam (Opus QA approved 2026-12-18 firs
 - **Ranks in the UI (M4.4a):** rank badge on the player frame, status line "Rank E Apprentice    Guild points 120 / 400 to D"; class upgrades need class level 20 + rank D + the class trial `trial_adv` (yeti), masters level 40 + rank B; the upgrade window ticks each requirement; guild-hall, inn and Aldwick Goods NPCs speak by rank.
 - **Tavern bully (M4.4b):** Brann the Boulder (rank D, `bully.gd`, monster kind `bully` on a folk model) calls out a rank F newcomer in The Sleeping Slime; talk twice -> a non-lethal brawl outside (`player.brawl` floors HP at 1; he yields at 0 HP; 20 m ring forfeit; doors shut meanwhile); a win gives the title "Tavern Brawler" (`guild.titles`, on the card and status window), 80 XP and a friend; at E+ he grumbles.
 - **Live board (M4.5a):** `contracts.gd` (data) generates hunts, gathering, deliveries and named-monster bounties (Greyfang, King Wobble, Skrag One-Ear, Old Rattlebones) plus never-takeable world entries; refreshed on inn rest and every 20 min of play; the board lists every entry with a state (yours, available, above, locked with reason, taken by a party); below-rank jobs pay half points; `exam_d` (the Ashen Alpha, 400 points) gives rank D, so the trial and first class upgrade are reachable in play.
+- **Escorts, wanted bandits, investigations (M4.5b):** takeable contracts. A client (`escort.gd`, `client.gd`) waits outside a gate, follows, can be hurt (falls = contract failed) and is ambushed at ranks E and D; bandit camps with leaders who yield at 0 HP (Red Jory, the Ferry Brothers); clue spots to read (`clues.gd`), two D ones end in a fight.
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
@@ -34,6 +35,7 @@ M4.5a Live board, bounties and the D-rank exam (Opus QA approved 2026-12-18 firs
 - Rank is enforced at accept (unregistered refused; one rank above allowed with a warning). Collect objectives count the bag only. Loot and herbs share the interact key: the nearer wins (`prompt_d` in loot.gd and farm.gd, read one frame late).
 - Cave: terrain has a hole at the mouth (world.gd cave_pit/cave_hole, a concave collision patch in level.gd); open state derived from quests (main.gd _sync_cave; a close waits until the player is outside). CAMPS entries: kind, centre, count, then optional floor y (null = ground), gate ("cave" / "den", main.gd `_camp_open`), spawn ring. The feed is held (hidden, timers frozen) while the guild desk is open.
 - Generated contracts: `Quests.GEN` registry rebuilt from recipes in `quests.contracts` / `quests.world` (optional keys with `serial`, `refresh_t`); ids `c_<n>` / `w_<n>`; `Quests.listing()` drives the board, `board()` still returns takeable ids. Bounty and exam monsters spawn from quest state (`main.gd _sync_bounties`, def key `spawn`).
+- M4.5b: objective types `escort` and `clue` (progress int is a bitmask: `Quests.mask`), `Quests.fail`, `Quests.live` (tracker line and mark, not saved); monster `prey` (ambushers), `qkind`, `yield_pays`, `hand`; wanted camps and culprits spawn from quest state (`main.gd _sync_foes`). A new monster kind needs a loot.gd table.
 - Save format version 8; newer keys (`spent`, `respecs`, `quests`, `guild.titles`, `guild.bully`) are optional. Titles carry no bonus yet.
 
 ## Known bugs and limitations
@@ -46,6 +48,7 @@ M4.5a Live board, bounties and the D-rank exam (Opus QA approved 2026-12-18 firs
 - Farmer says "Bring it to me" for plural items (quests.gd on_talk); the unregistered board window is a large empty panel (cosmetic).
 - Flaky test (passes on rerun): chapter2test "3 goblin scouts at their camp" (wander radius vs its 8 m limit, once 2026-12-18).
 - M4.5a: bounty and Ashen Alpha balance not hand-played; the exam's "alone" rule is not enforced; bounty sites can sit among trees and named monsters look small from the game camera (polish); world entries sort in data order; boardshots not re-shot after the last giver-wording fix.
+- M4.5b: ambush and bandit balance not hand-played, web build not play-tested; camp monsters ignore the escort client; yielding leaders stand rather than kneel, damage numbers cover the "Look out!" bubble (polish); after a reload with one Ferry brother beaten, Cob is always the one left.
 - rankshots.gd shot 3 "frame_E_points" is captured before the rank redraw (shows F); the Tamer partner frame can show HP above max (164 / 163).
 - Den goblins killed before talking to the examiner still count for the exam; the den fire and skulls are simple shapes (visual polish).
 - Flaky test (passes on rerun): tamertest "monsters can hurt the partner" (once in `--all`, 2026-12-17).
@@ -64,7 +67,7 @@ M4.5a Live board, bounties and the D-rank exam (Opus QA approved 2026-12-18 firs
 
 ## Outstanding tasks
 
-1. M4.5b; then a `/quickfix` for the owner's stuck-pose bug (2026-12-18, live M4.5a: player frozen kneeling with T-pose arms by the Cave signpost, loot beside them, could not move; suspects: a pickup/gather/interact one-shot that never hands back to locomotion, `holding` or an interaction lock never cleared; fix so every one-shot ends in locomotion, plus a test of each pickup/gather/interact path including interrupted ones); owner detail: it happened "fighting and using backstab" (Thief art, player.gd atk_kind "backstab"): start there (the reposition behind the target, its strike clip, the target dying or freed mid-art, the art cancelled by a hit, dodge or kill); the test repeats backstab against targets that die, vanish or move mid-art and checks the player moves and is animated after); then M4.5t, then M4.5u (save export/import as JSON, debug mode; owner 2026-12-23), then M4.6.
+1. A `/quickfix` for the owner's stuck-pose bug (2026-12-18, live M4.5a: player frozen kneeling with T-pose arms by the Cave signpost, loot beside them, could not move; suspects: a pickup/gather/interact one-shot that never hands back to locomotion, `holding` or an interaction lock never cleared; fix so every one-shot ends in locomotion, plus a test of each pickup/gather/interact path including interrupted ones); owner detail: it happened "fighting and using backstab" (Thief art, player.gd atk_kind "backstab"): start there (the reposition behind the target, its strike clip, the target dying or freed mid-art, the art cancelled by a hit, dodge or kill); the test repeats backstab against targets that die, vanish or move mid-art and checks the player moves and is animated after); then M4.5t, then M4.5u (save export/import as JSON, debug mode; owner 2026-12-23), then M4.6.
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

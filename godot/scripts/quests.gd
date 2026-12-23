@@ -6,6 +6,9 @@ extends RefCounted
 # {"type": "reach", "at": Vector2(x, z), "r": metres} | {"type": "deliver", "item": id, "n", "npc": key, "thanks"?}: talking to that person with n of the item
 # in the bag takes them and marks it done (like "talk"). Kills, talks and reaching a place count once done and stay done; a collect objective
 # always shows what is in the bag now (it can go down again) and takes the items only at the end when it says "turn_in".
+# M4.5b: {"type": "clue", "spots": [Vector2], "texts": [str], "area"}: read each spot once (the progress int is a bitmask of the spots read; progress() gives the count) |
+# {"type": "escort", "from", "to", "r", "name", "who", "model", "hp", "dest", "ambush"}: done when the client stands within r of `to` (escort.gd). `fail()` ends a contract
+# without a reward. `live` holds what the world knows that the state does not: {id: {"line": tracker text, "mark": Vector2}} (escort.gd).
 # Progress is always within 0..n of its objective. Messages go through player.system (the HUD's feed).
 # Generated contracts (M4.5a, contracts.gd): the saved state also holds {"contracts": {id: recipe}, "world": {id: recipe}, "serial": n, "refresh_t": seconds of play since
 # the last refresh}; `GEN` is the registry of their defs, rebuilt from those recipes (register) so `has/def` find them like DEFS. "world" entries are never takeable.
@@ -63,6 +66,7 @@ static var DEFS := {                                # a var, not a const, so a t
 		"reward": {"gold": 300, "xp": 400, "points": 40, "items": [], "rank_up": "D"}},
 }
 static var GEN := {}                                # the generated contracts' defs (id -> def), from the recipes in the player's quests
+static var live := {}                               # quest id -> {"line": an extra tracker line, "mark": where the map points now} (escort.gd: the client's HP, the destination)
 
 # ---------- the data ----------
 
@@ -80,12 +84,18 @@ static func objectives(id: String) -> Array:
 
 # how much of an objective makes it done
 static func goal(o: Dictionary) -> int:
+	if str(o.type) == "clue":
+		return maxi((o.spots as Array).size(), 1)
 	return maxi(int(o.get("n", 1)), 1) if str(o.type) in ["kill", "collect"] else 1     # ("info": a line a world contract shows, nothing to do)
 
 static func obj_text(o: Dictionary) -> String:
 	match str(o.type):
 		"kill":
-			return "Defeat %s" % (str(o.label) if o.has("label") else _plural(str(o.kind).capitalize(), goal(o)))
+			return "%s %s" % [str(o.get("verb", "Defeat")), str(o.label) if o.has("label") else _plural(str(o.kind).capitalize(), goal(o))]
+		"clue":
+			return "Find clues near %s" % str(o.get("area", "the marked place"))
+		"escort":
+			return "Escort %s to %s" % [str(o.get("name", "the client")), str(o.get("dest", "the marked place"))]
 		"collect":
 			return "Collect %s" % _plural(Items.item_name(str(o.item)), goal(o))
 		"talk":
@@ -118,6 +128,7 @@ static func reward_text(id: String, points := -1) -> String:       # `points`: w
 
 static func blank() -> Dictionary:
 	GEN.clear()                                                  # the registry belongs to the state it was built from
+	live.clear()
 	return {"active": {}, "done": {}, "contracts": {}, "world": {}, "serial": 0, "refresh_t": 0.0}
 
 static func is_active(q: Dictionary, id: String) -> bool:
@@ -127,6 +138,17 @@ static func times_done(q: Dictionary, id: String) -> int:
 	return int((q.done as Dictionary).get(id, 0))
 
 static func progress(q: Dictionary, id: String, i: int) -> int:
+	var v := mask(q, id, i)
+	if v != 0 and i < objectives(id).size() and str(objectives(id)[i].type) == "clue":
+		var n := 0                                               # a clue objective keeps the spots read as bits: its progress is how many
+		while v != 0:
+			n += v & 1
+			v >>= 1
+		return n
+	return v
+
+# the raw progress int (for a clue objective: the bits of the spots read)
+static func mask(q: Dictionary, id: String, i: int) -> int:
 	if not is_active(q, id):
 		return 0
 	var p: Array = q.active[id].progress
@@ -246,6 +268,8 @@ static func tracked(q: Dictionary) -> Array:
 # where the map and the compass should point: the first unmet "reach" objective (or the quest's own "mark") of the first tracked quest that has one; null if none
 static func target(q: Dictionary) -> Variant:
 	for id in tracked(q):
+		if live.has(id) and live[id].has("mark") and not ready(q, id):       # the escort's destination once it has begun
+			return live[id].mark
 		var os := objectives(id)
 		for i in os.size():
 			if str(os[i].type) == "reach" and progress(q, id, i) < 1:
@@ -282,7 +306,7 @@ static func sanitize(d) -> Dictionary:
 			var raw = a[id].get("progress", [])
 			for i in os.size():
 				var v := int(raw[i]) if raw is Array and i < raw.size() else 0
-				p.append(clampi(v, 0, goal(os[i])))
+				p.append(clampi(v, 0, (1 << (os[i].spots as Array).size()) - 1 if str(os[i].type) == "clue" else goal(os[i])))
 			q.active[str(id)] = {"progress": p, "track": bool(a[id].get("track", true))}
 	var dn = d.get("done", {})
 	if dn is Dictionary:
@@ -312,8 +336,19 @@ static func abandon(pl, id: String) -> bool:
 	if not is_active(pl.quests, id):
 		return false
 	(pl.quests.active as Dictionary).erase(id)
+	live.erase(id)
 	_changed(pl)
 	pl.system("Quest abandoned: %s" % title(id))
+	return true
+
+# the contract is lost (the escort's client fell): off the active list, no reward and no points; a generated contract goes at the next refresh like an abandoned one
+static func fail(pl, id: String, why := "") -> bool:
+	if not is_active(pl.quests, id):
+		return false
+	(pl.quests.active as Dictionary).erase(id)
+	live.erase(id)
+	_changed(pl)
+	pl.system("Contract failed: %s%s" % [title(id), (" (%s)" % why) if why != "" else ""])
 	return true
 
 static func track_count(q: Dictionary) -> int:
@@ -354,6 +389,30 @@ static func _put(pl, id: String, i: int, v: int, say := true) -> bool:
 			pl.system("Quest updated: %s (%d/%d)" % [title(id), v, goal(o)])
 		elif v > 0:
 			pl.system("Quest updated: %s" % title(id))
+	return true
+
+# an objective that is done by an event outside the engine (the escort arrived): 1 of 1
+static func mark_done(pl, id: String, i: int) -> bool:
+	return is_active(pl.quests, id) and _put(pl, id, i, 1)
+
+# reads clue spot k of objective i once (sets its bit); true when it was new. Says so in the feed.
+static func read_clue(pl, id: String, i: int, k: int) -> bool:
+	if not is_active(pl.quests, id) or i >= objectives(id).size():
+		return false
+	var o: Dictionary = objectives(id)[i]
+	if str(o.type) != "clue" or k < 0 or k >= (o.spots as Array).size():
+		return false
+	var e: Dictionary = pl.quests.active[id]
+	var m := int(e.progress[i])
+	if m & (1 << k) != 0:
+		return false
+	var was := ready(pl.quests, id)
+	e.progress[i] = m | (1 << k)
+	_changed(pl)
+	if ready(pl.quests, id) and not was:
+		pl.system("Quest ready: %s" % title(id))
+	else:
+		pl.system("Quest updated: %s (%d/%d)" % [title(id), progress(pl.quests, id, i), goal(o)])
 	return true
 
 static func on_kill(pl, kind: String) -> void:
@@ -435,6 +494,7 @@ static func complete(pl, id: String) -> Dictionary:
 		if str(o.type) == "collect" and bool(o.get("turn_in", false)):
 			pl.inv.remove(str(o.item), goal(o))
 	(pl.quests.active as Dictionary).erase(id)
+	live.erase(id)
 	pl.quests.done[id] = times_done(pl.quests, id) + 1
 	var g := int(rw.get("gold", 0))
 	if g > 0:

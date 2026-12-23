@@ -28,6 +28,8 @@ const Loot := preload("res://scripts/loot.gd")
 const Farm := preload("res://scripts/farm.gd")
 const Examiner := preload("res://scripts/examiner.gd")
 const Bully := preload("res://scripts/bully.gd")
+const Escort := preload("res://scripts/escort.gd")
+const Clues := preload("res://scripts/clues.gd")
 
 var player: CharacterBody3D
 var rig_node: Node3D
@@ -124,6 +126,18 @@ func _ready() -> void:
 	examiner_node.loot = loot
 	add_child(examiner_node)
 	loot.also.append(examiner_node)
+	escort_node = Escort.new()                      # the escort contract's client: there only while one is taken (M4.5b)
+	escort_node.player = player
+	escort_node.hud = hud
+	escort_node.loot = loot
+	add_child(escort_node)
+	loot.also.append(escort_node)
+	clues_node = Clues.new()                        # the sparkles of a taken investigation's clue spots (M4.5b)
+	clues_node.player = player
+	clues_node.hud = hud
+	clues_node.loot = loot
+	add_child(clues_node)
+	loot.also.append(clues_node)
 	bully_node = Bully.new()                        # made before the interior, which asks it about Brann (M4.4b)
 	bully_node.player = player
 	bully_node.hud = hud
@@ -315,6 +329,10 @@ var camp_t := 0.0
 var cave_close_pending := false
 var cave_chk := 0.0
 var examiner_node: Node3D                           # examiner.gd
+var escort_node: Node3D                             # escort.gd (M4.5b)
+var clues_node: Node3D                              # clues.gd (M4.5b)
+var foe_mobs := {}                                  # quest id -> the monsters made for it: a wanted camp's, and an investigation's culprits (M4.5b)
+var foe_wait := false                               # a spawn is due but a building is shown: it waits for the street
 var bully_node: Node                                # bully.gd: Brann the Boulder's challenge and brawl (M4.4b)
 var den_open := false                               # the den's camps have been filled (goblin scouts done)
 var cave_rev := -1                                  # player.quest_rev when the cave's gate was last set
@@ -409,6 +427,75 @@ func _sync_bounties() -> void:
 		m.player = player
 		bounty_mobs[str(id)] = m
 
+# The monsters of a taken wanted contract (its hideout: the leaders who have not yielded and the bandits not yet beaten) and of an investigation's culprits (once the
+# last clue is read) stand there while the contract is taken (derived from the quests, nothing saved: a reload makes only what is still owed). They are made once per
+# contract and never again, and removed when the contract ends or is dropped.
+func _sync_foes() -> void:
+	var q: Dictionary = player.quests
+	for key in foe_mobs.keys():
+		var id := str(key).get_slice(":", 0)
+		if Quests.is_active(q, id):
+			continue
+		for m in foe_mobs[key]:
+			if is_instance_valid(m) and m.alive() and not m.tamed:
+				if player.lock_target == m:
+					player.lock_target = null
+				if player.get("aim_mon") == m:
+					player.aim_mon = null
+				m.queue_free()
+		foe_mobs.erase(key)
+	foe_wait = false
+	for id in q.active:
+		var d: Dictionary = Quests.def(str(id))
+		if d.has("wanted") and not foe_mobs.has(str(id) + ":wanted"):
+			var w: Dictionary = d.wanted
+			var leaders: Array = (w.leaders as Array).slice(Quests.progress(q, str(id), int(w.leader_obj)))
+			var bandits: int = int(w.bandits) - Quests.progress(q, str(id), int(w.bandit_obj))
+			if leaders.is_empty() and bandits <= 0:
+				foe_mobs[str(id) + ":wanted"] = []
+				continue
+			if interior_node.inside != "":
+				foe_wait = true
+				continue
+			var made: Array = []
+			for kind in leaders:
+				made.append(_foe_at(str(kind), w.at, made.size()))
+			for i in maxi(bandits, 0):
+				made.append(_foe_at("bandit", w.at, made.size()))
+			foe_mobs[str(id) + ":wanted"] = made
+		if d.has("culprit") and not foe_mobs.has(str(id) + ":culprit"):
+			var c: Dictionary = d.culprit
+			var clue_ok := true                                    # every clue read (the objectives before the culprits')
+			for i in int(c.obj):
+				clue_ok = clue_ok and Quests.progress(q, str(id), i) >= Quests.goal(Quests.objectives(str(id))[i])
+			var left: int = int(c.n) - Quests.progress(q, str(id), int(c.obj))
+			if not clue_ok:
+				continue
+			if left <= 0:
+				foe_mobs[str(id) + ":culprit"] = []
+				continue
+			if interior_node.inside != "":
+				foe_wait = true
+				continue
+			var made: Array = []
+			for i in left:
+				var m := _foe_at(str(c.kind), c.at, i + 2)
+				m.qkind = "culprit"
+				m.aggro = true
+				m.state = "chase"
+				made.append(m)
+			foe_mobs[str(id) + ":culprit"] = made
+
+# a monster of `kind` on the ring round `at` (the n-th of its group)
+func _foe_at(kind: String, at: Vector2, n: int) -> CharacterBody3D:
+	var a := float(n) * 2.4 + randf() * 0.6
+	var q := at + Vector2(cos(a), sin(a)) * (2.5 + float(n % 3) * 0.9)
+	var m: CharacterBody3D = Monster.new()
+	add_child(m)
+	m.setup(kind, Vector3(q.x, World.height(q.x, q.y) + 0.2, q.y), randi())
+	m.player = player
+	return m
+
 # the passage or chamber (under the hill, not on top of it)
 func _in_cave() -> bool:
 	var g: Vector3 = player.global_position
@@ -430,8 +517,11 @@ func _process(dt: float) -> void:
 		_sync_cave()
 		_sync_den()
 		_sync_bounties()
+		_sync_foes()
 	elif bounty_wait and interior_node.inside == "":
 		_sync_bounties()
+	elif foe_wait and interior_node.inside == "":
+		_sync_foes()
 	camp_t -= dt
 	if camp_t <= 0.0:
 		camp_t = 20.0

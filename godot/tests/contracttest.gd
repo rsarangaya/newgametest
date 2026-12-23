@@ -276,13 +276,17 @@ func part_data() -> void:
 					bad_if(keys.has(k), "same job twice " + k)
 					keys[k] = true
 					types[str(d.recipe.t)] = true
-					var band: Dictionary = Contracts.BANDS[("bounty_" + str(d.rank)) if bool(d.get("bounty", false)) else str(d.rank)]
+					var band: Dictionary = Contracts.BANDS[("bounty_" + str(d.rank)) if bool(d.get("bounty", false)) or d.has("wanted") else str(d.rank)]
 					var rw: Dictionary = d.reward
 					bad_if(int(rw.gold) < band.gold[0] or int(rw.gold) > band.gold[1] or int(rw.xp) < band.xp[0] or int(rw.xp) > band.xp[1] or int(rw.points) < band.points[0] or int(rw.points) > band.points[1], "reward outside its band " + rid)
 					bad_if(not (d.mark is Vector2) or (d.mark as Vector2) == Vector2.ZERO, "no mark " + rid)
 					for o in d.objectives:
 						match str(o.type):
+							"clue", "escort":
+								pass                                       # (part_m45b_data checks these)
 							"kill":
+								if d.has("wanted") or d.has("culprit"):
+									continue
 								bad_if(not Monster.KINDS.has(str(o.kind)) or str(o.kind) in ["den_goblin", "goblin_chief", "goblin_scout", "bully"], "kill kind " + str(o.kind))
 								bad_if(not World.CAMPS.any(func(cm): return str(cm[0]) == str(o.kind)) and not bool(d.get("bounty", false)), "no camp for " + str(o.kind))
 								kinds_seen[str(o.kind)] = true
@@ -332,6 +336,205 @@ func part_data() -> void:
 	check(ex.title == "D-rank Exam: The Ashen Alpha" and ex.giver == "The guild" and ex.rank == "E" and ex.exam == "D" and ex.min_points == 400 and ex.prereq == "exam_e" and not ex.repeatable and ex.reward.rank_up == "D"
 		and int(ex.reward.gold) == 300 and int(ex.reward.xp) == 400 and int(ex.reward.points) == 40, "exam_d: data (E, after exam_e, 400 points, 300 G, 400 XP, 40 points, rank D)")
 
+# ---------- M4.5b: escorts, wanted bandits, investigations ----------
+
+func tree_gap(pt: Vector2) -> float:
+	var m := 999.0
+	for t in main.level_node.map_trees:
+		m = minf(m, pt.distance_to(t[0]) - float(t[1]) * 0.5)
+	return m
+
+# a clue spot: dry, steady, not under a tree, 10 m clear of the wall (its area's centre is held to the full site rule)
+func spot_problem(pt: Vector2) -> String:
+	if World.in_town(pt.x, pt.y) or wall_gap(pt) < 10.0:
+		return "near the town"
+	if World.height(pt.x, pt.y) < 1.0:
+		return "low ground"
+	var i := int((pt.x + World.HALF) / World.CELL)
+	var j := int((pt.y + World.HALF) / World.CELL)
+	if World.shore[j * World.N + i] > 0.2:
+		return "on the shore"
+	for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
+		if absf(World.height(pt.x + d.x, pt.y + d.y) - World.height(pt.x, pt.y)) > 1.2:
+			return "steep"
+	if tree_gap(pt) < 2.5:
+		return "under a tree"
+	return ""
+
+func part_m45b_data() -> void:
+	var seen := walkable()
+	# the routes: a start 6 to 10 m outside a gate, on the road; a destination on open ground 80 to 170 m away
+	for r in Contracts.ROUTES:
+		var gate: Vector2 = World.GATE_S if (r.from as Vector2).y > 0.0 else World.GATE_N
+		var dg := (r.from as Vector2).distance_to(gate)
+		var pr := site_problem(r.to)
+		var dd := (r.from as Vector2).distance_to(r.to)
+		check(dg >= 6.0 and dg <= 10.0 and World.on_road(r.from.x, r.from.y) and not World.in_town(r.from.x, r.from.y), "route %s: the start is %.1f m outside the gate, on the road" % [r.id, dg])
+		check(pr == "" and reachable(seen, r.to) and dd >= 80.0 and dd <= 170.0 and tree_gap(r.to) > 1.0, "route %s: the destination is open, reachable, %.0f m away (%s)" % [r.id, dd, pr if pr != "" else "ok"])
+	for h in Contracts.HIDEOUTS:
+		var pr := site_problem(h.at)
+		var near := false
+		for s in Contracts.SITES:
+			near = near or (h.at as Vector2).distance_to(s.at) < 30.0
+		check(pr == "" and reachable(seen, h.at) and not near and (h.at as Vector2).distance_to(Contracts.LAIR) > 35.0 and tree_gap(h.at) > 3.0, "hideout '%s': open ground, 35 m clear, reachable, apart from the bounty sites (%s)" % [h.name, pr if pr != "" else "ok"])
+	for k in Contracts.AREAS:
+		var a: Dictionary = Contracts.AREAS[k]
+		var pr := site_problem(a.at)
+		var spot_bad := 0
+		var apart := true
+		for i in a.spots.size():
+			spot_bad += 1 if spot_problem(a.spots[i]) != "" or not reachable(seen, a.spots[i]) or (a.spots[i] as Vector2).distance_to(a.at) > 14.0 else 0
+			for j in range(i + 1, a.spots.size()):
+				apart = apart and (a.spots[i] as Vector2).distance_to(a.spots[j]) >= 4.0
+		check(pr == "" and a.spots.size() >= 5 and a.spots.size() <= 6 and a.texts.size() == a.spots.size() and spot_bad == 0 and apart, "area '%s': centre clear (%s), %d spots on dry open ground, clear of trees, 4 m apart (%d bad)" % [a.name, pr if pr != "" else "ok", a.spots.size(), spot_bad])
+	check(Contracts.AREAS.size() >= 3 and Contracts.AREAS.size() <= 5, "3 to 5 clue areas (%d)" % Contracts.AREAS.size())
+	# the models and weapons
+	var files_ok := true
+	for c in Contracts.CLIENTS:
+		files_ok = files_ok and ResourceLoader.exists("res://models/%s.glb" % c.model)
+	for k in ["bandit", "red_jory", "hal_ferry", "cob_ferry"]:
+		var s: Dictionary = Monster.KINDS[k]
+		for f in s.get("folks", [s.folk]):
+			files_ok = files_ok and ResourceLoader.exists("res://models/%s.glb" % f)
+		for w in s.hand:
+			files_ok = files_ok and ResourceLoader.exists("res://assets/weapons/%s.glb" % w)
+		files_ok = files_ok and float(s.hunch) == 0.0 and s.has("rig")
+	check(files_ok, "bandit, leaders and clients: their folk models and weapon files exist, upright, on the humanoid rig")
+	var bs := Stats.new(int(Monster.KINDS.bandit.lv), Monster.KINDS.bandit.st)
+	var lead_ok := true
+	for k in ["red_jory", "hal_ferry", "cob_ferry"]:
+		var s: Dictionary = Monster.KINDS[k]
+		var ls := Stats.new(int(s.lv), s.st)
+		ls.gear_hp = float(s.get("hp_extra", 0.0))
+		ls.full()
+		var ratio: float = ls.max_hp() / bs.max_hp()
+		lead_ok = lead_ok and ratio >= 2.8 and ratio <= 3.5 and bool(s.get("yield_pays", false)) and bool(s.get("yield", false)) and str(s.name) != "" and int(s.lv) > int(Monster.KINDS.bandit.lv)
+	check(lead_ok and int(Monster.KINDS.red_jory.lv) == 9 and int(Monster.KINDS.hal_ferry.lv) == 11 and int(Monster.KINDS.cob_ferry.lv) == 11 and int(Monster.KINDS.bandit.lv) == 6, "leaders: Red Jory lv 9, the Ferry brothers lv 11, about 3x a lv 6 bandit's HP, named, they yield and pay")
+	for w in Contracts.WANTED:
+		var wd: Dictionary = Contracts.WANTED[w]
+		for lk in wd.leaders:
+			lead_ok = lead_ok and Monster.KINDS.has(lk)
+		lead_ok = lead_ok and (wd.leaders as Array).size() + int(wd.bandits) <= 5
+	check(lead_ok, "wanted: every leader kind exists, a camp is at most 5 characters")
+	# 200 seeds at ranks F, E, D: every new def is valid
+	bad = 0
+	var made := {"escort": 0, "wanted": 0, "investigate": 0}
+	var serial := 5000
+	for rank in ["F", "E", "D"]:
+		for sd in 200:
+			var gset: Array = Contracts.generate(sd * 11 + 3, rank, {"serial": serial, "cave_open": true, "busy": []})
+			serial += gset.size()
+			var escorts := 0
+			for d in gset:
+				if bool(d.get("world", false)):
+					continue
+				var t := str(d.recipe.t)
+				if not made.has(t):
+					continue
+				made[t] += 1
+				var rn := str(d.rank)
+				match t:
+					"escort":
+						escorts += 1
+						var o: Dictionary = d.objectives[0]
+						var dist := (o.from as Vector2).distance_to(o.to)
+						bad_if(d.objectives.size() != 1 or str(o.type) != "escort" or dist < 80.0 or dist > 170.0 or float(o.r) != 6.0, "escort route " + str(d.recipe.id))
+						bad_if(int(o.hp) != {"F": 120, "E": 220, "D": 320}[rn] or (o.ambush as Array).size() != {"F": 0, "E": 1, "D": 2}[rn], "escort hp or ambushes " + str(d.recipe.id))
+						for am in o.ambush:
+							bad_if(not Monster.KINDS.has(str(am[1])) or float(am[0]) < 0.3 or float(am[0]) > 0.75 or (rn == "E" and str(am[1]) not in ["wolf", "goblin"]) or (rn == "D" and str(am[1]) != "bandit") or int(am[2]) < 2 or int(am[2]) > 3, "ambush data " + str(d.recipe.id))
+						bad_if(not ResourceLoader.exists("res://models/%s.glb" % o.model) or str(o.name) == "" or d.mark != o.from, "escort client or mark " + str(d.recipe.id))
+					"wanted":
+						var w: Dictionary = d.wanted
+						bad_if(not (rn in ["E", "D"]) or d.objectives.size() != 2 or site_problem(w.at) != "" or d.mark != w.at, "wanted hideout " + str(d.recipe.id))
+						for lk in w.leaders:
+							bad_if(not Monster.KINDS.has(str(lk)) or str(Monster.KINDS[lk].rank) != rn, "leader kind " + str(lk))
+						bad_if(str(d.objectives[0].verb) != "Bring in" or int(d.objectives[0].n) != (w.leaders as Array).size() or int(d.objectives[1].n) != int(w.bandits) or str(d.objectives[1].kind) != "bandit", "wanted objectives " + str(d.recipe.id))
+					"investigate":
+						var o: Dictionary = d.objectives[0]
+						var n: int = 4 if rn == "D" else 3
+						bad_if(str(o.type) != "clue" or (o.spots as Array).size() != n or (o.texts as Array).size() != n or d.mark != Contracts.AREAS[d.recipe.area].at, "clue objective " + str(d.recipe.id))
+						var uniq := {}
+						for sp in o.spots:
+							uniq[sp] = true
+							bad_if(not (Contracts.AREAS[d.recipe.area].spots as Array).has(sp), "clue spot not of its area")
+						bad_if(uniq.size() != n, "clue spots repeat")
+						bad_if(d.has("culprit") != (d.objectives.size() == 2) or (d.has("culprit") and (str(d.objectives[1].type) != "kill" or int(d.objectives[1].n) != int(d.culprit.n) or int(d.culprit.n) < 2 or int(d.culprit.n) > 3 or rn != "D")), "culprit fight " + str(d.recipe.id))
+			bad_if(escorts > 1, "two escorts in a set")
+	check(bad == 0, "600 sets: every escort, wanted and investigation def valid (%d problems; %d escorts, %d wanted, %d investigations)" % [bad, made.escort, made.wanted, made.investigate])
+	# every kind is takeable within 50 seeds at its ranks
+	var spec := {"escort": ["F", "E", "D"], "wanted": ["E", "D"], "investigate": ["F", "E", "D"]}
+	for t in spec:
+		for rank in spec[t]:
+			var hit := -1
+			for sd in 50:
+				var gset: Array = Contracts.generate(sd, rank, {"serial": 0, "cave_open": true, "busy": []})
+				if gset.any(func(d): return not bool(d.get("world", false)) and str(d.recipe.t) == t and str(d.rank) == rank):
+					hit = sd
+					break
+			check(hit >= 0, "a %s contract of rank %s is drawn within 50 seeds (seed %d)" % [t, rank, hit])
+	# a culprit investigation exists at D, and one escort at a time
+	var culprit_seen := false
+	var two := 0
+	for sd in 100:
+		var gset: Array = Contracts.generate(sd, "D", {"serial": 0, "cave_open": true, "busy": []})
+		for d in gset:
+			culprit_seen = culprit_seen or d.has("culprit")
+		var busy: Array = []
+		for d in gset:
+			if not bool(d.get("world", false)) and str(d.recipe.t) == "escort":
+				busy.append(Contracts.key_of(d.recipe))
+		if not busy.is_empty():
+			for d in Contracts.generate(sd + 1000, "D", {"serial": 0, "cave_open": true, "busy": busy}):
+				two += 1 if not bool(d.get("world", false)) and str(d.recipe.t) == "escort" else 0
+	check(culprit_seen and two == 0, "a D investigation with a culprit fight exists; no second escort is offered while one is held (%d)" % two)
+	# the keys
+	var kr := {"t": "escort", "route": "lakeside", "rank": "E", "client": 0, "seed": 1}
+	check(Contracts.key_of(kr) == "escort:lakeside" and Contracts.key_of({"t": "wanted", "mon": "red_jory"}) == "wanted:red_jory" and Contracts.key_of({"t": "investigate", "area": "stones"}) == "investigate:stones", "key_of: escort:<route>, wanted:<leader>, investigate:<area>")
+	# build is deterministic, bad recipes give nothing
+	var rc := {"t": "escort", "id": "c_1", "rank": "E", "route": "lakeside", "client": 2, "seed": 77}
+	check(str(Contracts.build(rc)) == str(Contracts.build(rc)) and not Contracts.build(rc).is_empty(), "build: an escort recipe makes the same def every time")
+	check(Contracts.build({"t": "escort", "id": "c_2", "rank": "F", "route": "lakeside", "client": 0, "seed": 1}).is_empty() and Contracts.build({"t": "escort", "id": "c_3", "rank": "E", "route": "nowhere", "client": 0, "seed": 1}).is_empty()
+		and Contracts.build({"t": "wanted", "id": "c_4", "rank": "D", "mon": "red_jory", "site": 1, "seed": 1}).is_empty() and Contracts.build({"t": "wanted", "id": "c_5", "rank": "E", "mon": "red_jory", "site": 3, "seed": 1}).is_empty()
+		and Contracts.build({"t": "investigate", "id": "c_6", "rank": "F", "area": "stones", "seed": 1}).is_empty(), "build: an escort on a rank its route lacks, an unknown route, a leader at the wrong rank or hideout, an area at a rank it lacks: nothing")
+	# the world entries do not repeat a takeable title
+	var dup_titles := 0
+	for sd in 200:
+		var titles := {}
+		for d in Contracts.generate(sd, "E", {"serial": 0, "cave_open": true, "busy": []}):
+			dup_titles += 1 if titles.has(str(d.title)) else 0
+			titles[str(d.title)] = true
+	check(dup_titles == 0, "no title twice in one set (the others' Red Jory and Ferry Brothers entries step aside): %d" % dup_titles)
+
+# a taken investigation with spots read in a scattered order: the bits survive the real save and load, and JSON
+func part_m45b_save() -> void:
+	setup_player("D", 450)
+	var id := ""
+	for sd in 60:
+		Quests.refresh(p, 7000 + sd)
+		id = pick(func(d): return str(d.recipe.t) == "investigate" and str(d.rank) == "D")
+		if id != "":
+			break
+	check(id != "", "a D investigation is on the board")
+	if id == "":
+		return
+	take(id)
+	var n: int = (Quests.objectives(id)[0].spots as Array).size()
+	check(Quests.read_clue(p, id, 0, 2) and Quests.read_clue(p, id, 0, 0), "two spots read out of order")
+	check(not Quests.read_clue(p, id, 0, 2), "a spot counts once")
+	check(Quests.progress(p.quests, id, 0) == 2 and Quests.mask(p.quests, id, 0) == 5 and not Quests.ready(p.quests, id), "progress counts 2, the mask is 0b101 (%d), not ready" % Quests.mask(p.quests, id, 0))
+	var defs0 := str(without_recipe(Quests.def(id)))
+	check(SaveGame.save(p), "saved")
+	p.quests = Quests.blank()
+	check(SaveGame.load_into(p), "loaded")
+	check(Quests.is_active(p.quests, id) and Quests.mask(p.quests, id, 0) == 5 and Quests.progress(p.quests, id, 0) == 2 and str(without_recipe(Quests.def(id))) == defs0, "after load: the same def, mask 5, progress 2 of %d" % n)
+	p.quests = Quests.sanitize(JSON.parse_string(JSON.stringify(p.quests)))
+	check(Quests.mask(p.quests, id, 0) == 5, "after a JSON round trip the mask is still 5")
+	check(Quests.read_clue(p, id, 0, 1) and Quests.read_clue(p, id, 0, 3) and Quests.progress(p.quests, id, 0) == n, "the rest read: %d of %d" % [Quests.progress(p.quests, id, 0), n])
+	check(Quests.ready(p.quests, id) == (Quests.objectives(id).size() == 1), "ready when the clues are all in and there is no culprit fight (%s)" % str(Quests.ready(p.quests, id)))
+	var broken: Dictionary = JSON.parse_string(JSON.stringify(p.quests))
+	broken.active[id].progress[0] = 99999
+	check(Quests.mask(Quests.sanitize(broken), id, 0) == (1 << n) - 1, "a damaged mask is clamped to the spots (%d)" % Quests.mask(Quests.sanitize(broken), id, 0))
+
 # ---------- helpers for part 2 ----------
 
 func setup_player(rank: String, points: int) -> void:
@@ -357,16 +560,16 @@ func pick(f: Callable) -> String:
 	return ""
 
 func is_hunt(d: Dictionary) -> bool:
-	return not bool(d.get("bounty", false)) and str(d.objectives[0].type) == "kill"
+	return str(d.recipe.t) == "hunt"
 
 func is_gather(d: Dictionary) -> bool:
-	return str(d.objectives[0].type) == "collect"
+	return str(d.recipe.t) == "gather"
 
 func is_delivery(d: Dictionary) -> bool:
-	return str(d.objectives[0].type) == "deliver"
+	return str(d.recipe.t) == "delivery"
 
 func is_bounty(d: Dictionary) -> bool:
-	return bool(d.get("bounty", false))
+	return str(d.recipe.t) == "bounty"
 
 func mobs(kind: String) -> Array:
 	var o := []
@@ -808,7 +1011,7 @@ func e2e() -> void:
 	Quests.refresh(p, 9100)
 	var low := ""
 	for sd in 30:
-		low = pick(func(d): return Quests.rank_n(str(d.rank)) < 2)
+		low = pick(func(d): return Quests.rank_n(str(d.rank)) < 2 and (is_hunt(d) or is_gather(d) or is_delivery(d)))
 		if low != "":
 			break
 		Quests.refresh(p, 9200 + sd)
@@ -834,10 +1037,12 @@ func _run() -> void:
 	for m in get_nodes_in_group("monsters"):
 		m.set_physics_process(false)
 	part_data()
+	part_m45b_data()
 	await part_refresh()
 	await part_inn()
 	await part_first_board()
 	part_save()
+	part_m45b_save()
 	await part_bounty_monster()
 	await e2e()
 	print("contract test: %d failed of %d" % [fails, checks])

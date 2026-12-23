@@ -70,6 +70,8 @@ static func check(p, id: String) -> String:
 				return "Aim at a monster to tame"
 			if m.global_position.distance_to(p.global_position) > TAME_RANGE + float(m.radius):
 				return "Too far away"
+			if m.spec.has("folk"):                         # people (bandits, leaders, Brann) cannot be tamed: their quests count kills
+				return "You cannot tame a person"
 			if m.spec.get("big", false):
 				return "Too strong to tame"
 			if int(m.stats.level) > p.stats.level + TAME_LEVELS:
@@ -110,7 +112,7 @@ static func check(p, id: String) -> String:
 static func tame(p) -> void:
 	var m = p.tame_target
 	p.tame_target = null
-	if not valid(m) or not m.alive() or m.tamed or m.global_position.distance_to(p.global_position) > TAME_RANGE + 3.0 or m.stats.hp > m.stats.max_hp() * TAME_HP + 0.5:
+	if not valid(m) or not m.alive() or m.tamed or m.spec.has("folk") or m.global_position.distance_to(p.global_position) > TAME_RANGE + 3.0 or m.stats.hp > m.stats.max_hp() * TAME_HP + 0.5:
 		FX.popup(p.get_parent(), p.global_position + Vector3.UP * 2.0, "It got away", Color(0.8, 0.8, 0.85), 0.9)
 		p.stats.mp = minf(p.stats.max_mp(), p.stats.mp + float(Arts.ARTS.tame.mp))      # it broke off: the MP comes back
 		return

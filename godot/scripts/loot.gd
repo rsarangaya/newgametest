@@ -36,6 +36,8 @@ const TABLES := {
 	"king_wobble": [["slime_jelly", 1.0, 3, 5], ["slime_core", 0.5, 1, 1], ["stone", 0.5, 1, 1], ["potion_hp", 0.4, 1, 2]],
 	"skrag": [["goblin_ear", 1.0, 1, 2], ["rusty_blade", 0.5, 1, 1], ["club_scrap", 0.5, 1, 1], ["stone", 0.7, 1, 1], ["potion_hp", 0.5, 1, 1], ["potion_mp", 0.3, 1, 1]],
 	"old_rattlebones": [["old_bone", 1.0, 3, 5], ["skull_shard", 0.6, 1, 1], ["stone", 0.6, 1, 1], ["potion_mp", 0.4, 1, 1]],
+	"bandit": [["rusty_blade", 0.35, 1, 1], ["club_scrap", 0.30, 1, 1], ["jerky", 0.30, 1, 1], ["stone", 0.30, 1, 1], ["potion_hp", 0.18, 1, 1]],   # the wanted camps and culprits (M4.5b)
+	"red_jory": [], "hal_ferry": [], "cob_ferry": [],               # leaders yield and are led off: they drop nothing (the bounty pays)
 	"bully": [],                                                    # Brann yields and never dies: he drops nothing (monster.gd _yield)
 }
 
