@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5ub Debug mode: not started.** Next: `/milestone-start M4.5ub`, then M4.6 (its classes start at character level 5: M4.6e).
+**M4.5ub Debug mode: in progress (builder).** Then M4.6 (its classes start at character level 5: M4.6e).
 
 ## Most recent approved milestone
 

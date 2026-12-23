@@ -308,11 +308,33 @@ Acceptance criteria (`savetest`, all files under `user://test/`; the real `user:
 6. `saveshots`: title and pause menus with the new buttons, the question, a refused-file toast, at 1280x720 and 1920x1080; nothing overlaps or clips (the pause panel gains two buttons: check it still fits at 720p).
 Regression risks: menu height at 720p; Esc order in `menu.gd _input` (question first); loading from the pause menu; the web picker needs the click's user activation. Unverified until deploy: the browser download and picker (QA checks them in the browser pane after the deploy).
 
-#### M4.5ub Debug mode: not started
+#### M4.5ub Debug mode: in progress (builder)
 
-Files (expected): `settings.gd` (a `debug` flag in settings.cfg, not the save), `menu.gd` (Options switch), new `debugview.gd` (shopview/churchview pattern), `hud.gd` (key, window rules, "DEBUG" mark), `player.gd` (god mode; takes in the F8 tier override), new `tests/debugtest.gd`, `tests/debugshots.gd`.
-Requirements: off by default; while off no debug key, panel or effect works (F8 keeps working only in a debug build, as today). On: a "DEBUG" mark on the HUD; F9 (rebindable action `debug`) opens the panel when no other window is open. Panel: set level, gold, class, class level, guild rank and points; give an item (id and count from `items.gd`); full heal; god mode (no damage, no MP or stamina cost); teleport to a named place (town square, each gate, guild hall door, cave, den, bandit camps); finish or fail a tracked quest; refresh the board; spawn a monster kind at a level in front of the player; spell tier override 0-6; an overlay with fps, position and player state (animation, `ui_lock`, action locks, on floor). Changes made in debug mode save normally.
-Acceptance criteria (`debugtest`): with debug off, the key and every action do nothing; each action does what it says (level, money, class, rank, item in the bag, HP and MP full, god mode blocks damage, teleport lands on the floor at the place, quest completed and failed, board serial changes, a monster spawns); the panel never opens over another window, Esc closes it, the player is frozen and the mouse free while open; the switch survives a restart (settings.cfg in `user://test/`); `debugshots` at 1280x720 and 1920x1080.
+Size: Small (about 7 files, no save-format change; VERSION stays 8). Files: `settings.gd` (`debug` flag in settings.cfg, not the save), `menu.gd` (Options switch), new `debugview.gd` (churchview window pattern), `hud.gd` (key, window rules, "DEBUG" mark, overlay), `player.gd` (god mode hooks; F8 tier cycle also when debug is on), `main.gd` (spawn/teleport helpers if needed), new `tests/debugtest.gd`, `tests/debugshots.gd`; `tools/test.sh` lists debugtest in `--all`.
+Requirements:
+- **Switch:** Options gets a "Debug mode" checkbox with a one-line note ("Cheats and a status overlay for testing. Off for normal play."). Off by default; kept in settings.cfg; a missing key loads as off.
+- **Off = no change:** while off, no debug key, panel, overlay, mark or effect; turning it off clears god mode and the tier override. F8 keeps cycling the spell tier in a debug build as today, and also works when debug mode is on.
+- **Key:** F7, rebindable action `debug` ("Debug panel") in `Settings.ACTIONS` (F9 is already Respawn). Old settings files get the default; check no `_migrate_*` clashes with F7.
+- **Mark:** a small "DEBUG" label on the HUD (top right near the minimap, never over the player frame, tracker or feed), only while on and playing.
+- **Panel (`debugview.gd`):** F7 opens it only when no other window is open (`hud.ui_open()` false, alive, playing); shop-style freeze (`player.ui_lock`, mouse visible); Esc or F7 closes it; it counts in `ui_open()` and no other window opens over it (status, bag, map, quests, shops, board, guild desk). Deep-blue glass, gold trim, Cinzel heading. Controls:
+  - Set level (1..99, through stats so derived stats update), gold, class (any id in `classes.gd`, through the normal class-change path), class level, guild rank (F..S; registers the card first if needed) and guild points.
+  - Give item: id (list or field from `items.gd`) and count; an unknown id gives a message and nothing.
+  - Full heal (HP, MP, stamina, the partner too).
+  - God mode: no damage (`take_hit`, fall damage, any other player `stats.hp -=` path), no MP or stamina cost.
+  - Teleport to a named place: town square, each town gate, guild hall door, inn door, cave mouth, goblin den gate, each bandit camp (from the data that places them); lands on the floor (ray down / terrain height), outside walls and props; resets `prev_pos`/`cur_pos` like `main.gd _debug_at`.
+  - Finish or fail an active quest (through `Quests.complete` / `Quests.fail`, so rewards and the feed work as normal).
+  - Refresh the board (`Quests.refresh`).
+  - Spawn a monster kind (kinds with a loot.gd table) at a level, about 4 m ahead on the floor, through the normal monster setup.
+  - Spell tier override 0-6 (`player.tier_override`).
+  - Overlay toggle: fps, position, player state (animation, `ui_lock`, current action / locks, `is_on_floor()`); a small text panel at the left edge below the quest tracker, refreshed a few times a second.
+- Changes made in debug mode save normally (nothing about debug goes into the save).
+Acceptance criteria (`debugtest`, settings and save under `user://test/`):
+1. Debug off: the debug action opens nothing, no mark, the panel's open path is refused; switching off clears god mode and the tier override.
+2. Debug on: the mark shows; F7 opens the panel, Esc closes it; player frozen and mouse free while open; it does not open over the bag, map, quests, status, a shop or the board, and none of those open over it.
+3. Each action: level and gold set; class and class level change; rank and points set (card shows the rank); an item lands in the bag with its count; HP, MP, stamina full; god mode: `take_hit` and a fall leave HP unchanged and an art costs no MP or stamina (with it off they do); each teleport puts the player within 1 m of the floor there and on the floor within a few frames; one active quest completes, another fails; the board serial changes; a monster of the chosen kind and level spawns about 4 m ahead; tier override set.
+4. The switch survives `save_file` / `load_file` and defaults off with no key.
+5. `debugshots`: the panel, the mark and the overlay, and the Options screen with the new row, at 1280x720 and 1920x1080; nothing overlaps or clips.
+Regression risks: Options height at 720p; Esc order in hud.gd `_input` (question first, then the window); F7 clashing with a saved binding; god mode leaking into play when off; teleport into a wall or under terrain; `ui_open()` callers (feed, chain label, tame HUD) now also see the debug window.
 
 ### M4.6 The opening and tutorial (owner 2026-12-18)
 
