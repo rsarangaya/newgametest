@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5u Save export/import (JSON) and debug mode: not started.** Next: `/milestone-start M4.5u`, then M4.6 (its classes start at character level 5: M4.6e).
+**M4.5ua Save export/import (JSON): in progress (builder).** Then M4.5ub debug mode, then M4.6 (its classes start at character level 5: M4.6e).
 
 ## Most recent approved milestone
 
