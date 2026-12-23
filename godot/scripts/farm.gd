@@ -11,6 +11,7 @@ const Items := preload("res://scripts/items.gd")
 const World := preload("res://scripts/world.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Standee := preload("res://scripts/standee.gd")
+const Cheats := preload("res://scripts/cheats.gd")
 
 const HERB := "healing_herb"
 const SPOTS := [Vector2(-42.0, 97.0), Vector2(-47.0, 105.0), Vector2(-41.5, 113.0), Vector2(-50.0, 120.0), Vector2(-57.0, 108.0),
@@ -196,12 +197,14 @@ func _process(dt: float) -> void:
 func pick(i: int) -> bool:
 	if not standing(i):
 		return false
-	if player.inv.add(HERB, 1) > 0:
+	var n := 2 if player.cheat == "green" and randf() < Cheats.num("green", "double", 0.0) else 1      # Green Thumb
+	n -= player.inv.add(HERB, n)
+	if n <= 0:
 		player.system("Your bag is full: the %s stays where it grows" % Items.item_name(HERB))
 		return false
 	if loot != null:
-		loot._got(HERB, 1)
-	player.quest_item(HERB, 1)
+		loot._got(HERB, n)
+	player.quest_item(HERB, n)
 	left[i] = REGROW
 	mm.set_instance_transform(i, _xf(i))
 	return true

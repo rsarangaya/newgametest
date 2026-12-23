@@ -170,7 +170,7 @@ func _build_list() -> void:
 	if tab == 0:
 		for id in Shops.stock(shop_id):
 			if Shops.passes(str(id), chip, cls):
-				list.append({"key": "shop|" + str(id), "id": str(id), "src": "shop", "n": 0, "price": Shops.buy_price(str(id))})
+				list.append({"key": "shop|" + str(id), "id": str(id), "src": "shop", "n": 0, "price": Shops.buy_price(str(id), hud.player.cheat)})
 	elif tab == 1:
 		var seen := {}
 		for s in inv.slots:
@@ -216,7 +216,7 @@ func _add_up(key: String, src: String, id: String, n: int, extra: Dictionary) ->
 
 func _add_sell(src: String, id: String, n: int, chip: String) -> void:
 	if n > 0 and Shops.can_sell(id) and Shops.passes(id, chip, hud.player.stats.cls):
-		list.append({"key": "%s|%s" % [src, id], "id": id, "src": src, "n": n, "price": Shops.sell_price(id)})
+		list.append({"key": "%s|%s" % [src, id], "id": id, "src": src, "n": n, "price": Shops.sell_price(id, hud.player.cheat)})
 
 func selected() -> Dictionary:
 	for e in list:
@@ -338,7 +338,7 @@ func sell(src: String, id: String, n: int) -> Dictionary:
 	if n < 1:
 		_snd("refused")
 		return {"ok": false, "msg": "You have none to sell."}
-	var unit := Shops.sell_price(id)
+	var unit := Shops.sell_price(id, pl.cheat)
 	var got: int = inv.remove(id, n) if src == "bag" else inv.box_remove(id, n)
 	if got < 1:
 		return {"ok": false, "msg": "You have none to sell."}
@@ -510,7 +510,7 @@ func materials() -> Array:
 func materials_gold() -> int:
 	var t := 0
 	for m in materials():
-		t += int(m[2]) * Shops.sell_price(str(m[1]))
+		t += int(m[2]) * Shops.sell_price(str(m[1]), hud.player.cheat)
 	return t
 
 # the pieces you wear that could still use some of the materials a "sell all" would sell: their names (none: nothing to warn about)
@@ -1272,7 +1272,7 @@ func _extras(id: String, e: Dictionary) -> Array:
 	if Items.stack(id) > 1:
 		out.append(["Carries up to %d in one bag slot." % Items.stack(id), Color(0.62, 0.7, 0.85)])
 	if e.src == "shop":
-		out.append(["Sold back here it fetches %d G." % Shops.sell_price(id), Color(0.8, 0.72, 0.5)])
+		out.append(["Sold back here it fetches %d G." % Shops.sell_price(id, hud.player.cheat), Color(0.8, 0.72, 0.5)])
 	elif e.src == "bag" or e.src == "box":
 		if Items.is_gear(id) and Gear.is_start(id):
 			out.append(["A class's starter piece: the shop gives only %d G for it." % Shops.STARTER_SELL, Color(0.8, 0.72, 0.5)])
@@ -1312,7 +1312,7 @@ func _draw_over() -> void:
 	var col := Color(0.95, 0.95, 1.0)
 	if confirm.kind == "sell":
 		var id := str(confirm.id)
-		var g: int = Shops.sell_price(id) * int(confirm.n)
+		var g: int = Shops.sell_price(id, hud.player.cheat) * int(confirm.n)
 		title = "Sell this %s piece?" % str(Items.RARITY_NAMES[Items.rarity(id)]).to_lower() if Items.is_gear(id) else "Sell this %s item?" % str(Items.RARITY_NAMES[Items.rarity(id)]).to_lower()
 		l1 = _fit("%s" % _what(id, int(confirm.n)), 16.0, r.size.x - 40.0 * k, hud.font)
 		l2 = "for %s G. You can buy it back until you leave." % _fmt(g)

@@ -14,6 +14,7 @@ const Monster := preload("res://scripts/monster.gd")
 const Magic := preload("res://scripts/magic.gd")
 const World := preload("res://scripts/world.gd")
 const Tamer := preload("res://scripts/tamer.gd")
+const Cheats := preload("res://scripts/cheats.gd")
 
 const BRASS := Color(0.84, 0.68, 0.34)
 const GOLD := Color(1.0, 0.84, 0.48)
@@ -31,6 +32,7 @@ var rank_ob: OptionButton
 var points_box: SpinBox
 var item_ob: OptionButton
 var count_box: SpinBox
+var cheat_ob: OptionButton
 var god_check: CheckBox
 var overlay_check: CheckBox
 var tier_ob: OptionButton
@@ -58,7 +60,7 @@ func open_panel() -> void:
 func close_panel() -> void:
 	is_open = false
 	visible = false
-	for ob in [class_ob, rank_ob, item_ob, tier_ob, place_ob, kind_ob, quest_ob]:
+	for ob in [cheat_ob, class_ob, rank_ob, item_ob, tier_ob, place_ob, kind_ob, quest_ob]:
 		if ob != null:
 			ob.get_popup().hide()
 
@@ -99,6 +101,14 @@ func act_class(id: String) -> String:
 	pl.equip_class()
 	pl.stats.full()
 	return say("Class: %s." % pl.stats.info().name)
+
+# the cheat skill ("" for none); Second Wind comes unspent
+func act_cheat(id: String) -> String:
+	if id != "" and not Cheats.has(id):
+		return say("No such cheat skill: %s" % id)
+	_pl().cheat = id
+	_pl().cheat_used = false
+	return say("Cheat skill: %s." % (Cheats.info(id).name if id != "" else "none"))
 
 func act_class_level(n: int) -> String:
 	var st = _pl().stats
@@ -451,6 +461,12 @@ func _build() -> void:
 	_btn(h, "Fail quest", func() -> void: act_fail(_picked(quest_ob)))
 	h = _line(right, "Board")
 	_btn(h, "Refresh board", func() -> void: act_refresh())
+	h = _line(right, "Cheat skill")
+	cheat_ob = _option(h, 250.0)
+	_add(cheat_ob, "none", "")
+	for id in Cheats.POOL:
+		_add(cheat_ob, str(Cheats.info(id).name), id)
+	_btn(h, "Set", func() -> void: act_cheat(_picked(cheat_ob)))
 
 	msg_lbl = Label.new()
 	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -472,6 +488,7 @@ func _fill() -> void:
 	level_box.value = st.level
 	gold_box.value = pl.money
 	_select(class_ob, st.cls)
+	_select(cheat_ob, pl.cheat)
 	clv_box.value = maxi(st.class_level(), 1)
 	_select(rank_ob, str(pl.guild.get("rank", "F")) if str(pl.guild.get("rank", "")) != "" else "F")
 	points_box.value = int(pl.guild.get("points", 0))

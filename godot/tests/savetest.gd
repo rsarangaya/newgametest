@@ -130,6 +130,7 @@ func snapshot(p) -> String:
 	for id in p.quests.done:
 		done[id] = int(p.quests.done[id])
 	return JSON.stringify({"lv": s.level, "xp": s.xp, "cls": s.cls, "cl": cl, "money": p.money, "bag": p.inv.to_dict(), "equip": p.eq.to_dict(),
+		"cheat": p.cheat, "cheat_used": p.cheat_used, "nudges": JSON.stringify(p.guild.get("nudges", {})).replace(".0", ""),
 		"active": q, "done": done, "rank": p.guild.get("rank", ""), "points": int(p.guild.get("points", 0)),
 		"partner": [pt.get("kind", ""), int(pt.get("level", 0)), int(pt.get("xp", 0)), int(pt.get("seed", 0))]})
 
@@ -149,7 +150,14 @@ func _run() -> void:
 	# ---- criterion 1: a full character, exported and imported into a fresh game ----
 	var id0 := current_scene.get_instance_id()
 	await click("Start Game")
+	await tap(KEY_ESCAPE)                                  # skip the story (openingtest plays it)
+	await tap(KEY_Y)
+	await tap(KEY_SPACE)
+	await frames(10)
 	var p = main().player
+	check(main().opening == null and p.cheat != "" and not paused, "the story skipped, with a cheat skill")
+	p.cheat = "second_wind"
+	p.cheat_used = true
 	p.stats.level = 12
 	p.stats.xp = 33
 	p.stats.set_class("swordsman")
@@ -161,7 +169,7 @@ func _run() -> void:
 	p.inv.add("potion_hp", 4)
 	p.inv.box_add("rusty_blade", 3)
 	p.player_name = "Tester"
-	p.guild = {"name": "Tester", "rank": "E", "points": 130, "grade": "B", "registered": "2026-01-01", "branch": "Aldwick", "titles": ["Tavern Brawler"], "apt_seed": 77}
+	p.guild = {"name": "Tester", "rank": "E", "points": 130, "grade": "B", "registered": "2026-01-01", "branch": "Aldwick", "titles": ["Tavern Brawler"], "apt_seed": 77, "nudges": {"mage": 1, "thief": -1}}
 	Quests.accept(p, "herbs")
 	p.quests.done["slime_farm"] = 1
 	p.partner_data = {"kind": "wolf", "level": 6, "xp": 12, "hp": 40.0, "seed": 5, "faint": -1.0}
@@ -169,7 +177,7 @@ func _run() -> void:
 	await frames(20)
 	check(SaveGame.save(p), "saved")
 	var want := snapshot(p)
-	check(want.contains("herbs") and want.contains("wolf") and want.contains("potion_hp"), "the character has quests, a partner and a bag")
+	check(want.contains("second_wind") and want.contains("mage") and want.contains("herbs") and want.contains("wolf") and want.contains("potion_hp"), "the character has quests, a partner and a bag")
 	var text := SaveGame.export_text()
 	check(text.begins_with("{\n\t") and JSON.parse_string(text) == JSON.parse_string(FileAccess.get_file_as_string(SaveGame.PATH)), "export text: the save on disk, tab-indented")
 	var re := RegEx.create_from_string("^isekai-save-\\d{4}-\\d{2}-\\d{2}-\\d{4}\\.json$")
@@ -212,7 +220,7 @@ func _run() -> void:
 		"3 MB": JSON.stringify(good) + " ".repeat(3 * 1024 * 1024), "pos NaN": JSON.stringify(good).replace("\"pos\":[", "\"pos\":[NaN,"),
 		"pos infinite": "{\"version\":8,\"level\":1,\"pos\":[1e999,0,0]}"}
 	for c in [["version", SaveGame.VERSION + 1], ["version", "8"], ["version", 0], ["version", 2.5], ["class", "pirate"], ["level", -3], ["level", 1000],
-			["money", "lots"], ["money", -1], ["money", 2e9], ["pos", [1, 2]], ["pos", [1, 2, "3"]], ["base", [1]], ["class_levels", {"tamer": 3}], ["quests", 5]]:
+			["money", "lots"], ["money", -1], ["money", 2e9], ["pos", [1, 2]], ["pos", [1, 2, "3"]], ["base", [1]], ["class_levels", {"tamer": 3}], ["quests", 5], ["cheat", 5], ["cheat_used", "yes"], ["guild", {"nudges": {"mage": "up"}}], ["guild", {"nudges": [1]}]]:
 		var d: Dictionary = good.duplicate(true)
 		d[c[0]] = c[1]
 		bad["%s = %s" % [c[0], str(c[1])]] = JSON.stringify(d)
@@ -272,6 +280,14 @@ func _run() -> void:
 	check(SaveGame.import_text(JSON.stringify(v7)) == "" and SaveGame.load_into(p), "a version 7 save passes and loads")
 	await frames(20)
 	check(p.stats.cls == "tamer" and p.money == 4444 and p.inv.count("potion_hp") == 4 and p.partner_data.is_empty(), "version 7: the character, no partner")
+	v7.erase("cheat")
+	v7.erase("cheat_used")
+	v7.guild.erase("nudges")
+	check(SaveGame.import_text(JSON.stringify(v7)) == "" and SaveGame.load_into(p), "a version 7 save without the new keys loads")
+	check(p.cheat == "" and not p.cheat_used and not p.guild.has("nudges"), "no cheat skill, no nudges")
+	var odd: Dictionary = good.duplicate(true)
+	odd.cheat = "time_stop"
+	check(SaveGame.import_text(JSON.stringify(odd)) == "" and SaveGame.load_into(p) and p.cheat == "", "an unknown skill loads as none")
 
 	# ---- criterion 4: the backups ----
 	wipe_backups()

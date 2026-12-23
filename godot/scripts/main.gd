@@ -22,6 +22,7 @@ const POST := preload("res://shaders/post.gdshader")
 const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Menu := preload("res://scripts/menu.gd")
+const Opening := preload("res://scripts/opening.gd")
 const Interior := preload("res://scripts/interior.gd")
 const World := preload("res://scripts/world.gd")
 const Loot := preload("res://scripts/loot.gd")
@@ -37,6 +38,8 @@ var hud_node: CanvasLayer
 var cam_node: Node3D
 var people_list: Array = []
 var post: ShaderMaterial
+var post_rect: ColorRect
+var opening: CanvasLayer                  # the new game's story while it runs (opening.gd), else null
 var sun: DirectionalLight3D
 var level_node: Node3D
 var sfx_node: Node
@@ -90,6 +93,7 @@ func _ready() -> void:
 	post = ShaderMaterial.new()
 	post.shader = POST
 	rect.material = post
+	post_rect = rect
 	layer.add_child(rect)
 	var people: Array = []
 	for k in NPCS.size():
@@ -162,7 +166,9 @@ func _ready() -> void:
 	var skip := DisplayServer.get_name() == "headless" or (Engine.has_meta("no_capture") and not Engine.has_meta("show_title")) or _debug_query()
 	if boot == "load":
 		SaveGame.load_into(player)
-	if skip or boot != "title":
+	if boot == "new" or (skip and boot != "load" and Engine.has_meta("opening")):      # a new character: the story first (tests ask for it)
+		_start_opening.call_deferred()
+	elif skip or boot != "title":
 		_begin.call_deferred()
 	else:
 		_set_menu("title")
@@ -290,11 +296,23 @@ func start_game(load: bool) -> void:
 	if not started:                              # fresh world behind the title: just go
 		if load:
 			SaveGame.load_into(player)
-		_begin()
+			_begin()
+		else:
+			_start_opening()
 		return
 	Engine.set_meta("boot", "load" if load else "new")
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+# the story before a new game (opening.gd): the tree is paused under it, so the player is frozen, no window key works and there is no save;
+# it ends in _begin()
+func _start_opening() -> void:
+	_set_menu("")
+	get_tree().paused = true
+	hud_node.visible = false
+	opening = Opening.new()
+	opening.main = self
+	add_child(opening)
 
 func pause() -> void:
 	Engine.time_scale = 1.0                              # never pause in the middle of a hit-stop

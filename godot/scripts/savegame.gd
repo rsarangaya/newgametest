@@ -10,6 +10,7 @@ const Items := preload("res://scripts/items.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const Stats := preload("res://scripts/stats.gd")
 const Quests := preload("res://scripts/quests.gd")
+const Cheats := preload("res://scripts/cheats.gd")
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -37,6 +38,7 @@ static func save(player) -> bool:
 		"name": player.player_name, "guild": player.guild, "fog": MapDraw.fog_pack(player.fog),
 		"bag": player.inv.to_dict(), "quick": player.quick, "equip": player.eq.to_dict(),
 		"partner": player.partner_snapshot(), "quests": player.quests,
+		"cheat": player.cheat, "cheat_used": player.cheat_used,
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
@@ -92,6 +94,9 @@ static func load_into(player) -> bool:
 	s.mp = minf(float(d.get("mp", s.max_mp())), s.max_mp())
 	s.sp = minf(float(d.get("sp", s.max_sp())), s.max_sp())
 	player.money = int(d.get("money", 0))
+	var ch := str(d.get("cheat", ""))                               # an older save has no cheat skill (nor an unknown one)
+	player.cheat = ch if Cheats.has(ch) else ""
+	player.cheat_used = bool(d.get("cheat_used", false))
 	player.player_name = str(d.get("name", ""))
 	var g = d.get("guild", {})
 	player.guild = g if g is Dictionary else {}
@@ -252,9 +257,11 @@ static func _check(d: Dictionary, ver: int) -> String:
 		return "level"
 	if d.has("money") and (d.money < 0 or d.money > 1e9):
 		return "money"
-	for k in ["class", "name", "fog", "quick", "time"]:
+	for k in ["class", "name", "fog", "quick", "time", "cheat"]:
 		if d.has(k) and not (d[k] is String):
 			return k
+	if d.has("cheat_used") and not (d.cheat_used is bool):
+		return "cheat_used"
 	if d.has("class"):
 		var cls: String = d["class"]
 		if ver < 4:
@@ -312,6 +319,8 @@ static func _guild_ok(g: Dictionary) -> bool:
 	for k in ["points", "apt_seed"]:
 		if g.has(k) and not _number(g[k]):
 			return false
+	if g.has("nudges") and not (g.nudges is Dictionary and _all_numbers(g.nudges)):
+		return false
 	if g.has("apt"):
 		if not (g.apt is Dictionary):
 			return false

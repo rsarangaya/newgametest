@@ -772,6 +772,7 @@ func _rest(s: Node3D) -> void:
 	tw.tween_callback(func():
 		player.money -= REST_COST
 		player.stats.full()
+		player.cheat_used = false                                # Second Wind is back
 		Quests.refresh(player)                                   # a night's rest: new contracts on the guild board (before the save, so it keeps them)
 		var ok: bool = SaveGame.save(player)
 		player.system("Rested at The Sleeping Slime (-%d gold): HP and MP restored" % REST_COST)

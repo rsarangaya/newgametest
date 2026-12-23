@@ -25,6 +25,8 @@ const DebugView := preload("res://scripts/debugview.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Items := preload("res://scripts/items.gd")
 const Guild := preload("res://scripts/guild.gd")
+const Cheats := preload("res://scripts/cheats.gd")
+const Loot := preload("res://scripts/loot.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
 const Settings := preload("res://scripts/settings.gd")
@@ -144,6 +146,7 @@ const RANK_COLORS := {"F": Color(0.55, 0.45, 0.35), "E": Color(0.35, 0.7, 0.35),
 	"B": Color(0.82, 0.86, 0.92), "A": Color(1.0, 0.8, 0.25), "S": Color(0.95, 0.4, 0.2)}
 var target_shown := false                 # the target frame is on screen
 var target_rect := Rect2()
+var appraisal_text := ""                  # Appraisal+ (cheat skill): the lines under the target frame ("" without it)
 var tame_pct := -1                        # Tame's chance on the monster you look at, in percent (-1: nothing to show); worked out 4 times a second
 var tame_rect := Rect2()
 var tame_t := 0.0
@@ -944,6 +947,8 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 	var tsig = 0
 	if t != null:
 		tsig = [t.get_instance_id(), t.stats.level, str(t.kind), t.spec.get("big", false)]
+		if player.cheat == "appraisal":
+			tsig.append(int(ceilf(t.stats.hp)))
 	var pv: Dictionary = player.partner_view()                        # the partner frame: what it shows (the bar is on ui_bars)
 	var psig = 0
 	if not pv.is_empty():
@@ -1108,6 +1113,7 @@ func _draw_target(vs: Vector2) -> void:
 	if t == null:
 		target_name = ""
 		target_rect = Rect2()
+		appraisal_text = ""
 		return
 	var w := (340.0 if t.spec.has("name") else 280.0) * u              # a named monster (Brann) has a longer name and his rank
 	var r := Rect2(vs.x * 0.5 - w * 0.5, 14.0 * u, w, 50.0 * u)
@@ -1117,6 +1123,38 @@ func _draw_target(vs: Vector2) -> void:
 	target_name = str(t.spec.get("name", str(t.kind).capitalize()))             # a named monster (Brann) shows his name and rank
 	_t(Vector2(r.position.x + 12.0 * u, r.position.y + 22.0 * u), target_name + ("  (boss)" if big else ""), 15.0 * u, Color(1, 0.93, 0.85), font_head, HORIZONTAL_ALIGNMENT_LEFT, w * 0.65)
 	_t(Vector2(r.position.x + 12.0 * u, r.position.y + 22.0 * u), "Lv %d%s" % [t.stats.level, (" (Rank %s)" % t.spec.rank) if t.spec.has("rank") else ""], 14.0 * u, Color(1.0, 0.8, 0.5), font, HORIZONTAL_ALIGNMENT_RIGHT, w - 24.0 * u)
+	appraisal_text = ""
+	if player.cheat == "appraisal":
+		_draw_appraisal(t, r)
+
+# what a kill of this kind may leave (loot.gd's tables; the stone by its level)
+func _drop_names(t) -> String:
+	var out: Array = []
+	for e in Loot.TABLES.get(t.kind, []):
+		var id: String = Items.stone_for(t.stats.level) if e[0] == "stone" else str(e[0])
+		out.append(Items.item_name(id))
+	if Loot.GEAR.has(t.kind):
+		out.append("a piece of gear")
+	return "nothing" if out.is_empty() else ", ".join(PackedStringArray(out))
+
+# Appraisal+: level, exact HP and the possible drops, wrapped in a panel joined under the target frame
+func _draw_appraisal(t, r: Rect2) -> void:
+	var lines: Array = ["Appraisal: Lv %d   HP %d / %d" % [t.stats.level, int(ceilf(t.stats.hp)), int(t.stats.max_hp())]]
+	var cur := "Drops:"
+	for word in _drop_names(t).split(" "):
+		var next := cur + " " + word
+		if font.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(13.0 * u))).x > r.size.x - 24.0 * u:
+			lines.append(cur)
+			cur = word
+		else:
+			cur = next
+	lines.append(cur)
+	appraisal_text = "\n".join(PackedStringArray(lines))
+	var a := Rect2(r.position.x, r.end.y + 3.0 * u, r.size.x, (lines.size() * 17.0 + 10.0) * u)
+	_panel(a, Color(1.0, 0.84, 0.48, 0.55))
+	for i in lines.size():
+		_t(Vector2(a.position.x + 12.0 * u, a.position.y + (18.0 + i * 17.0) * u), lines[i], 13.0 * u, Color(1.0, 0.93, 0.75), font)
+	target_rect = r.merge(a)                       # the messages and the tame chance keep clear of both
 
 # a Tamer with Tame on the bar sees the chance on the monster locked or under the crosshair, when it could be tamed from here
 func _tame_update(dt: float) -> void:
@@ -1518,7 +1556,7 @@ func _feed(dt: float, vs: Vector2) -> void:
 			(it[0] as Control).queue_free()
 			feed_items.remove_at(i)
 	feed.reset_size()
-	feed.position = Vector2(vs.x * 0.5 - feed.size.x * 0.5, (14.0 + (58.0 if target_shown else 0.0)) * u)
+	feed.position = Vector2(vs.x * 0.5 - feed.size.x * 0.5, target_rect.end.y + 8.0 * u if target_shown else 14.0 * u)
 
 # which quest a "Quest updated: <title> (n/m)" message is about ("" for every other message)
 func _feed_key(text: String) -> String:
@@ -1796,6 +1834,9 @@ func _update_status() -> void:
 	var titles = gd.get("titles", [])
 	if titles is Array and not (titles as Array).is_empty():           # a title earned in play (bully.gd: Tavern Brawler)
 		card_line += "Title: %s\n" % ", ".join(PackedStringArray(titles))
+	if Cheats.has(player.cheat):                                     # the goddess's skill and what it does
+		var ci2: Dictionary = Cheats.info(player.cheat)
+		card_line += "Cheat skill: %s%s\n%s\n" % [ci2.name, " (spent until you rest)" if player.cheat == "second_wind" and player.cheat_used else "", ci2.effect]
 	var gl := ""                                                    # what the gear adds, when it adds anything
 	var gparts: Array = []
 	for e in [["attack", st.weapon_atk], ["magic", st.gear_matk], ["defence", st.armor], ["magic defence", st.gear_mdef]]:

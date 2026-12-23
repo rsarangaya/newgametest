@@ -520,7 +520,7 @@ func _touch() -> void:
 	if not player.guild.has("apt_seed"):               # one roll per character: a re-touch, a re-read or a reload gives the same grades
 		player.guild["apt_seed"] = randi()
 	if player.guild.get("apt", {}).is_empty():           # (an old card that already has its grades keeps them)
-		player.guild["apt"] = Classes.aptitude(int(player.guild.apt_seed))
+		player.guild["apt"] = Classes.aptitude(int(player.guild.apt_seed), player.guild.get("nudges", {}))     # the goddess's questions (opening.gd)
 	apt = player.guild.apt
 	var to: Vector3 = crystal.global_position - player.global_position
 	player.yaw = atan2(-to.x, -to.z)

@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.6a Earth and the goddess: in progress (builder).** Spec in PLANS.md M4.6a. Then M4.6b, e, c, d.
+**M4.6b Arrival, status and skills: not started.** Next: `/milestone-start M4.6b` (order b, e, c, d).
 
 ## Most recent approved milestone
 
-M4.5ub Debug mode (Opus QA approved 2026-12-23 first time; all suites pass except the known 120 Hz whiptest check).
+M4.6a Earth and the goddess (Opus QA approved 2026-12-23 first time; all suites pass except the known 120 Hz whiptest check).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -29,6 +29,7 @@ M4.5ub Debug mode (Opus QA approved 2026-12-23 first time; all suites pass excep
 - **Taming chance (M4.5t, 2026-12-23):** Tame rolls once at the end of the cast (`tamer.gd chance()`: HP and level gap, 1 to 90%), the HUD shows the same percent; a failure costs the MP and angers the monster; people, bosses and contract targets are refused. **First upgrade at class level 15, masters at 30** (M4.5v).
 - **Save export/import (M4.5ua, 2026-12-23):** Export Save / Import Save in the title and pause menus (web: download and file picker; desktop: native dialogs); `SaveGame.validate` refuses broken, newer or wrongly typed files with a reason; a question before replacing; the old save kept as `save-backup-<time>.json` (newest 5) next to the save (savetest, saveshots).
 - **Debug mode (M4.5ub, 2026-12-23):** Options > "Debug mode" (settings.cfg, off by default, never in the save); F7 (rebindable `debug`) opens `debugview.gd`: level, gold, class, class level, rank, points, give item, full heal, god mode, teleport, finish/fail quest, refresh board, spawn monster, spell tier, a status overlay; "DEBUG" mark by the minimap (debugtest, debugshots).
+- **Opening (M4.6a, 2026-12-23):** Start Game plays the bedroom and the truck, then the goddess void (`opening.gd`, own World3D in a SubViewport, tree paused under it): a cheat menu where every pick fails with a joke, a random cheat skill from `cheats.gd` (Appraisal+, Lucky Star, Second Wind, Beast Affinity, Haggler, Green Thumb, one effect each), three goddess questions nudging the crystal (`guild.nudges` -> `Classes.aptitude`); Esc asks to skip; Load, Import and old saves never play it (openingtest, cheattest, openingshots).
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
@@ -40,7 +41,7 @@ M4.5ub Debug mode (Opus QA approved 2026-12-23 first time; all suites pass excep
 - Cave: terrain has a hole at the mouth (world.gd cave_pit/cave_hole, a concave collision patch in level.gd); open state derived from quests (main.gd _sync_cave; a close waits until the player is outside). CAMPS entries: kind, centre, count, then optional floor y (null = ground), gate ("cave" / "den", main.gd `_camp_open`), spawn ring. The feed is held (hidden, timers frozen) while the guild desk is open.
 - Generated contracts: `Quests.GEN` registry rebuilt from recipes in `quests.contracts` / `quests.world` (optional keys with `serial`, `refresh_t`); ids `c_<n>` / `w_<n>`; `Quests.listing()` drives the board, `board()` still returns takeable ids. Bounty and exam monsters spawn from quest state (`main.gd _sync_bounties`, def key `spawn`).
 - M4.5b: objective types `escort` and `clue` (progress int is a bitmask: `Quests.mask`), `Quests.fail`, `Quests.live` (tracker line and mark, not saved); monster `prey` (ambushers), `qkind`, `yield_pays`, `hand`; wanted camps and culprits spawn from quest state (`main.gd _sync_foes`). A new monster kind needs a loot.gd table.
-- Save format version 8 (export/import: `savegame.gd` validate, import_text, backups; savetest is in `--all`); newer keys (`spent`, `respecs`, `quests`, `guild.titles`, `guild.bully`) are optional. Titles carry no bonus yet.
+- Save format version 8 (export/import: `savegame.gd` validate, import_text, backups; savetest is in `--all`); newer keys (`spent`, `respecs`, `quests`, `guild.titles`, `guild.bully`, `cheat`, `cheat_used`, `guild.nudges`) are optional. Titles carry no bonus yet.
 
 ## Known bugs and limitations
 
@@ -54,6 +55,7 @@ M4.5ub Debug mode (Opus QA approved 2026-12-23 first time; all suites pass excep
 - M4.5a: bounty and Ashen Alpha balance not hand-played; the exam's "alone" rule is not enforced; bounty sites can sit among trees and named monsters look small from the game camera (polish); world entries sort in data order; boardshots not re-shot after the last giver-wording fix.
 - M4.5b: ambush and bandit balance not hand-played, web build not play-tested; camp monsters ignore the escort client; yielding leaders stand rather than kneel, damage numbers cover the "Look out!" bubble (polish); after a reload with one Ferry brother beaten, Cob is always the one left.
 - M4.5ua: the web picker was checked live (opens with user activation, a newer-version file is refused); the web download and the native Windows dialogs were not opened; validation checks types, not meaning (unknown ids drop on load as before).
+- M4.6a: web build, sounds and comedic timing not checked; the goddess is a townsperson model (folk_baker) with a primitive gown and specks at the cuffs, the dialogue box covers her lower body, the bedroom player sits off the chair back, the "Esc: skip" label looks double-outlined (visual polish); the nudges are class ids until M4.6e maps them to skills; smith upgrades are not haggled; Second Wind gives no i-frames; the status window still says Wanderer (M4.6e).
 - M4.5ub: F7 not tried in the web build (browsers use F7 for caret browsing; rebindable); drop-downs and number boxes not clicked or typed in by real input; god mode costs no stamina but a dodge or attack still needs stamina on the bar to start; the item list reaches the bottom edge at 1080p (it scrolls).
 - whiptest fails two checks when the screen runs at 120 Hz (lash pull 1.9 m, whip 93% of the dagger) and passes with `--max-fps 60`: attack timing depends slightly on frame rate. Give tools/test.sh `--max-fps 60` for it, and look at the cause.
 - The class trial yeti needs about 42 blows from an archer, acolyte, thief or tamer of level 15 who spent no stat points (4 to 7 with points spent).
@@ -75,7 +77,7 @@ M4.5ub Debug mode (Opus QA approved 2026-12-23 first time; all suites pass excep
 
 ## Outstanding tasks
 
-1. M4.6 (the opening and tutorial).
+1. M4.6b, then M4.6e, c, d (the opening and tutorial).
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

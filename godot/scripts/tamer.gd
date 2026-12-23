@@ -9,6 +9,7 @@ const SFX := preload("res://scripts/spellfx.gd")
 const World := preload("res://scripts/world.gd")
 const Stats := preload("res://scripts/stats.gd")
 const Arts := preload("res://scripts/arts.gd")
+const Cheats := preload("res://scripts/cheats.gd")
 
 const TAME_RANGE := 7.0              # m from you to the monster Tame is cast on
 # the chance (DESIGN.md "Taming chance"): HP shapes it, levels scale it, it is never certain
@@ -71,7 +72,8 @@ static func chance(hp_frac: float, level_gap: int, elite: bool) -> float:
 	return clampf(snappedf(c, 0.01), CHANCE_MIN, CHANCE_MAX)
 
 static func chance_for(p, m) -> float:
-	return chance(m.stats.hp / maxf(m.stats.max_hp(), 1.0), int(m.stats.level) - p.stats.level, bool(m.spec.get("elite", false)))
+	var c := chance(m.stats.hp / maxf(m.stats.max_hp(), 1.0), int(m.stats.level) - p.stats.level, bool(m.spec.get("elite", false)))
+	return minf(c + Cheats.num(p.cheat, "tame", 0.0), CHANCE_MAX)                       # Beast Affinity (cheat skill)
 
 # one roll against a chance, with the player's random source
 static func roll_ok(p, c: float) -> bool:

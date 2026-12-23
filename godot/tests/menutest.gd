@@ -100,7 +100,12 @@ func _run() -> void:
 	check(main().menu.current == "title", "Back returns to the title")
 	# start, walk with the new key
 	await click("Start Game")
-	check(not paused and main().menu.current == "", "Start Game unpauses")
+	check(main().opening != null and paused and main().menu.current == "", "Start Game begins the story")
+	await tap(KEY_ESCAPE)                                  # skip it (openingtest plays it through)
+	await tap(KEY_Y)
+	await click_at(main().opening.card_btn.get_global_rect().get_center())
+	await wait(0.6)
+	check(not paused and main().menu.current == "" and main().opening == null, "Start Game unpauses")
 	var p = main().player
 	var z0: float = p.global_position.z
 	key(KEY_K, true)

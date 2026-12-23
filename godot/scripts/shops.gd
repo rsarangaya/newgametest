@@ -11,6 +11,7 @@ const Items := preload("res://scripts/items.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Classes := preload("res://scripts/classes.gd")
 const Upgrades := preload("res://scripts/upgrades.gd")
+const Cheats := preload("res://scripts/cheats.gd")
 
 const SELL_USABLE := 0.4              # a usable item sells for this share of its value
 const GEAR_BUY := Gear.BUY_MULT       # a piece of gear costs this many times its value
@@ -145,11 +146,15 @@ static func unserved(shop_ids: Array) -> Array:
 
 # ---------- prices ----------
 
-static func buy_price(id: String) -> int:
+# `cheat` is the customer's (Haggler); the smith's upgrade costs do not haggle
+static func buy_price(id: String, cheat := "") -> int:
 	var v := maxi(Items.value(id), 1)
 	if Items.is_gear(id):
-		return v * GEAR_BUY
-	return v
+		v *= GEAR_BUY
+	return _haggle(v, cheat, "buy")
+
+static func _haggle(v: int, cheat: String, key: String) -> int:
+	return v if cheat == "" else maxi(roundi(v * Cheats.num(cheat, key, 1.0)), 1)
 
 static func can_sell_kind(kind: String) -> bool:
 	return kind != "key"
@@ -157,21 +162,21 @@ static func can_sell_kind(kind: String) -> bool:
 static func can_sell(id: String) -> bool:
 	return Items.has(id) and can_sell_kind(Items.kind(id))
 
-static func sell_price(id: String) -> int:
+static func sell_price(id: String, cheat := "") -> int:
 	if not can_sell(id):
 		return 0
 	var v := maxi(Items.value(id), 1)
 	if Items.is_gear(id):
-		return STARTER_SELL if Gear.is_start(id) else v
+		return _haggle(STARTER_SELL if Gear.is_start(id) else v, cheat, "sell")
 	if Items.kind(id) == "consumable":
-		return maxi(int(round(float(v) * SELL_USABLE)), 1)
-	return v
+		return _haggle(maxi(int(round(float(v) * SELL_USABLE)), 1), cheat, "sell")
+	return _haggle(v, cheat, "sell")
 
 # the text a bag or window shows for what an item fetches (the one place that words it)
-static func sell_text(id: String, each := false) -> String:
+static func sell_text(id: String, each := false, cheat := "") -> String:
 	if not can_sell(id):
 		return "Cannot be sold"
-	return "Sells for %d G%s" % [sell_price(id), " each" if each else ""]
+	return "Sells for %d G%s" % [sell_price(id, cheat), " each" if each else ""]
 
 # the name of another shop that has something for this class (or "" if none)
 static func shop_for_class(cls: String, not_id: String) -> String:

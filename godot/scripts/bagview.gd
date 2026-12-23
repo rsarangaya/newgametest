@@ -848,7 +848,7 @@ func _draw_detail() -> void:
 			var eff := str(Items.info(id).get("effect", ""))
 			if eff != "":
 				_t(self, d.position + Vector2(104.0, 143.0) * k, eff, 14.0, Color(0.55, 0.95, 0.6), hud.font)
-			_t(self, d.position + Vector2(104.0, 143.0) * k, Shops.sell_text(id, true), 14.0, Color(1.0, 0.86, 0.4), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 460.0 * k)
+			_t(self, d.position + Vector2(104.0, 143.0) * k, Shops.sell_text(id, true, hud.player.cheat), 14.0, Color(1.0, 0.86, 0.4), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 460.0 * k)
 	var moving := "To the bag" if s.src == "box" else "To the Item Box"
 	var use_txt := "Use"
 	if s.id != "" and Items.is_gear(s.id):
@@ -872,7 +872,7 @@ func _draw_gear_detail(d: Rect2, s: Dictionary) -> void:
 	var where := "Worn" if s.src == "eq" else ("In the bag" if s.src == "bag" else "In the Item Box")
 	var meta := "%s  ·  %s  ·  " % [Items.RARITY_NAMES[Items.rarity(id)], Gear.type_text(id).replace("  ·  ", ", ")]
 	_t(self, d.position + Vector2(104.0, 56.0) * k, meta + where, 14.0, Color(0.7, 0.86, 1.0), hud.font)
-	_t(self, d.position + Vector2(104.0, 34.0) * k, Shops.sell_text(id), 14.0, Color(1.0, 0.86, 0.4), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 460.0 * k)
+	_t(self, d.position + Vector2(104.0, 34.0) * k, Shops.sell_text(id, false, hud.player.cheat), 14.0, Color(1.0, 0.86, 0.4), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 460.0 * k)
 	var y := 76.0
 	for ln in _wrap(str(Items.info(id).desc), 14.0, 470.0 * k, hud.font).slice(0, 1):
 		_t(self, d.position + Vector2(104.0, y) * k, ln, 14.0, Color(0.92, 0.94, 1.0), hud.font)
@@ -988,7 +988,7 @@ func _tooltip(c: CanvasItem, id: String, worn := false) -> void:
 	var eff := str(info.get("effect", ""))
 	if eff != "":
 		rows.append({"t": eff, "col": Color(0.55, 0.95, 0.6), "fs": 13.0, "gap": 2.0})
-	rows.append({"t": Shops.sell_text(id, true), "col": Color(1.0, 0.86, 0.4), "fs": 13.0, "gap": 3.0})
+	rows.append({"t": Shops.sell_text(id, true, hud.player.cheat), "col": Color(1.0, 0.86, 0.4), "fs": 13.0, "gap": 3.0})
 	_tip(c, rows, Items.rarity_col(id))
 
 # gear: name, type, level (red when you are too low), class note, each stat with how it compares with what you wear (green better, red worse)
@@ -1033,5 +1033,5 @@ func gear_rows(id: String, worn := false, with_value := true, wrap_w := 250.0) -
 		if old != "" and old != id:
 			rows.append({"t": "Replaces: %s" % Items.item_name(old), "col": Color(0.62, 0.7, 0.85), "fs": 12.0, "gap": 3.0})
 	if with_value:
-		rows.append({"t": Shops.sell_text(id), "col": Color(1.0, 0.86, 0.4), "fs": 13.0, "gap": 3.0})
+		rows.append({"t": Shops.sell_text(id, false, hud.player.cheat), "col": Color(1.0, 0.86, 0.4), "fs": 13.0, "gap": 3.0})
 	return rows

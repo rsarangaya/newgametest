@@ -11,6 +11,7 @@ const World := preload("res://scripts/world.gd")
 const FX := preload("res://scripts/fx.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Gear := preload("res://scripts/gear.gd")
+const Cheats := preload("res://scripts/cheats.gd")
 
 const MAX_PICKUPS := 40
 const LIFE := 240.0                      # seconds on the ground
@@ -70,17 +71,17 @@ var _beam: Mesh
 var _mats := {}                          # item colour -> [gem material, glow material, beam material]
 
 # what a monster of this kind and level leaves: [[item id, count], ...] (the rng makes it repeatable)
-static func roll(kind: String, level: int, rng: RandomNumberGenerator) -> Array:
+static func roll(kind: String, level: int, rng: RandomNumberGenerator, mult := 1.0) -> Array:
 	var out: Array = []
 	for e in TABLES.get(kind, []):
-		if rng.randf() < float(e[1]):
+		if rng.randf() < float(e[1]) * mult:
 			var id: String = Items.stone_for(level) if e[0] == "stone" else str(e[0])
 			out.append([id, rng.randi_range(int(e[2]), int(e[3]))])
 	return out
 
 # the piece of gear a monster of this kind and level leaves, or "" (its own roll, so the material tables above stay as they were)
-static func gear_roll(kind: String, level: int, rng: RandomNumberGenerator) -> String:
-	if not GEAR.has(kind) or rng.randf() >= float(GEAR[kind][0]):
+static func gear_roll(kind: String, level: int, rng: RandomNumberGenerator, mult := 1.0) -> String:
+	if not GEAR.has(kind) or rng.randf() >= float(GEAR[kind][0]) * mult:
 		return ""
 	var pool: Array = Gear.pool(GEAR[kind][1], level)
 	if pool.is_empty():
@@ -99,8 +100,9 @@ static func gear_roll(kind: String, level: int, rng: RandomNumberGenerator) -> S
 # the monster died at `at`: roll its table and put what it left on the ground round that spot
 func drop(kind: String, at: Vector3, level: int, rng: RandomNumberGenerator) -> Array:
 	var made: Array = []
-	var items := roll(kind, level, rng)
-	var g := gear_roll(kind, level, rng)
+	var mult := Cheats.num(player.cheat, "drop_mult", 1.0) if player != null else 1.0      # Lucky Star
+	var items := roll(kind, level, rng, mult)
+	var g := gear_roll(kind, level, rng, mult)
 	if g != "":
 		items.append([g, 1])
 	for i in items.size():

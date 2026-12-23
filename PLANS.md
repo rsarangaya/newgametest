@@ -345,7 +345,7 @@ Design: DESIGN.md "Opening and tutorial", "Class quests" (goddess questions). Ne
 - **M4.6d Shopping, board, ambush, end:** guided buying and equipping of a dagger only at the smithy, a potion at Aldwick Goods, the board with NPCs browsing, the forced Herb Gathering job, the slime ambush with combat hints, the potion hint, the tutorial-end message. The existing opening-chapter jobs follow on the board.
 Criteria for each: a new character plays it through with real key input in a test; every hint appears and clears at the right moment; no step can be skipped into a stuck state (closing a window early, walking away, dying); screenshots at 1280x720 and 1920x1080.
 
-#### M4.6a Earth and the goddess: in progress (builder)
+#### M4.6a Earth and the goddess: done 2026-12-23, approved
 
 Size: Milestone (new system, new save keys, about 10 files). VERSION stays 8 (optional keys only).
 Files: new `opening.gd` (the cutscene director and its two sets), new `cheats.gd` (data: the pool, pure), `main.gd` (Start Game runs the opening, then `_begin`), `player.gd` (`cheat`, `cheat_used`; Second Wind, Lucky Star crit), `savegame.gd` (save/load/validate the new keys), `guild.gd` `_touch` (pass the nudges to `Classes.aptitude`), `shops.gd` (Haggler), `loot.gd` (Lucky Star), `tamer.gd` (Beast Affinity), `farm.gd` (Green Thumb), `hud.gd` (Appraisal+ target line; status window cheat line), `interior.gd _rest` (Second Wind refills), `debugview.gd` (set the cheat skill), `menutest.gd` (Start Game now plays the opening), new `tests/openingtest.gd`, `tests/cheattest.gd`, `tests/openingshots.gd`; `tools/test.sh` adds the two suites to `--all`.

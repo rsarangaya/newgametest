@@ -85,6 +85,7 @@ const Equipment := preload("res://scripts/equipment.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Quests := preload("res://scripts/quests.gd")
+const Cheats := preload("res://scripts/cheats.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
@@ -102,6 +103,8 @@ var outside_yaw := 0.0
 var sys_queue: Array = []              # system messages ("Class acquired: Warrior") for the HUD's feed
 var inv := Inventory.new()             # the bag and the Item Box (inventory.gd); saved
 var quick := ""                        # the consumable on the quick-use key (an item id)
+var cheat := ""                        # the goddess's random skill (cheats.gd), "" for none; saved
+var cheat_used := false                # Second Wind spent until the next rest or respawn; saved
 var quests := Quests.blank()           # the quest log (quests.gd); saved
 var quest_rev := 0                     # counts changes to it (the HUD tracker and the quest window redraw on it)
 var quest_t := 0.0                     # seconds to the next check of the places and the bag
@@ -242,6 +245,7 @@ func respawn() -> void:
 	if stats:
 		stats.full()
 	dead_t = -1.0
+	cheat_used = false                         # Second Wind is back
 	brawl = false
 	brawl_down = false
 	atk_t = -1.0
@@ -558,7 +562,8 @@ func _after_move(vy0: float, ch: bool) -> void:
 					hp = 1.0
 				if hp <= 0.0:
 					_die()
-					return
+					if dead_t >= 0.0:
+						return
 			if ch and hspeed() > SLIDE_MIN - 1.0:
 				_start_slide()
 			else:
@@ -594,8 +599,19 @@ func _act(a: String) -> void:
 	action = a
 	action_id += 1
 
+# Second Wind (the cheat skill): once per rest, a killing blow leaves 1 HP instead
+func _second_wind() -> bool:
+	if cheat != "second_wind" or cheat_used:
+		return false
+	cheat_used = true
+	stats.hp = 1.0
+	system("Second Wind! You cling on at 1 HP (again after a rest)")
+	FX.popup(get_parent(), global_position + Vector3.UP * 2.1, "SECOND WIND", Color(0.6, 1.0, 0.7), 1.4)
+	_snd("blessing", -4.0)
+	return true
+
 func _die() -> void:
-	if dead_t >= 0.0:
+	if dead_t >= 0.0 or _second_wind():
 		return
 	stats.hp = 0.0
 	dead_t = 0.0
@@ -2178,6 +2194,13 @@ func _whip_strike() -> void:
 	elif hits == 0:
 		FX.flash(get_parent(), tip, Color(1.0, 0.95, 0.8), 0.35, 0.08)
 
+# Lucky Star (the cheat skill): a blow that did not crit has a small extra chance to, for 1.5x. Returns [damage, crit]. Without the
+# skill no random number is drawn.
+func lucky_crit(dmg: float, crit: bool) -> Array:
+	if cheat == "lucky" and not crit and randf() < Cheats.num(cheat, "crit", 0.0):
+		return [dmg * Cheats.num(cheat, "crit_mult", 1.0), true]
+	return [dmg, crit]
+
 # one blow landing on a monster: damage (a counter crits), knockback and launch, sparks, sound, hit-stop and shake
 func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", crit_bonus := 0.0) -> void:
 	var counter := counter_t > 0.0
@@ -2187,6 +2210,9 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", cri
 	var dmg: float = r[0] * (1.6 if sure and not r[1] else 1.0)
 	if counter:
 		counter_t = 0.0
+	var lc := lucky_crit(dmg, crit)
+	dmg = lc[0]
+	crit = lc[1]
 	m.take_hit(round(dmg), crit, global_position, type, push, lift)
 	last_hit = m
 	last_hit_t = Time.get_ticks_msec() * 0.001
