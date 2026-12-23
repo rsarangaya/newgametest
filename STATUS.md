@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5t Taming chance: not started (`/quickfix`).** Before it: the Backstab stuck-pose quickfix (Outstanding tasks). Then M4.5u, then M4.6.
+**M4.5t Taming chance: not started (`/quickfix`).** Then M4.5u, then M4.6.
 
 ## Most recent approved milestone
 
@@ -25,6 +25,7 @@ M4.5b Escorts, wanted bandits and investigations (Opus QA approved 2026-12-23 af
 - **Tavern bully (M4.4b):** Brann the Boulder (rank D, `bully.gd`, monster kind `bully` on a folk model) calls out a rank F newcomer in The Sleeping Slime; talk twice -> a non-lethal brawl outside (`player.brawl` floors HP at 1; he yields at 0 HP; 20 m ring forfeit; doors shut meanwhile); a win gives the title "Tavern Brawler" (`guild.titles`, on the card and status window), 80 XP and a friend; at E+ he grumbles.
 - **Live board (M4.5a):** `contracts.gd` (data) generates hunts, gathering, deliveries and named-monster bounties (Greyfang, King Wobble, Skrag One-Ear, Old Rattlebones) plus never-takeable world entries; refreshed on inn rest and every 20 min of play; the board lists every entry with a state (yours, available, above, locked with reason, taken by a party); below-rank jobs pay half points; `exam_d` (the Ashen Alpha, 400 points) gives rank D, so the trial and first class upgrade are reachable in play.
 - **Escorts, wanted bandits, investigations (M4.5b):** takeable contracts. A client (`escort.gd`, `client.gd`) waits outside a gate, follows, can be hurt (falls = contract failed) and is ambushed at ranks E and D; bandit camps with leaders who yield at 0 HP (Red Jory, the Ferry Brothers); clue spots to read (`clues.gd`), two D ones end in a fight.
+- **Backstab freeze fixed (2026-12-23):** Backstab lands on the real floor (it put the player under slopes, falling forever); a safety net frees a player wedged in the air for 1 s (`player.gd _landing`, `_unstick`; stucktest).
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
@@ -67,7 +68,7 @@ M4.5b Escorts, wanted bandits and investigations (Opus QA approved 2026-12-23 af
 
 ## Outstanding tasks
 
-1. A `/quickfix` for the owner's stuck-pose bug (2026-12-18, live M4.5a: player frozen kneeling with T-pose arms by the Cave signpost, loot beside them, could not move; suspects: a pickup/gather/interact one-shot that never hands back to locomotion, `holding` or an interaction lock never cleared; fix so every one-shot ends in locomotion, plus a test of each pickup/gather/interact path including interrupted ones); owner detail: it happened "fighting and using backstab" (Thief art, player.gd atk_kind "backstab"): start there (the reposition behind the target, its strike clip, the target dying or freed mid-art, the art cancelled by a hit, dodge or kill); the test repeats backstab against targets that die, vanish or move mid-art and checks the player moves and is animated after); then M4.5t, then M4.5u (save export/import as JSON, debug mode; owner 2026-12-23), then M4.6.
+1. M4.5t, then M4.5u (save export/import as JSON, debug mode; owner 2026-12-23), then M4.6.
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

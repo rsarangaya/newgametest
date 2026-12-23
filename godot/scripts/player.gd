@@ -27,6 +27,7 @@ const RADIUS := 0.38
 const COYOTE := 0.12
 const BUFFER := 0.15
 const CLIMB_TIME := 0.95
+const STUCK_TIME := 1.0                 # seconds in the air without moving before the safety net lifts you out (_unstick)
 
 enum { GROUND, AIR, SLIDE, MANTLE, CLIMB }
 const NAMES := ["RUN", "AIR", "SLIDE", "MANTLE", "CLIMB"]
@@ -52,6 +53,9 @@ var impact := 0.0
 var spawn := Vector3(0, 0.2, 10)
 var prev_pos := Vector3.ZERO
 var cur_pos := Vector3.ZERO
+var stuck_t := 0.0                     # the safety net: how long you have hung at stuck_at
+var stuck_at := Vector3.ZERO
+var unstuck_n := 0                     # how often the net has fired (tests)
 var wish := Vector3.ZERO
 var inp := Vector2.ZERO
 var crouch_amt := 0.0
@@ -360,6 +364,7 @@ func _physics_process(dt: float) -> void:
 		var vy0 := velocity.y
 		move_and_slide()
 		_after_move(vy0, ch)
+	_unstick(dt)
 	var h := Vector2(velocity.x, velocity.z)
 	if h.length() > MAX_H:
 		h = h.normalized() * MAX_H
@@ -1641,6 +1646,7 @@ func _backstab() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():                                 # a wall in the way: stop short of it
 		to = hit.position - (to - from).normalized() * 0.5 - Vector3.UP * 0.9
+	to = _landing(from, to)
 	for p in [from, to]:
 		FX.burst(get_parent(), p + Vector3.UP * 1.0, Color(0.35, 0.2, 0.5), 20, 3.0)
 		FX.flash(get_parent(), p + Vector3.UP * 1.0, Color(0.5, 0.3, 0.8), 1.8, 0.25)
@@ -1651,6 +1657,73 @@ func _backstab() -> void:
 		face_dir = Vector3(d.x, 0, d.z).normalized()
 	_snd("swing", -4.0, 0.6)
 	_art_swing("backstab", 3.0, 0.5, 0.14, 4.0, 0.5, 0.3, "attack3", 0.0)
+
+# Where Backstab may put you. The target's height is not the ground's (on a slope that is well under the terrain, and the capsule wedges
+# there), so: the real floor under `to` by a ray (not World.height: cave floor, roofs), walked back towards `from` until the body fits.
+# Too high over any floor (a bat, past an edge): arrive in the air and fall.
+func _landing(from: Vector3, to: Vector3) -> Vector3:
+	var n := ceili(from.distance_to(to) / 0.4)
+	for k in n:
+		var at := to.lerp(from, float(k) / float(n))
+		var top := at + Vector3.UP * 1.5
+		var roof := _ray(at + Vector3.UP * 0.9, top)
+		if not roof.is_empty():
+			top = roof.position - Vector3.UP * 0.05
+		var hit := _ray(top, top + Vector3.DOWN * 4.0)
+		if not hit.is_empty():
+			var y := _rest_y(hit)
+			if at.y - y < 1.5:
+				at.y = y
+		if _fits(at):
+			return at
+	return from
+
+# the height the capsule rests at on the floor a ray hit: a little over the point on a slope, where the round foot touches to one side
+func _rest_y(hit: Dictionary) -> float:
+	return hit.position.y + RADIUS * (1.0 / maxf(hit.normal.y, 0.6) - 1.0) + 0.02
+
+# room for the body with its feet at `at` (the lowest 0.25 m is left out: a slope or a kerb there is not a wall)
+func _fits(at: Vector3) -> bool:
+	var c := CapsuleShape3D.new()
+	c.radius = RADIUS * 0.9
+	c.height = shape.height - 0.25
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = c
+	q.transform = Transform3D(Basis(), at + Vector3.UP * (0.25 + c.height * 0.5))
+	q.exclude = [get_rid()]
+	q.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+# The safety net, whatever the cause: in the air yet going nowhere means wedged (no jump or fall hangs still), so lift out to the nearest
+# free floor. Costs a distance compare a step; rays only when it fires.
+func _unstick(dt: float) -> void:
+	if st != AIR or ui_lock or global_position.distance_squared_to(stuck_at) > 0.04:
+		stuck_t = 0.0
+		stuck_at = global_position
+		return
+	stuck_t += dt
+	if stuck_t < STUCK_TIME:
+		return
+	stuck_t = 0.0
+	var best := Vector3.INF
+	for r in [0.0, 0.6, 1.2, 2.0, 3.0]:
+		for d in (1 if r == 0.0 else 8):
+			var side: Vector3 = global_position + Vector3(r, 0, 0).rotated(Vector3.UP, d * TAU / 8.0)
+			for up in [1.2, 2.5]:
+				var hit := _ray(side + Vector3.UP * up, side + Vector3.DOWN)
+				if hit.is_empty() or hit.normal.y < cos(floor_max_angle):
+					continue
+				var at := Vector3(side.x, _rest_y(hit), side.z)
+				if at.distance_squared_to(global_position) < best.distance_squared_to(global_position) and _fits(at):
+					best = at
+	if best == Vector3.INF:
+		return                                             # nothing free: try again in a second
+	unstuck_n += 1
+	global_position = best
+	velocity = Vector3.ZERO
+	st = GROUND
+	climb_ok = true
+	plunging = false
 
 # Smoke Bomb: a cloud where monsters cannot see (they lose you and cannot attack while inside)
 func _smoke(at: Vector3) -> void:

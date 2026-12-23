@@ -18,7 +18,7 @@ G="${GODOT:-/c/Users/romeo/OneDrive/Desktop/AI TRY/avatar/godot/Godot_v4.3-stabl
 QA="${QUIT_AFTER:-36000}"
 OUT="$ROOT/godot/build/testlogs"
 QUICK="class hud menu guild quest bag"
-ALL="class hud menu guild quest bag map shop church smith equip armour interior tamer whip roll roll2 bugfixes bully contract escort"
+ALL="class hud menu guild quest bag map shop church smith equip armour interior tamer whip roll roll2 bugfixes bully contract escort stuck"
 
 case "${1:-}" in
 	--godot) echo "$G"; exit 0 ;;
@@ -39,6 +39,7 @@ for s in "$@"; do
 	extra=()
 	sed -n 2p "$ROOT/$f" | grep -q "^# Headless" && extra+=(--headless)
 	[ "$name" = movetest ] && extra+=(--fixed-fps 60)
+	[ "$name" = stucktest ] && extra+=(--fixed-fps 60)     # headless: as fast as it can, game time unchanged
 	t0=$(date +%s)
 	"$G" "${extra[@]}" --path "$ROOT/godot" --quit-after "$QA" -s "res://tests/$name.gd" -- "$dir" > "$log" 2>&1
 	code=$?
