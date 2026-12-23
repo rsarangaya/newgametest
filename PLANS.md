@@ -281,6 +281,10 @@ QA 2026-12-23: approved after one revision (Tame refused on people; a tamed ambu
 
 Design: DESIGN.md "Taming chance". Replace "always works at 35% HP or below" (`tamer.gd` TAME_HP, TAME_LEVELS) with a chance from remaining HP and strength (level gap, elite, boss = never), never 100%; show the chance before the cast; a failure costs MP and angers the monster. Tests: the chance curve at sample HP and levels, never 1.0, bosses refused, a fuzz of attempts.
 
+### M4.5v First class upgrade at class level 15 (owner 2026-12-23; Small, with M4.5t)
+
+"lvl 15 is the next class upgrade. 20 is too far and makes the game too repetitive." `classes.gd` ADVANCED_REQ level 15 and `quests.gd` `trial_adv` min_class_level 15; every text and test that says 20. Rank D and the class trial stay required. The master level (40) is unchanged until the owner decides. Check: at class level 15 the trial shows on the board, is winnable, and the upgrade window opens; at 14 both say 15 is needed.
+
 ### M4.5u Save export/import and debug mode (owner 2026-12-23: "export save and import JSON", "debug mode")
 
 Small to plan (`/milestone-start` sizes it; two builder briefs if needed). Build after M4.5t.
@@ -298,7 +302,7 @@ Criteria for each: a new character plays it through with real key input in a tes
 
 ### M4.6e Skills and applying for a class (owner 2026-12-18)
 
-Design: DESIGN.md "Classes": "Skills, the crystal and applying for a class". Adventurer start (Wanderer renamed); skills (Swordsmanship, Archery, Magic, Faith, Stealth, Beast Taming, Defence, Martial Arts) with levels that grow by use; the crystal awakens one skill from per-skill grades; class application at the receptionist after three beginner jobs and the key skill at level 3; the skills on the status window and Skill page; **skill trees** with skill points (1 per character level), roots open to anyone for 1 point (Magic: Blast, usable with any weapon, so an Adventurer can grow Magic and apply to be a Mage), and two or three nodes per skill (full trees in Phase 5). Criteria include: a new Adventurer with a dagger learns Blast, casts it until Magic level 3, finishes three beginner jobs and becomes a Mage, played with real keys in a test. Build this before M4.6c/d, which use it (order: a, b, e, c, d). Old saves keep their class. Split if too big (skills data and growth, then the crystal and application).
+Design: DESIGN.md "Classes": "Skills, the crystal and applying for a class". Adventurer start (Wanderer renamed); skills (Swordsmanship, Archery, Magic, Faith, Stealth, Beast Taming, Defence, Martial Arts) with levels that grow by use; the crystal awakens one skill from per-skill grades; class application at the receptionist from **character level 5** (owner 2026-12-23; replaces "three beginner jobs") with the key skill at level 3; the skills on the status window and Skill page; **skill trees** with skill points (1 per character level), roots open to anyone for 1 point (Magic: Blast, usable with any weapon, so an Adventurer can grow Magic and apply to be a Mage), and two or three nodes per skill (full trees in Phase 5). Criteria include: a new Adventurer with a dagger learns Blast, casts it until Magic level 3, reaches level 5 and becomes a Mage; below level 5 the receptionist says what is missing, played with real keys in a test. Build this before M4.6c/d, which use it (order: a, b, e, c, d). Old saves keep their class. Split if too big (skills data and growth, then the crystal and application).
 
 ### M4.7 Side quests
 
@@ -322,6 +326,7 @@ Target (default, the owner may change it): the world grows from 480 x 480 m (`wo
 Grow the terrain, sea edge, map and fog to the new size; new zones around the town (farmland and a lake to the south, forest edge to the west, rocky hills to the north-east past the den, coast to the east) with roads joining them. Criteria: no seams, holes or floating props at the old edge; minimap and full map match the world; web frame rate in town and in each new zone no worse than today beyond noise on Medium and Low; switched-on scatter MultiMeshes stay well under 600 (more draws a blank world on the web); old saves load and keep their position.
 
 ### MX.2 Things to fight
+Owner, 2026-12-23: "need more variety too of enemies". **At least 4 new species** (new model and behaviour, not a tint), for example wild boar (charges), giant spider (webs, slows), hornet (ranged sting), goblin archer or shaman, a treant or golem as an elite. Free CC0 models need the owner's go-ahead before a download; otherwise build them in Blender. Each new kind gets loot, a Tamer entry, board hunts and a sound.
 Monster camps and roaming packs in the new zones, levelled by distance from town (about 1-4 near Aldwick up to 10-12 at the far edges): slimes, wolves, goblins, giant rats, bats and skeletons in new mixes, a few tougher "elite" variants, and respawns. Criteria: a fresh level-1 character can walk the roads safely near town; each zone has at least 2 camps; no monster spawns in water, in rock or inside buildings; draw calls and frame time checked with many monsters alive.
 
 ### MX.3 Things to do

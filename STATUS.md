@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5t Taming chance: not started (`/quickfix`).** Then M4.5u, then M4.6.
+**M4.5t Taming chance and M4.5v First upgrade at class level 15: in progress (builder, `/quickfix`).** Then M4.5u, then M4.6.
 
 ## Most recent approved milestone
 
@@ -68,7 +68,7 @@ M4.5b Escorts, wanted bandits and investigations (Opus QA approved 2026-12-23 af
 
 ## Outstanding tasks
 
-1. M4.5t, then M4.5u (save export/import as JSON, debug mode; owner 2026-12-23), then M4.6.
+1. M4.5t and M4.5v, then M4.5u (save export/import as JSON, debug mode; owner 2026-12-23), then M4.6.
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 
