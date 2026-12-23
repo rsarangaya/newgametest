@@ -83,6 +83,7 @@ const Items := preload("res://scripts/items.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Equipment := preload("res://scripts/equipment.gd")
 const Tamer := preload("res://scripts/tamer.gd")
+const Settings := preload("res://scripts/settings.gd")
 const Quests := preload("res://scripts/quests.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
@@ -95,6 +96,7 @@ var player_name := ""                  # set at the guild registration
 var fog := PackedByteArray()          # the map fog (mapdraw.gd): one byte per 8 m cell, 255 where the player has been; empty until the HUD makes it
 var guild := {}                        # the guild card once registered: name, rank, points, grade, registered, branch; "apt" = crystal grades
 var ui_lock := false                   # a window (the guild desk) has the controls: no moving, jumping or fighting
+var god := false                       # the debug panel's god mode: no damage, no MP or stamina cost (acts only while Settings.debug is on)
 var outside_spot = null                # inside a building (interior.gd): where to stand when leaving; saves use it
 var outside_yaw := 0.0
 var sys_queue: Array = []              # system messages ("Class acquired: Warrior") for the HUD's feed
@@ -273,7 +275,7 @@ func respawn() -> void:
 		partner.warp_to_player(true)
 
 func _unhandled_input(e: InputEvent) -> void:
-	if OS.is_debug_build() and e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F8:     # dev only: cast every spell at tier 1..6
+	if (OS.is_debug_build() or Settings.debug) and e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F8:     # dev or debug mode: cast every spell at tier 1..6
 		tier_override = (tier_override + 1) % (Magic.MAX_TIER + 1)
 		system("Debug: spells cast at tier %s" % (str(tier_override) if tier_override > 0 else "their own"))
 	if ui_lock:
@@ -548,7 +550,7 @@ func _after_move(vy0: float, ch: bool) -> void:
 				_snd("land", clampf(-14.0 + -vy0 * 1.2, -14.0, 2.0), randf_range(0.9, 1.05))
 			if plunging:
 				_plunge_land()
-			elif -vy0 > 14.0:                     # a long fall hurts
+			elif -vy0 > 14.0 and not godded():    # a long fall hurts
 				hp -= (-vy0 - 14.0) * 9.0
 				hurt_t = 0.0
 				_snd("hurt")
@@ -748,8 +750,16 @@ func use_quick() -> String:
 		return "No item on the quick-use key."
 	return use_item(quick)
 
+func godded() -> bool:
+	return god and Settings.debug
+
+# every stamina cost goes through here, so god mode pays nothing
+func _pay_sp(v: float) -> void:
+	if not godded():
+		stats.sp -= v
+
 func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) -> void:
-	if dead_t >= 0.0:
+	if dead_t >= 0.0 or godded():
 		return
 	if attacker != null:
 		last_hurter = attacker                             # the partner goes for whatever hits you
@@ -782,7 +792,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 			if attacker and attacker.has_method("parried"):
 				attacker.parried(global_position)
 			return
-		stats.sp -= dmg * 1.5 * stats.block_cost()
+		_pay_sp(dmg * 1.5 * stats.block_cost())
 		dmg = round(dmg * 0.2)
 		_snd("block")
 		shake = maxf(shake, 0.25)
@@ -964,7 +974,7 @@ func _combat(dt: float) -> void:
 		atk_t = -1.0
 		charge_t = -1.0
 		atk_queued = false
-		stats.sp -= 20.0
+		_pay_sp(20.0)
 		play.dodges += 1
 		roll_dir = wish.normalized() if wish.length() > 0.2 else -(Basis(Vector3.UP, yaw) * Vector3.FORWARD)
 		roll_t = 0.5
@@ -1099,11 +1109,13 @@ func _use_art(slot: int) -> void:
 			_snd("ui_back", -6.0)
 			return
 	var mp_need: float = float(a.mp) * stats.mp_cost()
-	if stats.sp < float(a.sp) or stats.mp < mp_need:
+	if godded():
+		mp_need = 0.0                                       # (also what a broken chant would refund)
+	if not godded() and (stats.sp < float(a.sp) or stats.mp < mp_need):
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "Not enough %s" % ("MP" if stats.mp < mp_need else "stamina"), Color(0.7, 0.75, 0.85), 0.8)
 		_snd("ui_back", -6.0)
 		return
-	stats.sp -= float(a.sp)
+	_pay_sp(float(a.sp))
 	stats.mp -= mp_need
 	art_cd[id] = float(a.cd)
 	combat_t = 8.0
@@ -1903,7 +1915,7 @@ func _start_bowstrike() -> void:
 	aim_hold = 0.0
 	combat_t = 8.0
 	sprint = false
-	stats.sp -= 5.0
+	_pay_sp(5.0)
 	atk_target = _pick_target()
 	_act("bowhit")
 	_snd("swing", -5.0, 0.85)
@@ -1975,7 +1987,7 @@ func _start_attack(air: bool, chained: bool) -> void:
 		var k := 1.0 - minf(0.3, chain_n * 0.03)
 		atk_dur *= k
 		atk_hit_at *= k
-	stats.sp -= 14.0 if dash else (12.0 if atk_kind == "finisher" else 7.0)
+	_pay_sp(14.0 if dash else (12.0 if atk_kind == "finisher" else 7.0))
 	combat_t = 8.0
 	sprint = false
 	whip_k = -1
@@ -2190,7 +2202,7 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", cri
 	shake = maxf(shake, 0.5 if heavy else 0.28)
 
 func _spin(power: float) -> void:
-	stats.sp -= 15.0
+	_pay_sp(15.0)
 	atk_t = 0.0
 	atk_hit = true
 	atk_dur = 0.55
@@ -2215,7 +2227,7 @@ func _spin(power: float) -> void:
 func _start_plunge() -> void:
 	plunging = true
 	atk_t = -1.0
-	stats.sp -= 10.0
+	_pay_sp(10.0)
 	velocity = Vector3(velocity.x * 0.3, -26.0, velocity.z * 0.3)
 	combat_t = 8.0
 	_act("heavy")
@@ -2239,7 +2251,7 @@ func _plunge_land() -> void:
 func _start_sweep() -> void:
 	sweep_t = 0.38
 	sweep_hit.clear()
-	stats.sp -= 8.0
+	_pay_sp(8.0)
 	combat_t = 8.0
 	_snd("swing", -4.0, 1.25)
 	var v := Vector3(velocity.x, 0, velocity.z)

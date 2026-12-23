@@ -109,6 +109,7 @@ func _ready() -> void:
 	hud.level = level
 	hud_node = hud
 	add_child(hud)
+	hud.debugview.main = self
 	var loot: Node3D = Loot.new()                          # monsters' drops on the ground; a main child, so a room hides them like the rest of the outside
 	loot.player = player
 	loot.hud = hud
@@ -165,6 +166,74 @@ func _ready() -> void:
 		_begin.call_deferred()
 	else:
 		_set_menu("title")
+
+# --- debug mode (debugview.gd) ---
+
+# the floor at (x, z) near height `hint`: a ray from just above, so roofs are not floors
+func floor_y(x: float, z: float, hint: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, hint + 2.0, z), Vector3(x, hint - 8.0, z), 1, [player.get_rid()])
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+	return float(hit.position.y) if not hit.is_empty() else hint
+
+# nothing solid where the player would stand
+func _room_at(p: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.5
+	cap.height = 1.6
+	q.shape = cap
+	q.transform = Transform3D(Basis.IDENTITY, p + Vector3.UP * 1.2)
+	q.collision_mask = 1
+	q.exclude = [player.get_rid()]
+	return player.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+# puts the player at (at.x, at.z) on the floor (at.y is the height to look from), or on the nearest free spot round it. A building is left first.
+# Returns "" or why not.
+func debug_teleport(at: Vector3) -> String:
+	if interior_node.busy or bully_node.state != "" or player.dead_t >= 0.0:
+		return "Not now."
+	if interior_node.inside != "":
+		interior_node._close_room()
+		interior_node._show_world()
+	var best := Vector3(at.x, floor_y(at.x, at.z, at.y), at.z)
+	for r in [0.0, 1.2, 2.4, 3.6]:
+		var found := false
+		for i in (1 if r == 0.0 else 8):
+			var x: float = at.x + cos(i * TAU / 8.0) * r
+			var z: float = at.z + sin(i * TAU / 8.0) * r
+			var p := Vector3(x, floor_y(x, z, at.y), z)
+			if _room_at(p):
+				best = p
+				found = true
+				break
+		if found:
+			break
+	player._halt_actions()
+	player.lock_target = null
+	player.velocity = Vector3.ZERO
+	player.st = player.AIR                                # it settles on the floor in the next frames
+	player.global_position = best + Vector3.UP * 0.1
+	player.prev_pos = player.global_position
+	player.cur_pos = player.global_position
+	player.partner_rejoin()
+	return ""
+
+# a monster of `kind` at level `lv`, about 4 m ahead on the floor, facing the player. Returns it (null indoors).
+func debug_spawn(kind: String, lv: int) -> CharacterBody3D:
+	if interior_node.inside != "" or not Monster.KINDS.has(kind):
+		return null
+	var f := Basis(Vector3.UP, player.yaw) * Vector3.FORWARD
+	var p: Vector3 = player.global_position + f * 4.0
+	var y := floor_y(p.x, p.z, player.global_position.y)
+	var m: CharacterBody3D = Monster.new()
+	add_child(m)
+	m.setup(kind, Vector3(p.x, y + 0.2, p.z), randi())
+	m._set_level(lv)
+	m.stats.full()
+	if m.get("name_lbl") != null:
+		m.name_lbl.text = "%s  Lv %d (Rank %s)" % [m.spec.name, lv, m.spec.get("rank", "?")]
+	m.player = player
+	return m
 
 func _debug_query() -> bool:
 	return OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("at=")
@@ -581,7 +650,7 @@ func _inputs() -> void:
 	var map := {
 		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C], "view": [KEY_B], "bow_strike": [KEY_V], "respawn": [KEY_F9],
-		"attack": [KEY_F], "attack_m": [-MOUSE_BUTTON_LEFT], "block": [KEY_G], "block_m": [-MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB], "map": [KEY_M], "bag": [KEY_I], "quick": [KEY_H], "quests": [KEY_J], "interact": [KEY_E], "art1": [KEY_1], "art2": [KEY_2], "art3": [KEY_3], "art4": [KEY_4], "art5": [KEY_5], "art6": [KEY_6], "art7": [KEY_7], "art8": [KEY_8], "art9": [KEY_9],
+		"attack": [KEY_F], "attack_m": [-MOUSE_BUTTON_LEFT], "block": [KEY_G], "block_m": [-MOUSE_BUTTON_RIGHT], "dodge": [KEY_R], "lockon": [KEY_Q], "status": [KEY_TAB], "map": [KEY_M], "bag": [KEY_I], "quick": [KEY_H], "quests": [KEY_J], "debug": [KEY_F7], "interact": [KEY_E], "art1": [KEY_1], "art2": [KEY_2], "art3": [KEY_3], "art4": [KEY_4], "art5": [KEY_5], "art6": [KEY_6], "art7": [KEY_7], "art8": [KEY_8], "art9": [KEY_9],
 	}
 	for action in map:
 		if not InputMap.has_action(action):

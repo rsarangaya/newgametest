@@ -12,6 +12,7 @@ const ACTIONS := [
 	["interact", "Talk / use", KEY_E], ["art1", "Art 1", KEY_1], ["art2", "Art 2", KEY_2], ["art3", "Art 3", KEY_3],
 	["art4", "Art 4", KEY_4], ["art5", "Art 5", KEY_5], ["art6", "Art 6", KEY_6], ["art7", "Art 7", KEY_7], ["art8", "Art 8", KEY_8], ["art9", "Art 9", KEY_9],
 	["respawn", "Respawn", KEY_F9], ["map", "Map", KEY_M], ["bag", "Bag and Item Box", KEY_I], ["quick", "Quick-use item", KEY_H], ["quests", "Quest log", KEY_J],
+	["debug", "Debug panel", KEY_F7],
 ]
 const QUALITY := ["Low", "Medium", "High"]
 
@@ -26,6 +27,7 @@ static var auto_res := true      # adaptive render scale
 static var high_gpu := true      # prefer the high-performance graphics card where there is a choice
 static var show_headgear := true   # hoods, caps and helmets show on the character (off: the hair shows, the gear still counts)
 static var quality_chosen := false   # the player picked a quality in Options (otherwise it follows the device: see auto_quality)
+static var debug := false         # debug mode: the F7 panel, the DEBUG mark and the cheats (off for normal play; kept here, never in the save)
 
 static func defaults() -> void:
 	keys.clear()
@@ -41,6 +43,7 @@ static func defaults() -> void:
 	auto_res = true
 	high_gpu = true
 	show_headgear = true
+	debug = false
 
 static func load_file() -> void:
 	defaults()
@@ -54,6 +57,8 @@ static func load_file() -> void:
 	_migrate_free(cf, "bag", [KEY_O, KEY_U, KEY_N, KEY_K, KEY_L, KEY_P])
 	_migrate_free(cf, "quick", [KEY_Y, KEY_T, KEY_J, KEY_U, KEY_X, KEY_Z])
 	_migrate_free(cf, "quests", [KEY_O, KEY_U, KEY_N, KEY_K, KEY_L, KEY_P])
+	_migrate_free(cf, "debug", [KEY_F6, KEY_F10, KEY_F4, KEY_F3])
+	debug = bool(cf.get_value("game", "debug", false))
 	sens = float(cf.get_value("controls", "sens", sens))
 	master = float(cf.get_value("sound", "master", master))
 	effects = float(cf.get_value("sound", "effects", effects))
@@ -119,6 +124,7 @@ static func save_file() -> void:
 	cf.set_value("graphics", "auto_res", auto_res)
 	cf.set_value("graphics", "high_gpu", high_gpu)
 	cf.set_value("graphics", "show_headgear", show_headgear)
+	cf.set_value("game", "debug", debug)
 	cf.save(PATH)
 
 # the action's main key is the first key event in its InputMap entry: replace it, keep any others (arrows) and mouse buttons

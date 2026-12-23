@@ -41,6 +41,7 @@ var toast: Label
 var toast_t := 0.0
 var theme_: Theme
 var rebind_note: Label
+var debug_check: CheckBox
 var t := 0.0
 var motes: Array = []
 var glyphs: Array = []            # rune shapes for the circle's outer band
@@ -519,9 +520,32 @@ func _build_options() -> void:
 	tabs["Controls"] = _controls_tab(holder)
 	tabs["Sound"] = _sound_tab(holder)
 	tabs["Graphics"] = _graphics_tab(holder)
+	_debug_row(v)
 	_button("Back", v, func() -> void: _close_options())
 	screens["options"] = v.get_parent()
 	_show_tab("Controls")
+
+# the debug mode switch, under every tab: one line, so the window still fits at 1280x720
+func _debug_row(parent: Node) -> void:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	parent.add_child(h)
+	var c := CheckBox.new()
+	c.text = "Debug mode"
+	c.button_pressed = Settings.debug
+	c.toggled.connect(func(on: bool) -> void:
+		Settings.debug = on
+		if not on and main and main.get("hud_node"):
+			main.hud_node.debug_off()                      # god mode and the tier override go with it
+		_changed())
+	h.add_child(c)
+	debug_check = c
+	var n := Label.new()
+	n.text = "Cheats and a status overlay for testing. Off for normal play."
+	n.add_theme_font_size_override("font_size", 15)
+	n.add_theme_color_override("font_color", Color(0.62, 0.72, 0.9))
+	h.add_child(n)
 
 # the Controls page (Esc menu): what each key does, read from the current bindings (Options > Controls rebinds them)
 func _build_controls() -> void:
@@ -649,10 +673,10 @@ func _controls_tab(holder: Control) -> Control:
 		_changed())
 	hs.add_child(s)
 	var rb := _button("Reset controls to defaults", v, func() -> void:
-		var keep := [Settings.master, Settings.effects, Settings.mute, Settings.quality, Settings.fullscreen, Settings.auto_res, Settings.show_headgear]
+		var keep := [Settings.master, Settings.effects, Settings.mute, Settings.quality, Settings.fullscreen, Settings.auto_res, Settings.show_headgear, Settings.debug]
 		Settings.defaults()
 		Settings.master = keep[0]; Settings.effects = keep[1]; Settings.mute = keep[2]
-		Settings.quality = keep[3]; Settings.fullscreen = keep[4]; Settings.auto_res = keep[5]; Settings.show_headgear = keep[6]
+		Settings.quality = keep[3]; Settings.fullscreen = keep[4]; Settings.auto_res = keep[5]; Settings.show_headgear = keep[6]; Settings.debug = keep[7]
 		s.value = Settings.sens
 		_changed())
 	rb.custom_minimum_size.y = 42

@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5ub Debug mode: in progress (builder).** Then M4.6 (its classes start at character level 5: M4.6e).
+**M4.6 The opening and tutorial: not started.** Next: `/milestone-start M4.6` (its classes start at character level 5: M4.6e).
 
 ## Most recent approved milestone
 
-M4.5ua Save export and import as JSON (Opus QA approved 2026-12-23 first time; all suites pass except the known 120 Hz whiptest checks).
+M4.5ub Debug mode (Opus QA approved 2026-12-23 first time; all suites pass except the known 120 Hz whiptest check).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -28,6 +28,7 @@ M4.5ua Save export and import as JSON (Opus QA approved 2026-12-23 first time; a
 - **Backstab freeze fixed (2026-12-23):** Backstab lands on the real floor (it put the player under slopes, falling forever); a safety net frees a player wedged in the air for 1 s (`player.gd _landing`, `_unstick`; stucktest).
 - **Taming chance (M4.5t, 2026-12-23):** Tame rolls once at the end of the cast (`tamer.gd chance()`: HP and level gap, 1 to 90%), the HUD shows the same percent; a failure costs the MP and angers the monster; people, bosses and contract targets are refused. **First upgrade at class level 15, masters at 30** (M4.5v).
 - **Save export/import (M4.5ua, 2026-12-23):** Export Save / Import Save in the title and pause menus (web: download and file picker; desktop: native dialogs); `SaveGame.validate` refuses broken, newer or wrongly typed files with a reason; a question before replacing; the old save kept as `save-backup-<time>.json` (newest 5) next to the save (savetest, saveshots).
+- **Debug mode (M4.5ub, 2026-12-23):** Options > "Debug mode" (settings.cfg, off by default, never in the save); F7 (rebindable `debug`) opens `debugview.gd`: level, gold, class, class level, rank, points, give item, full heal, god mode, teleport, finish/fail quest, refresh board, spawn monster, spell tier, a status overlay; "DEBUG" mark by the minimap (debugtest, debugshots).
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
@@ -53,6 +54,7 @@ M4.5ua Save export and import as JSON (Opus QA approved 2026-12-23 first time; a
 - M4.5a: bounty and Ashen Alpha balance not hand-played; the exam's "alone" rule is not enforced; bounty sites can sit among trees and named monsters look small from the game camera (polish); world entries sort in data order; boardshots not re-shot after the last giver-wording fix.
 - M4.5b: ambush and bandit balance not hand-played, web build not play-tested; camp monsters ignore the escort client; yielding leaders stand rather than kneel, damage numbers cover the "Look out!" bubble (polish); after a reload with one Ferry brother beaten, Cob is always the one left.
 - M4.5ua: the web picker was checked live (opens with user activation, a newer-version file is refused); the web download and the native Windows dialogs were not opened; validation checks types, not meaning (unknown ids drop on load as before).
+- M4.5ub: F7 not tried in the web build (browsers use F7 for caret browsing; rebindable); drop-downs and number boxes not clicked or typed in by real input; god mode costs no stamina but a dodge or attack still needs stamina on the bar to start; the item list reaches the bottom edge at 1080p (it scrolls).
 - whiptest fails two checks when the screen runs at 120 Hz (lash pull 1.9 m, whip 93% of the dagger) and passes with `--max-fps 60`: attack timing depends slightly on frame rate. Give tools/test.sh `--max-fps 60` for it, and look at the cause.
 - The class trial yeti needs about 42 blows from an archer, acolyte, thief or tamer of level 15 who spent no stat points (4 to 7 with points spent).
 - rankshots.gd shot 3 "frame_E_points" is captured before the rank redraw (shows F); the Tamer partner frame can show HP above max (164 / 163).
@@ -73,7 +75,7 @@ M4.5ua Save export and import as JSON (Opus QA approved 2026-12-23 first time; a
 
 ## Outstanding tasks
 
-1. M4.5ub (debug mode; owner 2026-12-23), then M4.6.
+1. M4.6 (the opening and tutorial).
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

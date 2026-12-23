@@ -21,6 +21,7 @@ const ShopView := preload("res://scripts/shopview.gd")
 const ChurchView := preload("res://scripts/churchview.gd")
 const QuestView := preload("res://scripts/questview.gd")
 const BoardView := preload("res://scripts/boardview.gd")
+const DebugView := preload("res://scripts/debugview.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Items := preload("res://scripts/items.gd")
 const Guild := preload("res://scripts/guild.gd")
@@ -72,6 +73,14 @@ var quest_open := false
 var quest_seen := -1                      # player.quest_rev (and the UI scale) when the tracker was built
 var service: Control                      # which of the two is open while shop_open
 var shop_open := false                    # a shop or the priest's window is open
+var debugview: Control                    # the debug panel (debugview.gd, F7 while debug mode is on)
+var debug_open := false
+var debug_overlay := false                # the status text on the left (switched in the panel)
+var debug_mark: Label                     # "DEBUG" beside the minimap while debug mode is on
+var debug_box: PanelContainer
+var debug_lbl: Label
+var debug_t := 0.0                        # until the overlay text is written again
+var debug_was := false
 var shop_closed_at := -1                  # the frame the shop window closed (the key that closed it must not talk to the keeper again: interior.gd)
 var quick_rev := -1                       # inventory.box_rev when quick_box was worked out
 var quick_box := false                    # the Item Box holds something usable
@@ -194,6 +203,7 @@ func _ready() -> void:
 	map_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_ring.draw.connect(_draw_ring)
 	map.add_child(map_ring)
+	_build_debug()                                        # before the windows, so they draw over the mark
 	map_places = MapDraw.places()
 	map_den = false
 	md = MapDraw.new()
@@ -276,6 +286,9 @@ func _ready() -> void:
 	boardview = BoardView.new()
 	boardview.hud = self
 	root.add_child(boardview)
+	debugview = DebugView.new()
+	debugview.hud = self
+	root.add_child(debugview)
 	service = shopview
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -397,7 +410,7 @@ func _process(dt: float) -> void:
 	_set_scale(clampf(vs.y / 800.0, 0.9, 1.5))
 	lock_ui.queue_redraw()
 	_aim_update(dt)
-	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not bag_open and not map_open and not shop_open and not quest_open:
+	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not bag_open and not map_open and not shop_open and not quest_open and not debug_open:
 		toggle_status()
 	if status_box.visible:
 		_update_status()
@@ -411,6 +424,7 @@ func _process(dt: float) -> void:
 	if shop_open and player.dead_t >= 0.0:
 		close_shop()
 	_update_map(dt, vs)
+	_debug_tick(dt, vs)
 	# hint, ready flashes, the mouse
 	hint_t = maxf(hint_t - dt, 0.0)
 	if shot:
@@ -479,6 +493,15 @@ func _process(dt: float) -> void:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and playing and visible:
+		if debug_open:                                                  # the debug panel: Esc or its key closes it, no other window key works
+			if e.physical_keycode == KEY_ESCAPE or e.physical_keycode == Settings.keys.get("debug", KEY_F7):
+				get_viewport().set_input_as_handled()
+				toggle_debug()
+			return
+		if Settings.debug and e.physical_keycode == Settings.keys.get("debug", KEY_F7) and not ui_open():
+			get_viewport().set_input_as_handled()
+			toggle_debug()
+			return
 		if map_open and e.physical_keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			toggle_map()
@@ -521,7 +544,7 @@ func _input(e: InputEvent) -> void:
 			hint_t = 0.0
 			get_viewport().set_input_as_handled()
 			return
-		if bag_open or shop_open or quest_open:
+		if bag_open or shop_open or quest_open or debug_open:
 			return
 		if hover.get("kind", "") == "quick":
 			get_viewport().set_input_as_handled()
@@ -545,7 +568,7 @@ func toggle_status() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _can_open_map() -> bool:
-	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open or shop_open or quest_open) and player.dead_t < 0.0
+	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open or shop_open or quest_open or debug_open) and player.dead_t < 0.0
 
 # the bag and Item Box window: like the map, the mouse is freed and the player stops; I or Esc closes it
 # the quest log: the same freeze and keys as the bag (J or Esc closes it)
@@ -609,7 +632,7 @@ func toggle_bag() -> void:
 
 # a shop window (talking to a shopkeeper, interior.gd): the mouse is freed and the player stops; Esc, the talk key or the X closes it
 func open_shop(shop_id: String, greeting := "") -> void:
-	if shop_open:
+	if shop_open or debug_open:
 		return
 	shop_open = true
 	service = shopview
@@ -619,7 +642,7 @@ func open_shop(shop_id: String, greeting := "") -> void:
 
 # the priest's window (the church, interior.gd): the same freeze and the same keys as a shop's
 func open_church(greeting := "") -> void:
-	if shop_open:
+	if shop_open or debug_open:
 		return
 	shop_open = true
 	service = churchview
@@ -653,6 +676,94 @@ func close_shop() -> void:
 		player.click_grace = 0.3
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+# the debug panel (F7, only while debug mode is on): the same freeze and mouse as a shop window; never over another window
+func toggle_debug() -> void:
+	if not debug_open:
+		if not Settings.debug or not playing or ui_open() or player.ui_lock or player.dead_t >= 0.0:
+			return
+		debug_open = true
+		debugview.open_panel()
+		player.ui_lock = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		debug_open = false
+		debugview.close_panel()
+		player.ui_lock = false
+		if playing and not get_tree().paused and not Engine.has_meta("no_capture"):
+			player.click_grace = 0.3
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# debug mode switched off: the panel, the overlay, the mark, god mode and the tier override all go
+func debug_off() -> void:
+	if debug_open:
+		toggle_debug()
+	debug_overlay = false
+	debug_was = false
+	debug_mark.visible = false
+	debug_box.visible = false
+	player.god = false
+	player.tier_override = 0
+
+func _build_debug() -> void:
+	debug_mark = _label(font_head, 16, Color(1.0, 0.55, 0.35), 5)
+	debug_mark.text = "DEBUG"
+	debug_mark.visible = false
+	debug_box = _box(Color(0.03, 0.05, 0.12, 0.7))
+	(debug_box.get_theme_stylebox("panel") as StyleBoxFlat).set_content_margin_all(8)
+	debug_box.visible = false
+	debug_lbl = _label(font, 13, Color(0.85, 0.95, 1.0), 3, debug_box)
+
+func _debug_tick(dt: float, vs: Vector2) -> void:
+	if not Settings.debug:
+		if debug_was:
+			debug_off()
+		return
+	debug_was = true
+	if debug_open and player.dead_t >= 0.0:
+		toggle_debug()
+	debug_mark.visible = playing
+	debug_mark.add_theme_font_size_override("font_size", int(round(16.0 * u)))
+	debug_mark.reset_size()
+	var ms := debug_mark.size
+	debug_mark.position = Vector2(map.position.x - ms.x - 8.0 * u, 18.0 * u) if map.visible else Vector2(vs.x - 24.0 * u - ms.x, 54.0 * u)   # indoors: under the gold
+	debug_box.visible = debug_overlay and playing and not ui_open()
+	if not debug_box.visible:
+		debug_t = 0.0
+		return
+	debug_t -= dt
+	if debug_t > 0.0:
+		return
+	debug_t = 0.25                                         # a few times a second is enough, and cheap
+	debug_lbl.add_theme_font_size_override("font_size", int(round(13.0 * u)))
+	debug_lbl.text = _debug_text()
+	debug_box.reset_size()
+	var th: float = quest_box.get_combined_minimum_size().y if quest_box.visible else 0.0
+	debug_box.position = Vector2(24.0 * u, 20.0 * u + th + 8.0 * u)
+
+func _debug_text() -> String:
+	var p: Vector3 = player.global_position
+	var acts: Array = []
+	if player.atk_t >= 0.0:
+		acts.append("attack " + str(player.atk_kind))
+	if not player.cast.is_empty():
+		acts.append("casting")
+	if player.charge_t >= 0.0:
+		acts.append("charging")
+	if player.roll_t > 0.0:
+		acts.append("rolling")
+	if player.blocking:
+		acts.append("blocking")
+	if player.plunging:
+		acts.append("plunge")
+	if player.hurt_stun > 0.0:
+		acts.append("stunned")
+	if player.dead_t >= 0.0:
+		acts.append("dead")
+	return "FPS %d\nPos %.1f, %.1f, %.1f\nState %s   anim %s\nAction %s\nui_lock %s   on floor %s\nGod %s   spell tier %s" % [
+		int(Engine.get_frames_per_second()), p.x, p.y, p.z, str(player.NAMES[player.st]), str(rig.ap.current_animation) if rig and rig.ap else "-",
+		", ".join(acts) if not acts.is_empty() else "none", "yes" if player.ui_lock else "no", "yes" if player.is_on_floor() else "no",
+		"on" if player.godded() else "off", str(player.tier_override) if player.tier_override > 0 else "own"]
+
 # the full map: the mouse is freed and the player stops (like the guild window); M or Esc closes it
 func toggle_map() -> void:
 	map_open = not map_open
@@ -675,7 +786,7 @@ func offer(text: String, d := 0.0) -> void:
 		prompt_d = d
 
 func ui_open() -> bool:
-	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open or quest_open
+	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open or quest_open or debug_open
 
 # ── drawing helpers ────────────────────────────────────────────────────────
 
@@ -1357,8 +1468,8 @@ func _update_tip(vs: Vector2) -> void:
 # show (the one with the least time left goes first), so a fast hunt does not cover the screen.
 func _feed(dt: float, vs: Vector2) -> void:
 	var held: bool = modal != null and modal.is_open()   # the guild desk is centred and covers the strip the boxes use: they are taken in but kept out of sight, timers still, and show when it closes
-	feed.visible = not shop_open and not quest_open and not held  # the shop and quest windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
-	if shop_open or quest_open:
+	feed.visible = not shop_open and not quest_open and not debug_open and not held  # the shop, quest and debug windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
+	if shop_open or quest_open or debug_open:
 		return
 	while player.sys_queue.size() > 0:
 		var text: String = player.sys_queue.pop_front()

@@ -308,7 +308,7 @@ Acceptance criteria (`savetest`, all files under `user://test/`; the real `user:
 6. `saveshots`: title and pause menus with the new buttons, the question, a refused-file toast, at 1280x720 and 1920x1080; nothing overlaps or clips (the pause panel gains two buttons: check it still fits at 720p).
 Regression risks: menu height at 720p; Esc order in `menu.gd _input` (question first); loading from the pause menu; the web picker needs the click's user activation. Unverified until deploy: the browser download and picker (QA checks them in the browser pane after the deploy).
 
-#### M4.5ub Debug mode: in progress (builder)
+#### M4.5ub Debug mode: done 2026-12-23, approved
 
 Size: Small (about 7 files, no save-format change; VERSION stays 8). Files: `settings.gd` (`debug` flag in settings.cfg, not the save), `menu.gd` (Options switch), new `debugview.gd` (churchview window pattern), `hud.gd` (key, window rules, "DEBUG" mark, overlay), `player.gd` (god mode hooks; F8 tier cycle also when debug is on), `main.gd` (spawn/teleport helpers if needed), new `tests/debugtest.gd`, `tests/debugshots.gd`; `tools/test.sh` lists debugtest in `--all`.
 Requirements:
