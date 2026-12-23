@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.6 The opening and tutorial: not started.** Next: `/milestone-start M4.6` (its classes start at character level 5: M4.6e).
+**M4.6a Earth and the goddess: in progress (builder).** Spec in PLANS.md M4.6a. Then M4.6b, e, c, d.
 
 ## Most recent approved milestone
 
