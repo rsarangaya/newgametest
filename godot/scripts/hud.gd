@@ -134,6 +134,10 @@ var stat_badge_rect := Rect2()            # the unspent stat points badge on the
 const RANK_COLORS := {"F": Color(0.55, 0.45, 0.35), "E": Color(0.35, 0.7, 0.35), "D": Color(0.3, 0.55, 0.95), "C": Color(0.65, 0.4, 0.9),
 	"B": Color(0.82, 0.86, 0.92), "A": Color(1.0, 0.8, 0.25), "S": Color(0.95, 0.4, 0.2)}
 var target_shown := false                 # the target frame is on screen
+var target_rect := Rect2()
+var tame_pct := -1                        # Tame's chance on the monster you look at, in percent (-1: nothing to show); worked out 4 times a second
+var tame_rect := Rect2()
+var tame_t := 0.0
 var target_name := ""
 var pulses := {}                          # art id -> seconds left of the "ready" flash
 var was_cd := {}
@@ -398,6 +402,7 @@ func _process(dt: float) -> void:
 	if status_box.visible:
 		_update_status()
 	_quest_tracker()
+	_tame_update(dt)
 	quest_box.visible = quest_box.get_child_count() > 0 and not quest_open
 	if quest_open and player.dead_t >= 0.0:
 		toggle_quests()
@@ -755,6 +760,7 @@ func _draw_ui() -> void:
 	_draw_frame(vs)
 	_draw_partner(vs)
 	_draw_target(vs)
+	_draw_tame(vs)
 	_draw_menu_buttons(vs)
 	if not ui_open():
 		_draw_prompt(vs)
@@ -831,7 +837,7 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 	var psig = 0
 	if not pv.is_empty():
 		psig = [str(pv.kind), int(pv.level), pv.fainted]
-	var s1 := hash([base, int(player.money), st.cls, st.level, st.points, str(player.player_name), st.hp > 0.0, tsig, aim_shown, prompt,
+	var s1 := hash([base, int(player.money), st.cls, st.level, st.points, str(player.player_name), st.hp > 0.0, tsig, aim_shown, prompt, tame_pct,
 			str(hover.get("kind", "")), str(hover.get("id", "")), status_box.visible, map_open, bag_open, quest_open, map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
 	var force: bool = player.cash_t > 0.0 or hint_t > 0.0
 	if force:
@@ -990,14 +996,52 @@ func _draw_target(vs: Vector2) -> void:
 	target_shown = t != null
 	if t == null:
 		target_name = ""
+		target_rect = Rect2()
 		return
 	var w := (340.0 if t.spec.has("name") else 280.0) * u              # a named monster (Brann) has a longer name and his rank
 	var r := Rect2(vs.x * 0.5 - w * 0.5, 14.0 * u, w, 50.0 * u)
+	target_rect = r
 	var big: bool = t.spec.get("big", false)
 	_panel(r, Color(0.95, 0.42, 0.36, 0.5))
 	target_name = str(t.spec.get("name", str(t.kind).capitalize()))             # a named monster (Brann) shows his name and rank
 	_t(Vector2(r.position.x + 12.0 * u, r.position.y + 22.0 * u), target_name + ("  (boss)" if big else ""), 15.0 * u, Color(1, 0.93, 0.85), font_head, HORIZONTAL_ALIGNMENT_LEFT, w * 0.65)
 	_t(Vector2(r.position.x + 12.0 * u, r.position.y + 22.0 * u), "Lv %d%s" % [t.stats.level, (" (Rank %s)" % t.spec.rank) if t.spec.has("rank") else ""], 14.0 * u, Color(1.0, 0.8, 0.5), font, HORIZONTAL_ALIGNMENT_RIGHT, w - 24.0 * u)
+
+# a Tamer with Tame on the bar sees the chance on the monster locked or under the crosshair, when it could be tamed from here
+func _tame_update(dt: float) -> void:
+	tame_t -= dt
+	if tame_t > 0.0:
+		return
+	tame_t = 0.25
+	tame_pct = -1
+	if not playing or ui_open() or player.dead_t >= 0.0 or not Tamer.line(player.stats.cls) or player.stats.proficiency() < 1.0:
+		return
+	if not player.arts_bar().any(func(e): return e[0] == "tame"):
+		return
+	var was_mon = player.aim_mon if is_instance_valid(player.aim_mon) else null    # pick_target re-aims: leave the player's aim as it was
+	var was_ray: Vector3 = player.aim_ray
+	var m = Tamer.pick_target(player)
+	player.aim_mon = was_mon
+	player.aim_ray = was_ray
+	if m != null and not m.tamed and Tamer.refusal(m) == "" and m.global_position.distance_to(player.global_position) <= Tamer.TAME_RANGE + float(m.radius):
+		tame_pct = roundi(Tamer.chance_for(player, m) * 100.0)
+
+# beside the target frame (the messages are under it), else right of the crosshair (your character is to its left)
+func _draw_tame(vs: Vector2) -> void:
+	tame_rect = Rect2()
+	if tame_pct < 0 or ui_open():
+		return
+	var s := "Tame %d%%" % tame_pct
+	var fs := 15.0 * u
+	var w := font_head.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(fs))).x + 24.0 * u
+	var h := 30.0 * u
+	if target_shown:
+		tame_rect = Rect2(target_rect.end.x + 6.0 * u, target_rect.position.y + (target_rect.size.y - h) * 0.5, w, h)
+	else:
+		var c: Vector2 = player.aim_screen()
+		tame_rect = Rect2(c.x + 32.0 * u, c.y - h * 0.5, w, h)
+	_panel(tame_rect, Color(0.45, 0.85, 0.5, 0.55))
+	_t(tame_rect.position + Vector2(12.0 * u, 20.0 * u), s, fs, Color(0.78, 0.95, 0.8), font_head)
 
 # the arts on the bar (none for a Wanderer)
 func _art_bar() -> Array:

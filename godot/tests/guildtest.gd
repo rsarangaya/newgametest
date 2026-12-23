@@ -369,15 +369,16 @@ func _run() -> void:
 	check(main.hud_node.status_lines.text.contains("Rank E Apprentice") and main.hud_node.status_lines.text.contains("/ 400 to D"), "the status window shows the guild rank E and the points to D")
 	await tap(KEY_TAB)
 	await wait(0.2)
-	# class upgrade at the guild: too low a level shows the paths; at class level 20 "Become Knight"
-	p.stats.class_levels.swordsman.lv = 5
+	# class upgrade at the guild: too low a level shows the paths; at class level 15 "Become Knight"
+	p.stats.class_levels.swordsman.lv = 14
 	g.talk()
 	await wait(0.3)
 	await click("Class upgrade")
 	await wait(0.2)
-	check(g.open and find_button("Become Knight") == null and g.box.find_child("up_knight", true, false) != null, "below class Lv 20: the upgrades are shown but locked")
-	# M4.4a: class level 20 alone is not enough: rank D and the class trial are needed too (rank is E here)
-	p.stats.class_levels.swordsman.lv = 20
+	check(g.open and find_button("Become Knight") == null and g.box.find_child("up_knight", true, false) != null, "at class Lv 14: the upgrades are shown but locked")
+	check("class level 15" in guild_text(g), "...and the receptionist or the panel says 15")
+	# M4.4a: class level 15 alone is not enough: rank D and the class trial are needed too (rank is E here)
+	p.stats.class_levels.swordsman.lv = 15
 	g.talk()
 	await wait(0.3)
 	check("an upgrade needs rank D." in guild_text(g), "level met, rank E: the receptionist says the upgrade needs rank D")

@@ -586,6 +586,7 @@ func tamer_class() -> void:
 	p.stats.full()
 	p.partner = null
 	p.partner_data = {}
+	p.tame_roll = func(): return 0.0                                      # (the chance is tamertest's: here Tame takes)
 
 # Tame on `m`: the player 4 m from it, locked on, 30% HP, the cast waited out
 func tame_it(m: Node3D) -> void:

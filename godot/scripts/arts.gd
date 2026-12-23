@@ -79,8 +79,8 @@ const ARTS := {
 		"text": "Wait for the blow: it is turned aside and answered with a crushing hook (critical)."},
 	# Tamer (one partner at a time; tamer.gd has the rules, monster.gd the partner)
 	"tame": {"tier": 1, "cast": 1.2, "name": "Tame", "class": "tamer", "slot": 1, "sp": 0, "mp": 15, "cd": 4.0,
-		"desc": "Calm a weakened monster and make it your partner.",
-		"text": "Calm the monster you are locked on to or aiming at (within 7 m, at most 2 levels above you): it becomes your partner at once if it is at 35% HP or less. Not on bosses."},
+		"desc": "Try to make a weakened monster your partner.",
+		"text": "Try to calm the monster you are locked on to or aiming at (within 7 m). Lower HP gives a better chance, higher levels a worse one; it is never certain, and failing angers it. Not on people, bosses or contract targets."},
 	"command": {"name": "Command", "class": "tamer", "slot": 2, "sp": 10, "mp": 0, "cd": 3.0,
 		"desc": "Send your partner at an enemy, or call it back.",
 		"text": "Your partner goes for the enemy you are locked on to or aiming at (within 25 m) with +30% damage for 6 s. With none there, it comes back to heel."},

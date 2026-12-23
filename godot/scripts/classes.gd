@@ -11,7 +11,7 @@ const Quests := preload("res://scripts/quests.gd")
 # arts:      the class's three arts; branches: what it can be promoted to; starter: the gear it carries; from: the class before
 #
 # The tree (after Ragnarok Online's jobs, PLANS.md "Classes"): Wanderer -> one of six first classes at registration -> at class
-# level 20 one of two upgrades (Swordsman -> Knight or Guardian, Acolyte -> Priest or Monk...) -> at class level 40 its master
+# level 15 one of two upgrades (Swordsman -> Knight or Guardian, Acolyte -> Priest or Monk...) -> at class level 30 its master
 # class. A promoted class keeps the arts and passives of the classes before it (hotbar 3 -> 6 -> 9).
 # apt:       how the appraisal crystal scores aptitude: stat weights and play counters (see aptitude())
 
@@ -62,7 +62,7 @@ const BASE := {
 		"arts": ["Tame", "Command", "Beast Heal"], "branches": ["beast_lord", "summoner"],
 		"starter": {"weapon": "whip", "outfit": "tamer"},
 		"apt": {"stats": {"LUK": 2.0, "MND": 1.0}, "play": {"talks": 1.0, "kills": 0.4}}},
-	# ---- tier 2: upgrades (class level 20 at a guild); each keeps the arts and passive of the class before it ----
+	# ---- tier 2: upgrades (class level 15 at a guild); each keeps the arts and passive of the class before it ----
 	"knight": {"name": "Knight", "tier": 2, "from": "swordsman", "role": "Two-handed offence", "main": ["STR", "VIT"], "growth": {"STR": 2, "VIT": 1, "AGI": 1},
 		"hp": 1.35, "mp": 0.6, "sp": 1.15, "weapons": ["sword", "greatsword", "spear", "axe", "battleaxe"], "armour": "heavy",
 		"passive": {"id": "valor", "name": "Valor", "text": "+15% physical attack."},
@@ -125,7 +125,7 @@ const BASE := {
 		"starter": {"weapon": "whip", "outfit": "summoner"}},
 }
 
-# tier 3: master classes (class level 40 in the tier-2 class). Same weapons and multipliers as the class before them, a
+# tier 3: master classes (class level 30 in the tier-2 class). Same weapons and multipliers as the class before them, a
 # little more growth, the Mastery passive (+10% HP, attack and magic) and three more arts.
 const MASTERS := {
 	"grand_knight": {"name": "Grand Knight", "from": "knight", "arts": ["Dragon Fang", "Sword Storm", "Unbreakable"]},
@@ -142,8 +142,8 @@ const MASTERS := {
 	"spirit_caller": {"name": "Spirit Caller", "from": "summoner", "arts": ["Great Spirit", "Spirit Storm", "Possession"]},
 }
 # promotion gates (M4.4a): class level, guild rank (letter) and optionally a trial quest that must be done
-const ADVANCED_REQ := {"level": 20, "rank": "D", "trial": "trial_adv"}   # tier 1 -> 2
-const MASTER_REQ := {"level": 40, "rank": "B"}                            # tier 2 -> 3 (its master trial comes with later content)
+const ADVANCED_REQ := {"level": Quests.TRIAL_LEVEL, "rank": "D", "trial": "trial_adv"}   # tier 1 -> 2
+const MASTER_REQ := {"level": 30, "rank": "B"}                            # tier 2 -> 3 (its master trial comes with later content)
 # saves from before the tree (2026-12-10): old class ids -> the tier-1 class of their line (levels kept)
 const RENAMED_V3 := {"warrior": "swordsman", "knight": "swordsman", "ranger": "archer", "cleric": "acolyte", "rogue": "thief", "monk": "acolyte"}
 

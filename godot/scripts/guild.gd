@@ -578,9 +578,9 @@ func _pick(id: String) -> void:
 	var w := []
 	for k in c.weapons:
 		w.append(str(k).replace("_", " "))
-	detail.text = "[b][color=#%s]%s  ·  grade %s[/color][/b]\n%s.  Main stats: %s\nPer level: %s (plus 3 free points)\nHP ×%.2f   MP ×%.2f   Stamina ×%.2f\nWeapons: %s\nArmour: up to %s\n[color=#ffd47a]%s:[/color] %s\nFirst arts: %s\nUpgrades: %s (class level 20)%s" % [
+	detail.text = "[b][color=#%s]%s  ·  grade %s[/color][/b]\n%s.  Main stats: %s\nPer level: %s (plus 3 free points)\nHP ×%.2f   MP ×%.2f   Stamina ×%.2f\nWeapons: %s\nArmour: up to %s\n[color=#ffd47a]%s:[/color] %s\nFirst arts: %s\nUpgrades: %s (class level %d)%s" % [
 		GRADE_COL[g].to_html(false), c.name, g, c.role, ", ".join(c.main), ", ".join(growth), c.hp, c.mp, c.sp, ", ".join(w), c.armour,
-		c.passive.name, c.passive.text, ", ".join(c.arts), " or ".join(br),
+		c.passive.name, c.passive.text, ", ".join(c.arts), " or ".join(br), Classes.ADVANCED_REQ.level,
 		("\n[color=#ffd47a]Grade %s: +2 %s on registering.[/color]" % [g, c.main[0]]) if g == "S" or g == "A" else ""]
 	for b in box.find_children("btn_choose", "Button", true, false):
 		(b as Button).text = "Choose %s" % c.name
@@ -663,7 +663,7 @@ func _card(say: String) -> void:
 	_buttons([["Close", close]] + ([["Class upgrade", _upgrades]] if Classes.next_classes(st.cls).size() > 0 else []))
 	_show()
 
-# ---------- class upgrades (promotion): Swordsman -> Knight or Guardian at class level 20, then the master class at 40 ----------
+# ---------- class upgrades (promotion): Swordsman -> Knight or Guardian at class level 15, then the master class at 30 ----------
 
 func _upgrades() -> void:
 	var st = player.stats

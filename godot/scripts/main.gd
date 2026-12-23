@@ -424,6 +424,7 @@ func _sync_bounties() -> void:
 		var m: CharacterBody3D = Monster.new()
 		add_child(m)
 		m.setup(str(d.spawn.kind), Vector3(at.x, World.height(at.x, at.y) + 0.2, at.y), randi())
+		m.contract_foe = true
 		m.player = player
 		bounty_mobs[str(id)] = m
 
@@ -494,6 +495,7 @@ func _foe_at(kind: String, at: Vector2, n: int) -> CharacterBody3D:
 	add_child(m)
 	m.setup(kind, Vector3(q.x, World.height(q.x, q.y) + 0.2, q.y), randi())
 	m.player = player
+	m.contract_foe = true
 	return m
 
 # the passage or chamber (under the hill, not on top of it)

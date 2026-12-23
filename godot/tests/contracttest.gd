@@ -959,13 +959,13 @@ func e2e() -> void:
 	await shot("e04_card_d")
 	await tap(KEY_ESCAPE)
 	# the class trial
-	p.stats.class_levels["swordsman"].lv = 20
+	p.stats.class_levels["swordsman"].lv = 15
 	p.quest_rev += 1
 	await put(g.desk_spot, g.receptionist.global_position)
 	await tap(KEY_E)
 	await wait(0.4)
-	var blocked: String = Classes.unmet_requirement("swordsman", 20, "D", p.quests)
-	check(blocked == "First pass the class trial on the board.", "rank D, class level 20: the upgrade still needs the trial (%s)" % blocked)
+	var blocked: String = Classes.unmet_requirement("swordsman", 15, "D", p.quests)
+	check(blocked == "First pass the class trial on the board.", "rank D, class level 15: the upgrade still needs the trial (%s)" % blocked)
 	await tap(KEY_ESCAPE)
 	await put(g.board_spot, g.qb_pos)
 	await tap(KEY_E)

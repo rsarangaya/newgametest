@@ -174,6 +174,7 @@ var foe_t := 0.0
 var prey: Node3D = null
 var prey_free := false
 var qkind := ""                        # the quest kind its death counts as, "" = its own, "-" = none (ambushers must not count towards a wanted contract)
+var contract_foe := false              # spawned for a contract to be killed (main.gd): it cannot be tamed
 var yield_t := 0.0
 const EYE_BONE := "Bone.003"                         # the wolf's head bone
 const EYE_AT := Vector3(2.55, 3.1, 0.24)                # skeleton space: forward, up, and half the distance between the eyes
@@ -597,6 +598,17 @@ func alive() -> bool:
 
 func is_alive() -> bool:                       # what a wild monster asks of its target (the player has the same)
 	return alive()
+
+# a Tame that failed (tamer.gd): it comes for the player
+func anger() -> void:
+	aggro = true
+	state = "chase"
+	wait = 0.0
+	blind_t = 0.0
+	ally_hit = false
+	bar_t = 6.0
+	if prey != null:
+		prey_free = true
 
 # `push`: knockback (m/s) away from `from`; `lift`: launch speed upwards (juggles). Big monsters barely move.
 func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.5, lift := 0.0) -> void:

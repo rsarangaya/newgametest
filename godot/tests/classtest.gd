@@ -3,12 +3,46 @@ extends SceneTree
 # aptitude). Run: godot --headless --path godot -s res://tests/classtest.gd
 const Stats := preload("res://scripts/stats.gd")
 const Classes := preload("res://scripts/classes.gd")
+const Quests := preload("res://scripts/quests.gd")
+const Gear := preload("res://scripts/gear.gd")
 var fails := 0
 
 func check(ok: bool, what: String) -> void:
 	print(("ok   " if ok else "FAIL ") + what)
 	if not ok:
 		fails += 1
+
+# the class trial's yeti (level 10) against a class-level-15 first class with its starter weapon and no armour, plain blows only: with the free
+# points unspent (printed), and spent two to the attack stat and one to VIT a level (checked)
+func yeti_at_15() -> void:
+	var yk: Dictionary = load("res://scripts/monster.gd").KINDS.yeti
+	var yeti = Stats.new(int(yk.lv), yk.st)
+	for id in Classes.base_ids():
+		for spend in [false, true]:
+			var s = Stats.new(1, {})
+			s.set_class(id)
+			while s.class_level() < 15:
+				s.gain_xp(10)
+			var w: Dictionary = Gear.info(str(Gear.KIND_START[str(Classes.info(id).starter.weapon)]))
+			s.weapon_kind = str(w.get("wk", ""))
+			s.weapon_atk = float(w.get("atk", 0.0))
+			s.gear_matk = float(w.get("matk", 0.0))
+			var magic: bool = id == "mage"                 # (the others swing their weapon)
+			if spend:
+				var stat: String = "INT" if id == "mage" else "STR"
+				var n: int = s.points / 3
+				for i in n * 2:
+					s.spend(stat)
+				for i in n:
+					s.spend("VIT")
+				s.full()
+			var hit: float = maxf(1.0, (s.matk() if magic else s.patk()) - (yeti.mdef() if magic else yeti.pdef()) * 0.5)
+			var taken: float = maxf(1.0, yeti.patk() * float(yk.mult) - s.pdef() * 0.5)
+			var need := ceili(yeti.max_hp() / hit)
+			var lasts := ceili(s.max_hp() / taken)
+			print("TRIAL  %-9s %s char L%d  hit %3.0f (yeti HP %d: %d blows)  yeti hits %3.0f (HP %d: %d blows)" % [id, "spent  " if spend else "unspent", s.level, hit, yeti.max_hp(), need, taken, s.max_hp(), lasts])
+			if spend:
+				check(need <= 20 and lasts >= 3, "%s can beat the trial's yeti at class level 15" % id)
 
 func _initialize() -> void:
 	var st := {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4}
@@ -137,23 +171,25 @@ func _initialize() -> void:
 	var gm = Stats.new(1, st)
 	gm.set_class("grandmaster")
 	check(gm.has_passive("blessing") and gm.has_passive("flow") and gm.has_passive("mastery"), "a Grandmaster has Blessing, Flow and Mastery")
-	check(Classes.promote_level("swordsman") == 20 and Classes.promote_level("knight") == 40, "upgrade at class level 20, master at 40")
+	check(Classes.promote_level("swordsman") == 15 and Classes.promote_level("knight") == 30, "upgrade at class level 15, master at 30")
+	check(int(Quests.def("trial_adv").min_class_level) == int(Classes.ADVANCED_REQ.level), "the trial on the board opens at the same level")
 	# promotion gates (M4.4a): level, rank and the trial; tier 2 -> 3 needs rank B
 	check(Classes.ADVANCED_REQ.rank == "D" and Classes.ADVANCED_REQ.trial == "trial_adv" and Classes.MASTER_REQ.rank == "B" and not Classes.MASTER_REQ.has("trial"), "the gates are data: D + trial, then B")
 	var done := {"done": {"trial_adv": 1}}
 	var none := {"done": {}}
-	check(Classes.unmet_requirement("swordsman", 20, "F", done) == "An upgrade needs rank D.", "rank F, level 20, trial done: refused with the rank reason")
-	check(Classes.unmet_requirement("swordsman", 20, "E", done) == "An upgrade needs rank D.", "rank E: the same")
-	check(Classes.unmet_requirement("swordsman", 20, "", done) == "An upgrade needs rank D.", "unregistered: the same")
-	check(Classes.unmet_requirement("swordsman", 20, "D", none) == "First pass the class trial on the board.", "rank D, level 20, trial not done: the trial reason")
-	check(Classes.unmet_requirement("swordsman", 19, "S", done) == "An upgrade needs class level 20.", "class level 19: the level reason comes first")
-	check(Classes.unmet_requirement("swordsman", 20, "D", done) == "" and Classes.unmet_requirement("swordsman", 35, "S", done) == "", "all met: open")
-	check(Classes.unmet_requirement("knight", 40, "A", none) == "" and Classes.unmet_requirement("knight", 40, "B", none) == "", "tier 2 -> 3 at rank B or more, no trial needed")
-	check(Classes.unmet_requirement("knight", 40, "C", done) == "An upgrade needs rank B.", "tier 2 -> 3 below B: refused")
-	check(Classes.unmet_requirement("knight", 39, "B", done) == "An upgrade needs class level 40.", "tier 2 -> 3 below class level 40: refused")
+	check(Classes.unmet_requirement("swordsman", 15, "F", done) == "An upgrade needs rank D.", "rank F, level 15, trial done: refused with the rank reason")
+	check(Classes.unmet_requirement("swordsman", 15, "E", done) == "An upgrade needs rank D.", "rank E: the same")
+	check(Classes.unmet_requirement("swordsman", 15, "", done) == "An upgrade needs rank D.", "unregistered: the same")
+	check(Classes.unmet_requirement("swordsman", 15, "D", none) == "First pass the class trial on the board.", "rank D, level 15, trial not done: the trial reason")
+	check(Classes.unmet_requirement("swordsman", 14, "S", done) == "An upgrade needs class level 15.", "class level 14: the level reason comes first")
+	check(Classes.unmet_requirement("swordsman", 15, "D", done) == "" and Classes.unmet_requirement("swordsman", 35, "S", done) == "", "all met: open")
+	check(Classes.unmet_requirement("knight", 30, "A", none) == "" and Classes.unmet_requirement("knight", 30, "B", none) == "", "tier 2 -> 3 at rank B or more, no trial needed")
+	check(Classes.unmet_requirement("knight", 30, "C", done) == "An upgrade needs rank B.", "tier 2 -> 3 below B: refused")
+	check(Classes.unmet_requirement("knight", 29, "B", done) == "An upgrade needs class level 30.", "tier 2 -> 3 below class level 30: refused")
 	check(Classes.unmet_requirement("grandmaster", 99, "S", done) == "" and Classes.unmet_requirement("wanderer", 99, "S", done) == "", "masters and the Wanderer have no next step: nothing unmet")
-	var rows: Array = Classes.promotion_rows("swordsman", 20, "E", none)
+	var rows: Array = Classes.promotion_rows("swordsman", 15, "E", none)
 	check(rows.size() == 3 and rows[0].key == "level" and rows[0].ok and rows[1].key == "rank" and not rows[1].ok and rows[2].key == "trial" and not rows[2].ok, "rows: level ticked, rank and trial crossed")
-	check(Classes.promotion_rows("knight", 40, "B", none).size() == 2, "tier 2 has two rows (no trial)")
+	check(Classes.promotion_rows("knight", 30, "B", none).size() == 2, "tier 2 has two rows (no trial)")
+	yeti_at_15()
 	print("classtest: %s" % ("PASS" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)

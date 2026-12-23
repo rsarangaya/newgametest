@@ -11,8 +11,16 @@ const Stats := preload("res://scripts/stats.gd")
 const Arts := preload("res://scripts/arts.gd")
 
 const TAME_RANGE := 7.0              # m from you to the monster Tame is cast on
-const TAME_HP := 0.35                # at or below this share of its HP taming always works
-const TAME_LEVELS := 2               # a monster this many levels above you can still be tamed
+# the chance (DESIGN.md "Taming chance"): HP shapes it, levels scale it, it is never certain
+const CHANCE_FULL := 0.05            # a monster of your level at full HP
+const CHANCE_EMPTY := 0.85           # ...and with almost none left
+const CHANCE_CURVE := 1.3            # above 1: the last part of its HP counts for the most
+const CHANCE_ABOVE := 0.85           # times this for each level it is above you
+const CHANCE_BELOW := 0.02           # plus this for each level below, up to CHANCE_BELOW_MAX levels
+const CHANCE_BELOW_MAX := 5
+const CHANCE_ELITE := 0.5
+const CHANCE_MIN := 0.01
+const CHANCE_MAX := 0.9
 const COMMAND_RANGE := 25.0
 const HEAL_FRAC := 0.45              # Beast Heal
 const REVIVE_HEAL := 0.5             # Beast Heal on a fainted partner: it stands up with this much
@@ -51,6 +59,33 @@ static func valid(n) -> bool:
 static func name_of(kind: String) -> String:
 	return kind.capitalize()
 
+# the chance of one Tame, in whole percents (what the HUD shows is exactly what is rolled). `level_gap`: its level minus yours.
+static func chance(hp_frac: float, level_gap: int, elite: bool) -> float:
+	var c := CHANCE_FULL + (CHANCE_EMPTY - CHANCE_FULL) * pow(1.0 - clampf(hp_frac, 0.0, 1.0), CHANCE_CURVE)
+	if level_gap > 0:
+		c *= pow(CHANCE_ABOVE, level_gap)
+	else:
+		c += CHANCE_BELOW * mini(-level_gap, CHANCE_BELOW_MAX)
+	if elite:
+		c *= CHANCE_ELITE
+	return clampf(snappedf(c, 0.01), CHANCE_MIN, CHANCE_MAX)
+
+static func chance_for(p, m) -> float:
+	return chance(m.stats.hp / maxf(m.stats.max_hp(), 1.0), int(m.stats.level) - p.stats.level, bool(m.spec.get("elite", false)))
+
+# one roll against a chance, with the player's random source
+static func roll_ok(p, c: float) -> bool:
+	return (float(p.tame_roll.call()) if p.tame_roll.is_valid() else randf()) < c
+
+# why this monster can never be tamed ("" when it can): people (quests count their kills), bosses, named and contract targets (a tamed one
+# would make its contract impossible)
+static func refusal(m) -> String:
+	if m.spec.has("folk"):
+		return "You cannot tame a person"
+	if m.spec.get("big", false) or m.spec.has("name") or m.contract_foe:
+		return "Too strong to tame"
+	return ""
+
 # ---------- the arts' own checks (before anything is spent): "" when the art may go ahead ----------
 
 # the target of Tame or Command: the locked one, else the one the crosshair is on (aim assist), else null
@@ -70,14 +105,9 @@ static func check(p, id: String) -> String:
 				return "Aim at a monster to tame"
 			if m.global_position.distance_to(p.global_position) > TAME_RANGE + float(m.radius):
 				return "Too far away"
-			if m.spec.has("folk"):                         # people (bandits, leaders, Brann) cannot be tamed: their quests count kills
-				return "You cannot tame a person"
-			if m.spec.get("big", false):
-				return "Too strong to tame"
-			if int(m.stats.level) > p.stats.level + TAME_LEVELS:
-				return "Its level is too high"
-			if m.stats.hp > m.stats.max_hp() * TAME_HP:
-				return "Weaken it first"
+			var no := refusal(m)
+			if no != "":
+				return no
 			p.tame_target = m
 			if valid(p.partner) or not p.partner_data.is_empty():
 				if p.tame_swap_t <= 0.0:                      # the first press only asks; the second, within 4 s, lets go
@@ -108,13 +138,18 @@ static func check(p, id: String) -> String:
 
 # ---------- the arts ----------
 
-# the cast of Tame ends: the monster is calm and yours
+# the cast of Tame ends: one roll on the HP it has now; calm and yours, or angry
 static func tame(p) -> void:
 	var m = p.tame_target
 	p.tame_target = null
-	if not valid(m) or not m.alive() or m.tamed or m.spec.has("folk") or m.global_position.distance_to(p.global_position) > TAME_RANGE + 3.0 or m.stats.hp > m.stats.max_hp() * TAME_HP + 0.5:
+	if not valid(m) or not m.alive() or m.tamed or refusal(m) != "" or m.global_position.distance_to(p.global_position) > TAME_RANGE + 3.0:
 		FX.popup(p.get_parent(), p.global_position + Vector3.UP * 2.0, "It got away", Color(0.8, 0.8, 0.85), 0.9)
 		p.stats.mp = minf(p.stats.max_mp(), p.stats.mp + float(Arts.ARTS.tame.mp))      # it broke off: the MP comes back
+		return
+	if not roll_ok(p, chance_for(p, m)):                  # the MP is spent and the partner you have stays
+		FX.popup(p.get_parent(), m.global_position + Vector3.UP * (float(m.spec.h) + 0.5), "It broke free!", Color(1.0, 0.55, 0.4), 1.2)
+		m.anger()
+		p._snd("ui_back", -4.0)
 		return
 	if valid(p.partner):
 		release(p)

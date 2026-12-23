@@ -203,6 +203,7 @@ var partner: Node3D = null
 var partner_data: Dictionary = {}
 var partner_t := 0.0
 var tame_target: Node3D = null         # Tame: who the cast is on
+var tame_roll := Callable()            # Tame's random number in [0, 1); empty: randf (tests set their own)
 var tame_swap_t := 0.0                 # seconds left to confirm letting the partner go for a new one
 var cmd_target: Node3D = null          # Command: who it was sent after (null: heel)
 var last_hit: Node3D = null

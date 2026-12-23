@@ -162,6 +162,161 @@ func partner_of(kind: String, lv := 3) -> Node3D:
 	await do_tame(m)
 	return p.partner
 
+# Tamer.chance on its own: the curve, the level gap, elite, the bounds, and seeded rolls against it
+func chance_curve() -> void:
+	print("CHANCE  HP%     gap -3  gap 0   gap +2  gap +5")
+	for hp in [1.0, 0.75, 0.5, 0.35, 0.2, 0.05]:
+		var row := "CHANCE  %3d%%  " % roundi(hp * 100.0)
+		for g in [-3, 0, 2, 5]:
+			row += "  %4d%% " % roundi(Tamer.chance(hp, g, false) * 100.0)
+		print(row)
+	check(Tamer.chance(1.0, 0, false) == 0.05 and Tamer.chance(0.0, 0, false) == 0.85, "same level: 5% at full HP, 85% with none")
+	var mid := Tamer.chance(0.35, 0, false)
+	check(mid >= 0.5 and mid <= 0.6, "35%% HP: 50 to 60%% (%.2f)" % mid)
+	check(Tamer.chance(0.25, 0, false) - Tamer.chance(0.5, 0, false) > Tamer.chance(0.75, 0, false) - Tamer.chance(1.0, 0, false), "steeper at the low end")
+	var mono := true
+	var bounds := true
+	for g in range(-12, 31):
+		for i in 101:
+			var c := Tamer.chance(i / 100.0, g, false)
+			bounds = bounds and c >= 0.01 and c <= 0.9
+			if i > 0:
+				mono = mono and c <= Tamer.chance((i - 1) / 100.0, g, false)
+			mono = mono and Tamer.chance(i / 100.0, g + 1, false) <= c
+	check(mono, "never better with more HP or a higher level")
+	check(bounds and Tamer.chance(0.0, -100, false) == 0.9 and Tamer.chance(1.0, 100, false) == 0.01, "always 1% to 90%")
+	check(Tamer.chance(0.2, 2, true) < Tamer.chance(0.2, 2, false) * 0.55 and Tamer.chance(0.2, 2, true) > Tamer.chance(0.2, 2, false) * 0.45, "elite halves it")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	p.tame_roll = rng.randf
+	for c in [0.05, 0.37, 0.65, 0.9]:
+		var won := 0
+		for i in 4000:
+			if Tamer.roll_ok(p, c):
+				won += 1
+		check(absf(won / 4000.0 - c) < 0.025, "4000 seeded rolls at %.2f: %.3f" % [c, won / 4000.0])
+	p.tame_roll = func(): return 0.0
+
+func popup_shown(text: String) -> bool:
+	for c in main.get_children():
+		if c is Label3D and (c as Label3D).text == text:
+			return true
+	return false
+
+# the roll in the game: the number shown is the one rolled, success, failure, a partner kept, a target lost mid-cast
+func chance_in_play() -> void:
+	var hud = main.hud_node
+	await clear()
+	p.stats.level = 5
+	home_player()
+	face(base + Vector3(0, 0, -10))
+	var m := weak("wolf", 4.0, 0.35)
+	m.set_physics_process(false)
+	p.lock_target = m
+	p.art_cd.clear()
+	await wait(0.6)
+	var want_pct := roundi(Tamer.chance(0.35, int(m.stats.level) - 5, false) * 100.0)
+	check(hud.tame_pct == want_pct and hud.tame_rect.size.x > 0.0, "the HUD shows Tame %d%% (%d)" % [want_pct, hud.tame_pct])
+	check(not hud.tame_rect.intersects(hud.target_rect) and root.get_visible_rect().encloses(hud.tame_rect), "beside the target frame, on the screen")
+	await shot("20_chance_locked")
+	m.stats.hp = m.stats.max_hp() * 0.05
+	await wait(0.4)
+	check(hud.tame_pct > want_pct, "it follows the monster's HP (%d%%)" % hud.tame_pct)
+	m.stats.hp = m.stats.max_hp() * 0.35
+	await wait(0.4)
+	p.lock_target = null
+	p.combat_t = 0.0
+	face(m.global_position)
+	await wait(0.6)
+	if p.aim_mon == null:
+		p.pitch = -0.1
+		await wait(0.4)
+	print("INFO  crosshair: pct %d, frame %s, rect %s" % [hud.tame_pct, str(hud.target_shown), str(hud.tame_rect)])
+	await shot("21_chance_crosshair")
+	p.stats.set_class("swordsman")
+	p.lock_target = m
+	await wait(0.4)
+	check(hud.tame_pct == -1 and hud.tame_rect.size.x == 0.0, "another class sees no chance")
+	p.stats.set_class("tamer")
+	p.equip_class()
+	for k in ["yeti", "bandit", "greyfang"]:
+		var bm := spawn(k, base + Vector3(2, 0, -4))
+		bm.set_physics_process(false)
+		p.lock_target = bm
+		await wait(0.4)
+		check(hud.tame_pct == -1, "%s: no chance shown" % k)
+		bm.queue_free()
+	m.global_position = base + Vector3(0, 0, -14)
+	p.lock_target = m
+	await wait(0.4)
+	check(hud.tame_pct == -1, "out of Tame's range: no chance shown")
+	m.global_position = base + Vector3(0, 0, -4)
+	await wait(0.4)
+	# the shown number is the rolled one: a roll just above it fails...
+	var shown: int = hud.tame_pct
+	check(shown == want_pct, "(shown again: %d%%)" % shown)
+	m.set_physics_process(true)
+	m.state = "wander"
+	m.aggro = false
+	p.tame_roll = func(): return shown / 100.0 + 0.001
+	p.stats.full()
+	p.art_cd.clear()
+	listen(true)
+	var mp0: float = p.stats.mp
+	p._use_art(1)
+	await wait(1.4)
+	check(p.partner == null and not m.tamed and m.is_in_group("monsters") and popup_shown("It broke free!"), "a roll above the chance: 'It broke free!'")
+	check(mp0 - p.stats.mp > 12.0 and p.art_cd.get("tame", 0.0) > 1.0, "the MP is spent (%.1f) and the cooldown runs" % (mp0 - p.stats.mp))
+	check(m.aggro and m.state == "chase", "it is angry and comes for you (%s)" % m.state)
+	await shot("22_broke_free")
+	listen(false)
+	# ...and one just below it takes
+	m.set_physics_process(false)
+	m.global_position = base + Vector3(0, 0, -4)
+	m.stats.hp = m.stats.max_hp() * 0.35
+	p.tame_roll = func(): return shown / 100.0 - 0.001
+	p.art_cd.clear()
+	p.lock_target = m
+	p._use_art(1)
+	await wait(1.6)
+	m.set_physics_process(true)
+	check(p.partner == m and m.tamed, "a roll below the chance: tamed")
+	# a failed roll keeps the partner
+	p.tame_roll = func(): return 0.999
+	var other := weak("slime", 4.0, 0.1)
+	p.lock_target = other
+	p.art_cd.clear()
+	p.stats.full()
+	p._use_art(1)
+	await wait(0.2)
+	p._use_art(1)
+	await wait(1.6)
+	check(p.partner == m and m.tamed and not m.leaving and p.partner_data.kind == "wolf" and not other.tamed and other.aggro, "a failed swap: the wolf stays, the slime is angry")
+	# the target dies or runs off mid-cast: the MP comes back
+	p.tame_roll = func(): return 0.0
+	for how in ["dies", "runs"]:
+		var t := weak("slime", 4.0, 0.2)
+		p.lock_target = t
+		p.art_cd.clear()
+		p.stats.full()
+		p.tame_swap_t = 4.0
+		mp0 = p.stats.mp
+		p._use_art(1)
+		await wait(0.3)
+		check(p.cast.size() > 0 and p.stats.mp < mp0, "(%s: the cast started)" % how)
+		if how == "dies":
+			t.take_hit(t.stats.max_hp() * 5.0, false, base, "blunt")
+		else:
+			t.set_physics_process(false)
+			t.global_position = base + Vector3(0, 0, -20)
+		await wait(1.4)
+		check(p.partner == m and p.stats.mp >= mp0 - 1.0, "the target %s mid-cast: 'It got away', the MP back (%.1f of %.1f)" % [how, p.stats.mp, mp0])
+		if is_instance_valid(t):
+			t.queue_free()
+	p.tame_roll = func(): return 0.0
+	p.lock_target = null
+	await clear()
+
 func _run() -> void:
 	await wait(4.0)
 	var S = load("res://scripts/settings.gd")
@@ -174,9 +329,11 @@ func _run() -> void:
 	p.stats.set_class("tamer")
 	p.equip_class()
 	p.stats.full()
+	p.tame_roll = func(): return 0.0                                      # Tame takes unless a check below says otherwise
 	home_player()
 	await clear()
 	await wait(0.5)
+	chance_curve()
 
 	# ---------------- the arts are on the bar ----------------
 	var bar: Array = p.arts_bar()
@@ -203,13 +360,6 @@ func _run() -> void:
 	var wolf := spawn("wolf", base + Vector3(0, 0, -4))
 	p.stats.level = 3
 	p.lock_target = wolf
-	p._use_art(1)
-	check(p.partner == null and p.stats.mp == mp0 and p.art_cd.get("tame", 0.0) <= 0.0 and said("Weaken it first") and wolf.is_in_group("monsters"), "full-health wolf: 'Weaken it first', no MP spent, no cooldown")
-	p.sys_queue.clear()
-	wolf.stats.hp = wolf.stats.max_hp() * 0.36
-	p._use_art(1)
-	check(p.partner == null and said("Weaken it first"), "36% HP is still too healthy")
-	p.sys_queue.clear()
 	wolf.global_position = base + Vector3(0, 0, -11)
 	wolf.stats.hp = wolf.stats.max_hp() * 0.2
 	p._use_art(1)
@@ -223,18 +373,24 @@ func _run() -> void:
 	check(p.partner == null and p.stats.mp == mp0 and said("Too strong to tame"), "a boss at 5% HP: 'Too strong to tame', nothing spent")
 	p.sys_queue.clear()
 	yeti.queue_free()
-	var gob := spawn("goblin", base + Vector3(0, 0, -5))
-	gob.stats.hp = gob.stats.max_hp() * 0.2
+	# people, named and contract targets are refused before anything is spent
+	for r in [["bandit", "cannot tame a person"], ["bully", "cannot tame a person"], ["greyfang", "Too strong to tame"], ["wolf", "Too strong to tame"]]:
+		var rm := spawn(str(r[0]), base + Vector3(0, 0, -5))
+		rm.stats.hp = rm.stats.max_hp() * 0.05
+		rm.contract_foe = str(r[0]) == "wolf"                             # (a wolf spawned for a contract)
+		p.lock_target = rm
+		p.sys_queue.clear()
+		p._use_art(1)
+		check(p.partner == null and p.stats.mp == mp0 and p.art_cd.get("tame", 0.0) <= 0.0 and said(str(r[1])), "%s: '%s', nothing spent" % [r[0], r[1]])
+		rm.queue_free()
+	p.sys_queue.clear()
+	var gob := spawn("goblin", base + Vector3(0, 0, -5))                  # full HP, three levels above: no gate, only a poor chance
 	p.stats.level = 1
 	p.lock_target = gob
 	p._use_art(1)
-	check(p.partner == null and p.stats.mp == mp0 and p.art_cd.get("tame", 0.0) <= 0.0 and said("level is too high"), "a level-4 goblin for a level-1 Tamer: 'Its level is too high', nothing spent")
-	p.sys_queue.clear()
-	p.stats.level = 2                                                    # 4 <= 2 + 2
-	p._use_art(1)
-	check(p.partner == null and not said("level is too high"), "two levels above you is still allowed (4 <= 2 + 2)")
+	check(p.cast.size() > 0 and p.stats.mp < mp0 and not said("level is too high") and not said("Weaken"), "a full-HP level-4 goblin for a level-1 Tamer is not refused: the cast starts")
 	await wait(0.2)
-	p._cancel_cast(false)                                                # (that press began a cast: let it go, tamed at 20% below)
+	p._cancel_cast(false)
 	p.art_cd.clear()
 	p.stats.full()
 	p.sys_queue.clear()
@@ -428,6 +584,8 @@ func _run() -> void:
 	check(said("Press again") and p.stats.mp == mp0, "after 4 s the confirmation has lapsed: asks again")
 	listen(false)
 	await clear()
+
+	await chance_in_play()
 
 	# ---------------- the player's blows do not touch the partner ----------------
 	p.stats.level = 8

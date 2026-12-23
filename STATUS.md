@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.5t Taming chance and M4.5v First upgrade at class level 15: in progress (builder, `/quickfix`).** Then M4.5u, then M4.6.
+**M4.5u Save export/import (JSON) and debug mode: not started.** Next: `/milestone-start M4.5u`, then M4.6 (its classes start at character level 5: M4.6e).
 
 ## Most recent approved milestone
 
@@ -21,11 +21,12 @@ M4.5b Escorts, wanted bandits and investigations (Opus QA approved 2026-12-23 af
 - **Quests (M4.2):** quest board window in the guild hall (`boardview.gd`), turn-in at the receptionist, opening chapter jobs Healing Herbs (8 herb plants west of the fields, regrow 60 s), Slimes in the Fields, A Delivery for the Farm (outdoor farmer, `farm.gd`); rank rule (own rank and one above).
 - **Cave and scouts (M4.3a):** the cave east of town opens when "Squeaks in the Cave" is taken (rats and bats in a 20 m chamber); "Goblin Scouts" on the east road; the scouts turn-in reveals the Goblin Den. Chapter points total 100.
 - **Den and E-rank exam (M4.3b):** Goblin Den palisade at World.DEN (118,-104), north-east hills (5 den goblins, a goblin chief boss), on the map once the scouts are done; `exam_e` on the board at 100+ points; the examiner (`examiner.gd`) waits at the gate and follows inside; turn-in raises the rank F -> E (card shows it).
-- **Ranks in the UI (M4.4a):** rank badge on the player frame, status line "Rank E Apprentice    Guild points 120 / 400 to D"; class upgrades need class level 20 + rank D + the class trial `trial_adv` (yeti), masters level 40 + rank B; the upgrade window ticks each requirement; guild-hall, inn and Aldwick Goods NPCs speak by rank.
+- **Ranks in the UI (M4.4a):** rank badge on the player frame, status line "Rank E Apprentice    Guild points 120 / 400 to D"; class upgrades need class level 15 + rank D + the class trial `trial_adv` (yeti), masters level 30 + rank B (not reachable yet: no contracts or exams past rank D); the upgrade window ticks each requirement; guild-hall, inn and Aldwick Goods NPCs speak by rank.
 - **Tavern bully (M4.4b):** Brann the Boulder (rank D, `bully.gd`, monster kind `bully` on a folk model) calls out a rank F newcomer in The Sleeping Slime; talk twice -> a non-lethal brawl outside (`player.brawl` floors HP at 1; he yields at 0 HP; 20 m ring forfeit; doors shut meanwhile); a win gives the title "Tavern Brawler" (`guild.titles`, on the card and status window), 80 XP and a friend; at E+ he grumbles.
 - **Live board (M4.5a):** `contracts.gd` (data) generates hunts, gathering, deliveries and named-monster bounties (Greyfang, King Wobble, Skrag One-Ear, Old Rattlebones) plus never-takeable world entries; refreshed on inn rest and every 20 min of play; the board lists every entry with a state (yours, available, above, locked with reason, taken by a party); below-rank jobs pay half points; `exam_d` (the Ashen Alpha, 400 points) gives rank D, so the trial and first class upgrade are reachable in play.
 - **Escorts, wanted bandits, investigations (M4.5b):** takeable contracts. A client (`escort.gd`, `client.gd`) waits outside a gate, follows, can be hurt (falls = contract failed) and is ambushed at ranks E and D; bandit camps with leaders who yield at 0 HP (Red Jory, the Ferry Brothers); clue spots to read (`clues.gd`), two D ones end in a fight.
 - **Backstab freeze fixed (2026-12-23):** Backstab lands on the real floor (it put the player under slopes, falling forever); a safety net frees a player wedged in the air for 1 s (`player.gd _landing`, `_unstick`; stucktest).
+- **Taming chance (M4.5t, 2026-12-23):** Tame rolls once at the end of the cast (`tamer.gd chance()`: HP and level gap, 1 to 90%), the HUD shows the same percent; a failure costs the MP and angers the monster; people, bosses and contract targets are refused. **First upgrade at class level 15, masters at 30** (M4.5v).
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
@@ -50,6 +51,8 @@ M4.5b Escorts, wanted bandits and investigations (Opus QA approved 2026-12-23 af
 - Flaky test (passes on rerun): chapter2test "3 goblin scouts at their camp" (wander radius vs its 8 m limit, once 2026-12-18).
 - M4.5a: bounty and Ashen Alpha balance not hand-played; the exam's "alone" rule is not enforced; bounty sites can sit among trees and named monsters look small from the game camera (polish); world entries sort in data order; boardshots not re-shot after the last giver-wording fix.
 - M4.5b: ambush and bandit balance not hand-played, web build not play-tested; camp monsters ignore the escort client; yielding leaders stand rather than kneel, damage numbers cover the "Look out!" bubble (polish); after a reload with one Ferry brother beaten, Cob is always the one left.
+- whiptest fails two checks when the screen runs at 120 Hz (lash pull 1.9 m, whip 93% of the dagger) and passes with `--max-fps 60`: attack timing depends slightly on frame rate. Give tools/test.sh `--max-fps 60` for it, and look at the cause.
+- The class trial yeti needs about 42 blows from an archer, acolyte, thief or tamer of level 15 who spent no stat points (4 to 7 with points spent).
 - rankshots.gd shot 3 "frame_E_points" is captured before the rank redraw (shows F); the Tamer partner frame can show HP above max (164 / 163).
 - Den goblins killed before talking to the examiner still count for the exam; the den fire and skulls are simple shapes (visual polish).
 - Flaky test (passes on rerun): tamertest "monsters can hurt the partner" (once in `--all`, 2026-12-17).
@@ -68,7 +71,7 @@ M4.5b Escorts, wanted bandits and investigations (Opus QA approved 2026-12-23 af
 
 ## Outstanding tasks
 
-1. M4.5t and M4.5v, then M4.5u (save export/import as JSON, debug mode; owner 2026-12-23), then M4.6.
+1. M4.5u (save export/import as JSON, debug mode; owner 2026-12-23), then M4.6.
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

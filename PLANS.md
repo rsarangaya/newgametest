@@ -277,11 +277,11 @@ Not verifiable here: how escorts and bandits feel in hand play (balance of the a
 
 QA 2026-12-23: approved after one revision (Tame refused on people; a tamed ambusher is no longer freed; the partner fights wanted leaders). Draws and frame time equal to the base. Not checked: hand-play balance, the web build in play.
 
-### M4.5t Taming chance (Small, `/quickfix`)
+### M4.5t Taming chance: done 2026-12-23, approved
 
 Design: DESIGN.md "Taming chance". Replace "always works at 35% HP or below" (`tamer.gd` TAME_HP, TAME_LEVELS) with a chance from remaining HP and strength (level gap, elite, boss = never), never 100%; show the chance before the cast; a failure costs MP and angers the monster. Tests: the chance curve at sample HP and levels, never 1.0, bosses refused, a fuzz of attempts.
 
-### M4.5v First upgrade at class level 15, masters at 30 (owner 2026-12-23; Small, with M4.5t)
+### M4.5v First upgrade at class level 15, masters at 30 (owner 2026-12-23): done 2026-12-23, approved
 
 "lvl 15 is the next class upgrade. 20 is too far and makes the game too repetitive." `classes.gd` ADVANCED_REQ level 15 and `quests.gd` `trial_adv` min_class_level 15; every text and test that says 20. Rank D and the class trial stay required. Master classes unlock at class level 30 (was 40; rank B stays): MASTER_REQ and every text and test that says 40. Check: at class level 15 the trial shows on the board, is winnable, and the upgrade window opens; at 14 both say 15 is needed.
 
@@ -337,6 +337,7 @@ Points of interest: ruins, a second small cave, treasure chests, herb and ore sp
 ## Backlog (not scheduled)
 
 
+- Attack timing depends slightly on frame rate (whiptest at 120 Hz); `tools/test.sh` should run it with `--max-fps 60`.
 - Play-test the Phase 3 prices with the owner (shops, upgrades, church).
 - More Archer, Thief and Tamer weapons below level 5.
 - Player ailments (poison, burn...) for the church to cure.

@@ -131,7 +131,7 @@ func shots(tag: String) -> void:
 	check(hud.status_lines.text.contains("Rank E Apprentice    Guild points 120 / 400 to D"), "%s: the status line reads right" % tag)
 	await tap(KEY_TAB)
 	# ---- the guild: upgrade window blocked and ready, the board with the trial ----
-	p.stats.class_levels.swordsman.lv = 20
+	p.stats.class_levels.swordsman.lv = 15
 	await enter("guild")
 	await put(g.desk_spot, g.receptionist.global_position)
 	await tap(KEY_E)
@@ -162,7 +162,7 @@ func shots(tag: String) -> void:
 	await wait(0.4)
 	hud.boardview.select("trial_adv")
 	await wait(0.3)
-	check(hud.boardview.ids().has("trial_adv"), "%s: the board lists the trial at rank D, class level 20" % tag)
+	check(hud.boardview.ids().has("trial_adv"), "%s: the board lists the trial at rank D, class level 15" % tag)
 	await snap(tag + "_10_board_trial")
 	await tap(KEY_ESCAPE)
 	p.guild.rank = "E"

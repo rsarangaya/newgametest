@@ -18,6 +18,7 @@ const Inventory := preload("res://scripts/inventory.gd")
 const Contracts := preload("res://scripts/contracts.gd")
 const RANKS := ["F", "E", "D", "C", "B", "A", "S"]
 const RANK_POINTS := {"E": 100, "D": 400, "C": 1200, "B": 3000, "A": 7000}   # guild points that qualify for each rank (DESIGN "Adventurer ranks"); S has none
+const TRIAL_LEVEL := 15               # the class level of the first upgrade: its trial here, its gate in classes.gd ADVANCED_REQ
 const TRACK_MAX := 3                  # quests the HUD tracker shows at once
 
 # the opening chapter (M4.2): each job needs the one before it. `mark` is the place the map and compass point at while the quest is not finished.
@@ -53,7 +54,7 @@ static var DEFS := {                                # a var, not a const, so a t
 	# M4.4a: the class trial (the promotion gate of the first upgrade, classes.gd ADVANCED_REQ). `trial`: the board shows the gold line;
 	# `min_rank` hard floor; `min_class_level`; `tier`: the current class tier. Taken once, its completion is the key `trial_adv` in quests.done.
 	"trial_adv": {"title": "Class Trial: Proof of Strength", "giver": "The guild", "rank": "D", "repeatable": false, "mark": Vector2(-60.0, 168.0),
-		"trial": true, "min_rank": "D", "min_class_level": 20, "tier": 1,
+		"trial": true, "min_rank": "D", "min_class_level": TRIAL_LEVEL, "tier": 1,
 		"desc": "Before the guild lets you walk a higher path, it wants proof. A yeti has taken the southern meadow: defeat it alone, and come back.",
 		"objectives": [{"type": "kill", "kind": "yeti", "n": 1}],
 		"reward": {"gold": 300, "xp": 400, "points": 30, "items": []}},

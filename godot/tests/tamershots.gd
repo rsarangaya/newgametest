@@ -84,6 +84,7 @@ func _run() -> void:
 	main.hud_node.playing = true
 	main.hud_node.hint_t = 0.0
 	p = main.player
+	p.tame_roll = func(): return 0.0                                      # every Tame below takes
 	side = Camera3D.new()
 	main.add_child(side)
 	p.stats.set_class("tamer")
