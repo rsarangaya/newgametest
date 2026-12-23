@@ -27,6 +27,14 @@ var font_head: FontVariation      # Cinzel bold: titles
 var font_btn: FontVariation       # Cinzel semibold: buttons and tabs
 var load_btns: Array = []
 var load_infos: Array = []
+var export_btn: Button              # the title's Export Save (greyed without a save; the pause one saves first)
+var native_dialogs := true          # desktop: the system's file dialogs (a test turns them off to drive Godot's own)
+var file_dialog: FileDialog
+var file_saving := false            # what the open file dialog is for
+var export_data := ""
+var pending_import := ""            # the validated file waiting for the Yes of the confirm question
+var confirm_no: Button
+var web_cb                          # the web file picker's callback (must stay referenced)
 var tabs := {}
 var tab_btns := {}
 var toast: Label
@@ -73,6 +81,7 @@ func _ready() -> void:
 	_build_options()
 	_build_controls()
 	_build_credits()
+	_build_confirm()
 	toast = Label.new()
 	toast.add_theme_font_override("font", font_btn)
 	toast.add_theme_font_size_override("font_size", 24)
@@ -309,6 +318,7 @@ func _draw_fx() -> void:
 
 func _build_title() -> void:
 	var v := _panel(460)
+	v.add_theme_constant_override("separation", 8)
 	_title_label("ISEKAI", 76, v)
 	var sub := _note("~ a tale of another world ~", v, 17)
 	sub.add_theme_font_override("font", font_btn)
@@ -318,6 +328,7 @@ func _build_title() -> void:
 	var lb := _button("Load Game", v, func() -> void: main.start_game(true))
 	load_btns.append(lb)
 	load_infos.append(_note("", v, 15))
+	export_btn = _save_file_row(v, func() -> void: _export_save())
 	_button("Options", v, func() -> void: _open_options("title"))
 	_button("Credits", v, func() -> void: _open_page("credits", "title"))
 	_button("Exit", v, func() -> void: main.exit_game())
@@ -327,6 +338,7 @@ func _build_title() -> void:
 
 func _build_pause() -> void:
 	var v := _panel(420)
+	v.add_theme_constant_override("separation", 7)
 	_title_label("PAUSED", 50, v)
 	_divider(v)
 	_button("Resume", v, func() -> void: main.resume())
@@ -336,12 +348,157 @@ func _build_pause() -> void:
 	var lb := _button("Load Game", v, func() -> void: main.start_game(true))
 	load_btns.append(lb)
 	load_infos.append(_note("", v, 15))
+	_save_file_row(v, func() -> void:
+		if SaveGame.save(main.player):              # export what is being played, not the last save
+			_refresh_load()
+			_export_save()
+		else:
+			show_toast("Could not save"))
 	_button("Options", v, func() -> void: _open_options("pause"))
 	_button("Controls", v, func() -> void: _open_page("controls", "pause"))
 	_button("Credits", v, func() -> void: _open_page("credits", "pause"))
 	_button("Quit to Title", v, func() -> void: main.quit_to_title())
 	_button("Exit Game", v, func() -> void: main.exit_game())
+	for c in v.find_children("*", "Button", true, false):
+		(c as Button).custom_minimum_size.y = 44
 	screens["pause"] = v.get_parent()
+
+# Export Save and Import Save side by side (one row, so the menus still fit 720p); returns the Export button
+func _save_file_row(v: VBoxContainer, export_cb: Callable) -> Button:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	var out: Button = null
+	for spec in [["Export Save", export_cb], ["Import Save", func() -> void: _pick_import()]]:
+		var b := _button(spec[0], row, spec[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 18)
+		if out == null:
+			out = b
+	return out
+
+func _build_confirm() -> void:
+	var v := _panel(520)
+	_title_label("IMPORT SAVE", 34, v)
+	_divider(v)
+	_note("Replace your current save with this one? Your current save is kept as a backup.", v, 19)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	v.add_child(row)
+	var yes := _button("Yes", row, func() -> void: _do_import())
+	confirm_no = _button("No", row, func() -> void: _cancel_import())
+	for b in [yes, confirm_no]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	screens["confirm"] = v.get_parent()
+
+# ---------- save export and import ----------
+
+func _export_save() -> void:
+	var text := SaveGame.export_text()
+	if text == "":
+		show_toast("Could not read the save")
+		return
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(text.to_utf8_buffer(), SaveGame.export_name(), "application/json")
+		show_toast("Save exported")
+		return
+	export_data = text
+	_file_dialog(true)
+
+func _pick_import() -> void:
+	if not OS.has_feature("web"):
+		_file_dialog(false)
+		return
+	# a hidden file input, clicked from the button press (the browser wants the player's click for it)
+	JavaScriptBridge.eval("""window.isekaiPick = function(cb) {
+		var i = document.createElement('input');
+		i.type = 'file'; i.accept = '.json,application/json'; i.style.display = 'none';
+		i.onchange = function() {
+			var f = i.files[0]; i.remove();
+			if (!f) return;
+			if (f.size > %d) { cb(false); return; }
+			var r = new FileReader();
+			r.onload = function() { cb(r.result); };
+			r.onerror = function() { cb(null); };
+			r.readAsText(f);
+		};
+		document.body.appendChild(i);
+		i.click();
+	};""" % SaveGame.MAX_BYTES, true)
+	web_cb = JavaScriptBridge.create_callback(_on_web_file)
+	JavaScriptBridge.get_interface("window").isekaiPick(web_cb)
+
+func _on_web_file(args: Array) -> void:
+	if args.size() > 0 and args[0] is String:
+		import_file_text(args[0])
+	elif args.size() > 0 and args[0] is bool:
+		show_toast("The file is too large")
+	else:
+		show_toast("Could not read the file")
+
+func _file_dialog(saving: bool) -> void:
+	if file_dialog == null:
+		file_dialog = FileDialog.new()
+		file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		file_dialog.filters = PackedStringArray(["*.json ; JSON save"])
+		file_dialog.file_selected.connect(_on_file_selected)
+		add_child(file_dialog)
+	file_saving = saving
+	file_dialog.use_native_dialog = native_dialogs
+	file_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if saving else FileDialog.FILE_MODE_OPEN_FILE
+	file_dialog.title = "Export Save" if saving else "Import Save"
+	file_dialog.current_file = SaveGame.export_name() if saving else ""
+	file_dialog.popup_centered(Vector2i(800, 520))
+
+func _on_file_selected(path: String) -> void:
+	if file_saving:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			show_toast("Could not write the file")
+			return
+		f.store_string(export_data)
+		var ok := f.get_error() == OK
+		f.close()
+		show_toast("Save exported" if ok else "Could not write the file")
+		return
+	var src := FileAccess.open(path, FileAccess.READ)
+	if src == null:
+		show_toast("Could not read the file")
+	elif src.get_length() > SaveGame.MAX_BYTES:
+		show_toast("The file is too large")
+	else:
+		import_file_text(src.get_buffer(src.get_length()).get_string_from_utf8())
+
+# the chosen file's text: refused with a reason, or (after the question, when there is a save to replace) imported
+func import_file_text(text: String) -> void:
+	if current != "title" and current != "pause":              # the menu was left while the picker was open
+		return
+	var why := SaveGame.validate(text)
+	if why != "":
+		show_toast(why)
+		return
+	pending_import = text
+	if not SaveGame.exists():
+		_do_import()
+		return
+	back_to = current
+	open("confirm")
+	confirm_no.grab_focus.call_deferred()
+
+func _do_import() -> void:
+	var text := pending_import
+	pending_import = ""
+	var why := SaveGame.import_text(text)
+	if why != "":
+		show_toast(why)
+		if current == "confirm":
+			open(back_to)
+		return
+	main.start_game(true)                 # hides the menu, or reloads the scene with it (no open() first: its focus call would outlive the menu)
+
+func _cancel_import() -> void:
+	pending_import = ""
+	open(back_to)
 
 func _build_options() -> void:
 	var v := _panel(780)
@@ -634,7 +791,10 @@ func _input(e: InputEvent) -> void:
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		if current == "options":
+		if current == "confirm":                              # the question first: Esc answers No
+			_ui_sound("ui_back")
+			_cancel_import()
+		elif current == "options":
 			_ui_sound("ui_back")
 			_close_options()
 		elif current == "controls" or current == "credits":
@@ -690,6 +850,7 @@ func _refresh_load() -> void:
 	var has := SaveGame.exists()
 	for b in load_btns:
 		b.disabled = not has
+	export_btn.disabled = not has
 	for l in load_infos:
 		l.text = SaveGame.info() if has else "No saved game yet"
 
@@ -698,7 +859,7 @@ func show_toast(text: String) -> void:
 	toast_t = 2.5
 
 func _process(dt: float) -> void:
-	if current == "title" and main:
+	if main and (current == "title" or (current == "confirm" and back_to == "title")):
 		main.title_orbit(dt)
 	if root.visible:
 		t += dt
@@ -710,6 +871,14 @@ func _process(dt: float) -> void:
 	toast_t -= dt
 	toast.visible = toast_t > 0.0
 	toast.modulate.a = clampf(toast_t, 0.0, 1.0)
+	if toast.visible:
+		_place_toast()
+
+# along the bottom; on the title and pause menus, whose panels reach that low, in the column left of the panel
+func _place_toast() -> void:
 	var vs := get_viewport().get_visible_rect().size
-	toast.size.x = vs.x
-	toast.position = Vector2(0, vs.y - 120)
+	var beside := current == "title" or current == "pause"
+	var w: float = (screens[current] as Control).position.x - 40.0 if beside else vs.x
+	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if beside else TextServer.AUTOWRAP_OFF
+	toast.size = Vector2(w, 0)
+	toast.position = Vector2(20.0 if beside else 0.0, vs.y - (170.0 if beside else 120.0))

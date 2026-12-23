@@ -129,6 +129,246 @@ static func load_into(player) -> bool:
 	player.partner_sync()
 	return true
 
+# ---------- export and import (M4.5ua): the save on disk as a JSON file the player can keep ----------
+
+const MAX_BYTES := 2 * 1024 * 1024
+const MAX_DEPTH := 64                    # a real save nests 6 deep; far deeper text could overflow the parser
+const KEEP_BACKUPS := 5
+const NEWER := "This save is from a newer version of the game"
+const DAMAGED := "The save file is damaged (%s)"
+static var backup_dir: String = PATH.get_base_dir()     # a var so a test can make the backup fail
+
+# the save on disk as readable JSON; "" when there is none or it cannot be read
+static func export_text() -> String:
+	var d = _read()
+	return "" if d == null else JSON.stringify(d, "\t")
+
+static func export_name() -> String:
+	var t := Time.get_datetime_dict_from_system()
+	return "isekai-save-%04d-%02d-%02d-%02d%02d.json" % [t.year, t.month, t.day, t.hour, t.minute]
+
+# "" when the text is a save this game can load, else a short reason. Nothing is touched.
+static func validate(text: String) -> String:
+	return str(_parse(text)[0])
+
+# validates, backs up the current save and puts the new one in its place; "" or why not (the current save is then untouched)
+static func import_text(text: String) -> String:
+	var r := _parse(text)
+	if r[0] != "":
+		return r[0]
+	if exists() and not _backup():
+		return "Could not back up your current save: nothing was changed"
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f == null:
+		return "Could not write the save"
+	f.store_string(JSON.stringify(r[1]))
+	f.close()
+	return ""
+
+# the backups in backup_dir, oldest first (the names sort by time)
+static func backups() -> Array:
+	var out: Array = []
+	for n in DirAccess.get_files_at(backup_dir):
+		if n.begins_with("save-backup-") and n.ends_with(".json"):
+			out.append(backup_dir.path_join(n))
+	out.sort()
+	return out
+
+static func _backup() -> bool:
+	var bytes := FileAccess.get_file_as_bytes(PATH)
+	if bytes.is_empty() and FileAccess.get_open_error() != OK:
+		return false
+	var now := Time.get_unix_time_from_system()
+	var stamp := Time.get_datetime_string_from_unix_time(int(now)).replace("-", "").replace(":", "").replace("T", "-")
+	var file := ""
+	var n := 0
+	while file == "" or FileAccess.file_exists(file):
+		file = backup_dir.path_join("save-backup-%s-%03d-%02d.json" % [stamp, int(fmod(now, 1.0) * 1000.0), n])
+		n += 1
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_buffer(bytes)
+	f.close()
+	if FileAccess.get_file_as_bytes(file) != bytes:
+		DirAccess.remove_absolute(file)
+		return false
+	var old := backups()
+	old.erase(file)                                   # never the one just made, even if the clock went back
+	while old.size() > KEEP_BACKUPS - 1:
+		DirAccess.remove_absolute(old.pop_front())
+	return true
+
+# [reason, data]: data is the parsed save when the reason is ""
+static func _parse(text: String) -> Array:
+	if text.length() > MAX_BYTES or text.to_utf8_buffer().size() > MAX_BYTES:
+		return ["The file is too large", null]
+	text = text.trim_prefix("\ufeff")                   # an editor may add a byte order mark
+	if _too_deep(text):
+		return ["This is not a save file", null]
+	var json := JSON.new()                               # parse() reports a failure quietly, parse_string() logs it
+	if json.parse(text) != OK or not (json.data is Dictionary):
+		return ["This is not a save file", null]
+	var d: Dictionary = json.data
+	var v = d.get("version", null)
+	if not _whole_number(v) or v < 1:
+		return ["This is not a save file", null]
+	if v > VERSION:
+		return [NEWER, null]
+	var bad := _check(d, int(v))
+	return [DAMAGED % bad if bad != "" else "", d]
+
+static func _too_deep(text: String) -> bool:
+	var depth := 0
+	var quoted := false
+	var i := 0
+	var n := text.length()
+	while i < n:
+		var c := text.unicode_at(i)
+		if quoted:
+			if c == 92:                                   # a backslash: skip what it escapes
+				i += 1
+			elif c == 34:
+				quoted = false
+		elif c == 34:
+			quoted = true
+		elif c == 91 or c == 123:
+			depth += 1
+			if depth > MAX_DEPTH:
+				return true
+		elif c == 93 or c == 125:
+			depth -= 1
+		i += 1
+	return false
+
+# every known key has the type save() writes and load_into() expects; returns the first that does not
+static func _check(d: Dictionary, ver: int) -> String:
+	if not d.has("level"):
+		return "level"
+	for k in ["level", "xp", "points", "money", "hp", "mp", "sp", "yaw", "respecs"]:
+		if d.has(k) and not _number(d[k]):
+			return k
+	if not _whole_number(d.level) or d.level < 1 or d.level > 999:
+		return "level"
+	if d.has("money") and (d.money < 0 or d.money > 1e9):
+		return "money"
+	for k in ["class", "name", "fog", "quick", "time"]:
+		if d.has(k) and not (d[k] is String):
+			return k
+	if d.has("class"):
+		var cls: String = d["class"]
+		if ver < 4:
+			cls = Classes.RENAMED_V3.get(cls, cls)
+		if not (Classes.BASE.has(cls) or Classes.MASTERS.has(cls)):
+			return "class"
+	if d.has("pos"):
+		var p = d.pos
+		if not (p is Array and p.size() == 3 and _number(p[0]) and _number(p[1]) and _number(p[2])):
+			return "pos"
+	for k in ["base", "class_levels", "play", "guild", "bag", "equip", "partner", "spent"]:
+		if d.has(k) and not (d[k] is Dictionary):
+			return k
+	for k in ["base", "play", "spent"]:
+		if not _all_numbers(d.get(k, {})):
+			return k
+	for e in d.get("class_levels", {}).values():
+		if not (e is Dictionary and _all_numbers(e)):
+			return "class_levels"
+	if not _guild_ok(d.get("guild", {})):
+		return "guild"
+	if not _bag_ok(d.get("bag", {})):
+		return "bag"
+	for id in d.get("equip", {}).values():
+		if not (id is String):
+			return "equip"
+	var pt: Dictionary = d.get("partner", {})
+	if pt.has("kind") and not (pt.kind is String):
+		return "partner"
+	for k in ["level", "xp", "hp", "seed", "faint"]:
+		if pt.has(k) and not _number(pt[k]):
+			return "partner"
+	var q = d.get("quests", null)
+	if q != null and not _quests_ok(q):
+		return "quests"
+	return ""
+
+static func _number(v) -> bool:
+	return (v is float or v is int) and is_finite(v)
+
+static func _whole_number(v) -> bool:
+	return _number(v) and float(v) == floorf(float(v))
+
+static func _all_numbers(d: Dictionary) -> bool:
+	for v in d.values():
+		if not _number(v):
+			return false
+	return true
+
+# the card: the keys the game reads (guild.gd, quests.gd, bully.gd, hud.gd)
+static func _guild_ok(g: Dictionary) -> bool:
+	for k in ["name", "rank", "grade", "registered", "branch", "bully"]:
+		if g.has(k) and not (g[k] is String):
+			return false
+	for k in ["points", "apt_seed"]:
+		if g.has(k) and not _number(g[k]):
+			return false
+	if g.has("apt"):
+		if not (g.apt is Dictionary):
+			return false
+		for v in g.apt.values():
+			if not (v is String):
+				return false
+	if g.has("titles"):
+		if not (g.titles is Array):
+			return false
+		for v in g.titles:
+			if not (v is String):
+				return false
+	return true
+
+static func _bag_ok(b: Dictionary) -> bool:
+	var slots = b.get("slots", [])
+	var box = b.get("box", {})
+	if not (slots is Array and box is Dictionary and _all_numbers(box)):
+		return false
+	for e in slots:
+		if e is Array and e.size() == 2 and not _number(e[1]):
+			return false
+	return not b.has("seen") or b.seen is bool or _number(b.seen)
+
+# Quests.sanitize() drops what it does not know, but converts what it does: those values must be convertible
+static func _quests_ok(q) -> bool:
+	if not (q is Dictionary):
+		return false
+	for k in ["serial", "refresh_t"]:
+		if q.has(k) and not _number(q[k]):
+			return false
+	for k in ["contracts", "world", "active", "done"]:
+		if q.has(k) and not (q[k] is Dictionary):
+			return false
+	if not _all_numbers(q.get("done", {})):
+		return false
+	for k in ["contracts", "world"]:                       # recipes: ints and strings (contracts.gd)
+		for rec in q.get(k, {}).values():
+			if not (rec is Dictionary):
+				return false
+			for v in rec.values():
+				if not (v is String or v is bool or _number(v)):
+					return false
+	for a in q.get("active", {}).values():
+		if not (a is Dictionary):
+			return false
+		var p = a.get("progress", [])
+		if not (p is Array):
+			return false
+		for v in p:
+			if not _number(v):
+				return false
+		var tr = a.get("track", true)
+		if not (tr is bool or _number(tr)):
+			return false
+	return true
+
 # A test run (godot -s res://tests/...) uses its own files under user://test/, so a test that is killed half-way
 # can never touch the player's real save or settings.
 static func _testing() -> bool:

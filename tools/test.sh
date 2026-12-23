@@ -18,7 +18,7 @@ G="${GODOT:-/c/Users/romeo/OneDrive/Desktop/AI TRY/avatar/godot/Godot_v4.3-stabl
 QA="${QUIT_AFTER:-36000}"
 OUT="$ROOT/godot/build/testlogs"
 QUICK="class hud menu guild quest bag"
-ALL="class hud menu guild quest bag map shop church smith equip armour interior tamer whip roll roll2 bugfixes bully contract escort stuck"
+ALL="class hud menu guild quest bag map shop church smith equip armour interior tamer whip roll roll2 bugfixes bully contract escort stuck save"
 
 case "${1:-}" in
 	--godot) echo "$G"; exit 0 ;;

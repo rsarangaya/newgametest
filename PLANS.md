@@ -289,7 +289,7 @@ Design: DESIGN.md "Taming chance". Replace "always works at 35% HP or below" (`t
 
 Sized as two Small builds, each with its own QA: **M4.5ua** (export/import), then **M4.5ub** (debug mode).
 
-#### M4.5ua Save export and import (JSON): in progress (builder)
+#### M4.5ua Save export and import (JSON): done 2026-12-23, approved
 
 Files: `savegame.gd` (validate, export text, backup, import), `menu.gd` (buttons, confirm question, file pickers), new `tests/savetest.gd` and `tests/saveshots.gd`. No save-format change (VERSION stays 8).
 Requirements:
