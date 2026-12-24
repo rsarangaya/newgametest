@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.7 Side quests: not started.** Next: the overlap /quickfix (Known bugs), then `/milestone-start M4.7`.
+**M4.6f Overlap pass: not started.** Next: `/milestone-start M4.6f` (PLANS.md), then M4.7 Side quests.
 
 ## Most recent approved milestone
 
@@ -70,7 +70,7 @@ M4.6d Shopping, board, ambush, end (Opus QA approved 2026-12-24 after one round:
 - Flaky: stucktest "backstab in the cave, bat at 205, -24" (1 of 60 trials, twice on 2026-12-24; passes on rerun): look at the cause.
 - M4.6c: web build, the hall's liveliness and Garrick's timing not hand-played; Garrick stands very close to (and partly behind) the player as he leaves, only one hall speech bubble shows at a time (polish); window keys are blocked for the whole walk-over; town frame time on the hall probe rose about 0.6 ms (8.2 -> 8.9 ms, 748 -> 760 draws, single runs, cause not isolated).
 - M4.6d: web build and the cheap shot's feel not hand-played; no end-to-end run from Start Game (tutendtest starts at `tut_guild`); the tracker lists all of "Your First Job"'s steps from the start; the potion step has no map mark for Aldwick Goods when you have none; windowed test runs still show a taskbar entry and a 1x1 window for about 2 s and use the GPU.
-- **Overlaps (major by the owner's rule, next: a /quickfix with layout asserts):** the interact prompt covers the player's shoes; a monster's HP bar, "!" and damage/XP numbers sit over the player when close; "+1 item" popups show behind the feed boxes; shop and board windows cut the quest tracker; plus the M4.6a goddess, M4.6b tracker at 720, M4.6e1 tooltip, M4.6e2 apply window and bubbles, M4.5b "Look out!", M4.6c Garrick and Brann items below.
+- **Overlaps (major by the owner's rule; M4.6f in PLANS.md fixes them):** the interact prompt covers the player's shoes; a monster's HP bar, "!" and damage/XP numbers sit over the player when close; "+1 item" popups show behind the feed boxes; shop and board windows cut the quest tracker; plus the M4.6a goddess, M4.6b tracker at 720, M4.6e1 tooltip, M4.6e2 apply window and bubbles, M4.5b "Look out!", M4.6c Garrick and Brann items below.
 - M4.6e2: web build, sounds and level-5/skill-3 pacing not hand-played; applying as Tamer (partner) not exercised; the apply window covers the bottom-left player frame, onlooker bubbles show around the appraisal panel (polish); the player frame showed HP 138 / 137 right after applying (status 137 / 137, HUD rounding); the reading's grades already set XP rates if the player presses Esc before taking the card.
 - M4.5ub: F7 not tried in the web build (browsers use F7 for caret browsing; rebindable); drop-downs and number boxes not clicked or typed in by real input; god mode costs no stamina but a dodge or attack still needs stamina on the bar to start; the item list reaches the bottom edge at 1080p (it scrolls).
 - whiptest now runs headless at `--max-fps 60` and passes; windowed at 120 Hz it failed two checks (attack timing depends slightly on frame rate): look at the cause.
@@ -93,7 +93,7 @@ M4.6d Shopping, board, ambush, end (Opus QA approved 2026-12-24 after one round:
 
 ## Outstanding tasks
 
-1. The overlap /quickfix (Known bugs), then M4.7 Side quests. Phase 4 opening and tutorial (M4.6) is complete.
+1. M4.6f Overlap pass, then M4.7 Side quests. Phase 4 opening and tutorial (M4.6) is complete.
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

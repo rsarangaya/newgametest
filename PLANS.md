@@ -505,6 +505,19 @@ Hooks and details (planning 2026-12-24): registration lives in `guild.gd` `_touc
 - Debug panel: its class setter keeps working; add nothing unless a test needs it.
 Edge cases: an old save registered with a class keeps class, `guild.apt` and its card line; a registered Adventurer old/debug save gets the apply option; skills levelled before registering stay (the awakened one gets +1); the awakened skill may be defence or martial (no class): allowed; level 5 reached before registering: apply is offered on the next talk after registration.
 
+### M4.6f Overlap pass (owner 2026-12-24: UI covering characters, other UI or text is a major defect, not polish)
+
+Size: Milestone (about 10 files). Fix every known overlap and add layout asserts so each stays fixed (head and feet from `Camera3D.unproject_position` outside every panel rect; windows, tooltips, bubbles and numbers not intersecting each other or the HUD rects).
+Items:
+- M4.6a: the goddess dialogue box covers her lower body (frame her above the box).
+- M4.6b: at 720p the quest tracker runs under the Status window.
+- M4.6e1: a skill-tree node tooltip covers the rows above it.
+- M4.6e2: the apply window covers the bottom-left player frame; onlooker bubbles show around the appraisal panel.
+- M4.5b: damage numbers cover the "Look out!" bubble.
+- M4.6c: Garrick stands very close to and partly behind the player as he leaves.
+- M4.4b: Brann's floating HP bar becomes a big slab next to the camera; in the inn call-out shot he is half behind the player.
+- M4.6d: the interact prompt covers the player's shoes; a monster's HP bar, "!" and damage/XP numbers sit over the player when close; "+1 item" popups show behind the feed boxes; shop and board windows cut the quest tracker (hide the tracker while a window is open, or keep windows clear of it).
+Acceptance: each item has an assert in its suite (or a new `overlaptest`) at 1280x720 and 1920x1080; the related shots scripts re-shot and looked at; the full set passes (windowed runs through `tools/test.sh`, background mode).
 ### M4.7 Side quests
 
 Design: DESIGN.md "Side quests". The quest engine gains branching (choices stored on the character, outcomes that change NPC lines, shops or later quests) and clue/investigation objectives if M4.5 did not add them. Content: two one-offs and The Weeping Well chain in Aldwick, plus the first mystery-thread hints. Criteria: each branch played through in a test; choices persist through save and load; Relationships update.
