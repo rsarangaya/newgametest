@@ -518,6 +518,32 @@ Items:
 - M4.4b: Brann's floating HP bar becomes a big slab next to the camera; in the inn call-out shot he is half behind the player.
 - M4.6d: the interact prompt covers the player's shoes; a monster's HP bar, "!" and damage/XP numbers sit over the player when close; "+1 item" popups show behind the feed boxes; shop and board windows cut the quest tracker (hide the tracker while a window is open, or keep windows clear of it).
 Acceptance: each item has an assert in its suite (or a new `overlaptest`) at 1280x720 and 1920x1080; the related shots scripts re-shot and looked at; the full set passes (windowed runs through `tools/test.sh`, background mode).
+Status: in progress (builder), planned 2026-12-24.
+Shared rules (one place, used by the fixes and the tests):
+- `scripts/screen.gd` (new, static): `body_rect(cam, node, h)` = the screen box of a character (feet = global_position, head = +h up, width 0.45 x height, centred), `world_rect(cam, at, size_px)`, `clear(r, rects)`. hud.gd exposes `ui_rects() -> Dictionary` (name -> Rect2 drawn this frame: player frame, target frame, minimap, skill circles, feed boxes, quest tracker, prompt, banner, end message, tooltip, and the open window's panel).
+- Windows: the quest tracker hides while any window is open (`ui_open()`, a shop/church, the guild desk, the board, the quest log); the status window, shops, board, desk and apply pages never intersect the player frame, target frame, minimap or skill circles (fit the free area; scroll if the content is taller).
+- World text (FX popups: damage, XP, "+n item", "!"; monster HP bars; speech bubbles): a popup is nudged sideways along the camera's right vector when it spawns, until its screen box is clear of the player's body box, visible speech bubbles and the HUD feed boxes (spawn-time only; no per-frame cost after). A monster's floating HP bar is hidden while its screen box overlaps the player's body box (the target frame still shows a locked target) and keeps a fixed screen size (no slab near the camera: at most 110 px x u wide at any distance).
+Fixes per item:
+1. M4.6a goddess (`opening.gd` camera near 332/569, dialog at 859): frame her so head to feet project above the dialog box's top at both resolutions.
+2. M4.6b tracker at 720 under Status: covered by the window rule.
+3. M4.6e1 tree tooltip (`hud.gd _skill_tip` ~2080): place it beside the node (right, else left, else below) so it covers no other node button or skill row; clamp on screen.
+4. M4.6e2 apply window over the player frame (`guild.gd` panel at 470, `_apply_window` 639): window rule. Onlooker bubbles (`standee.gd say`, guild.gd onlookers): a bubble whose screen box touches the desk/appraisal panel is hidden while the panel is open.
+5. M4.5b damage numbers over "Look out!" (`escort.gd` 391, client bubble): world-text rule (bubbles are obstacles for popups).
+6. M4.6c Garrick leaving (`veteran.gd` path at 210): his route keeps at least 1.5 m from the player and his feet never fall inside the player's body box while he walks out.
+7. M4.4b Brann (`monster.gd _make_bar` 546, `bully.gd` call-out): HP bar fixed screen size (world-text rule); the call-out places him so his body box overlaps the player's by under 20%.
+8. M4.6d prompt over the shoes (`hud.gd _draw_prompt` 1536, fixed at vs.y - 190u): place it below the player's feet box (8u gap), above the banner and skill circles; if there is no room, beside the player. Monster HP bar/"!"/numbers over the player, "+1 item" behind the feed (`loot.gd` 277, `player.gd` 645, `monster.gd` 635/953): world-text rule. Shop/board cut the tracker: window rule.
+Acceptance (each an assert at 1280x720 and 1920x1080, in `tests/overlaptest.gd` (new) or the item's suite):
+- A1 goddess: body rect above dialog rect top (openingtest or overlaptest).
+- A2 with Status, a shop, the board, the desk (greeting, apply list, confirm) and the quest log open: tracker hidden or not intersecting the window; the window panel intersects none of player frame, target frame, minimap, skill circles.
+- A3 every tree node's tooltip intersects no other node button or skill row and lies on screen.
+- A4 onlooker bubbles: no visible bubble's screen box intersects the appraisal/desk panel.
+- A5 a damage popup spawned at the client while "Look out!" shows does not intersect the bubble's box.
+- A6 Garrick's walk-out: min distance to the player >= 1.5 m, feet never inside the player's body box.
+- A7 a monster HP bar with the camera 1.5 m away is <= 110u px wide; Brann's body box overlaps the player's by < 20% in the call-out.
+- A8 the prompt rect does not intersect the player's body box (standing at a shop counter, at the board, at a herb, by loot); a monster in melee range: its HP bar hidden or clear of the player's box, "!" and damage/XP popups clear of the player's box; "+1 item" popup clear of the feed boxes.
+- The shots re-shot with `bash tools/test.sh --window <name>shots` and looked at: openingshots, arrivalshots, skillshots, applyshots, friendshots, tutendshots, bullyshots, escortshots, shopshots, boardshots.
+- `bash tools/test.sh` full set passes (two foreground calls); perfprobe in town within 0.3 ms of before.
+Risks: hiding the tracker changes tests that read it (statuspagetest, tutendtest, questtest); the prompt move changes hudshots and tests reading `prompt_rect`; the HP bar change touches every monster (tamer partner frame, bosses with big bars); nudged popups must stay readable near walls; headless runs have a fixed viewport, so resolution asserts may need `get_window().size` / a content-scale override (check how applytest/arrivaltest set sizes). Do not change the guild flow, Garrick's money, combat numbers or the opening's timing.
 ### M4.7 Side quests
 
 Design: DESIGN.md "Side quests". The quest engine gains branching (choices stored on the character, outcomes that change NPC lines, shops or later quests) and clue/investigation objectives if M4.5 did not add them. Content: two one-offs and The Weeping Well chain in Aldwick, plus the first mystery-thread hints. Criteria: each branch played through in a test; choices persist through save and load; Relationships update.

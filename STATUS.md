@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.6f Overlap pass: not started.** Next: `/milestone-start M4.6f` (PLANS.md), then M4.7 Side quests.
+**M4.6f Overlap pass: in progress (builder).** Spec in PLANS.md M4.6f; then M4.7 Side quests.
 
 ## Most recent approved milestone
 
