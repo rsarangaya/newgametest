@@ -371,7 +371,7 @@ Acceptance criteria:
 Regression risks: menutest's Start Game check; `_begin` order (mouse capture, HUD `playing`); Esc routing (`menu.gd`, hud.gd) while the opening owns it; main-world 3D left off after a skip; RNG streams in loot tests (only multiply when the cheat is set); Haggler in buy-back prices; tests that build a player without the new keys.
 Unverified until play-test: comedic timing, how the goddess model reads.
 
-#### M4.6b Arrival, status and skills: in progress
+#### M4.6b Arrival, status and skills: done 2026-12-23, approved
 
 Size: Milestone (a new scene director, NPC races, a status-window rework, a tutorial quest; about 10 files). VERSION stays 8 (no new save keys: the tutorial quest lives in `player.quests` like any quest).
 Files: new `arrival.gd` (the pan and the reaction), new `races.gd` (non-human looks from primitives, pure builders), `opening.gd` `_land` (hands over to the arrival instead of calling `main._begin`), `main.gd` (NPCS gains races and 3 people; `arrival` var; `pause()` and window keys blocked while it runs), `npc.gd` (optional race), `quests.gd` (objective type `flag`, `tutorial` quests off the board and not abandonable, `Quests.flag(pl, key)`), `hud.gd` (Skills section with hover tooltips and the Skill page in the status window; the tutorial hint banner), `questview.gd` (no Abandon for tutorial quests), `debugview.gd` only if needed, `openingtest.gd`/`menutest.gd` (the landing now passes the arrival), new `tests/arrivaltest.gd`, `tests/statuspagetest.gd`, `tests/arrivalshots.gd`; `tools/test.sh` adds both suites to `--all`.

@@ -112,6 +112,7 @@ func check_landing(label: String) -> void:
 	check(not paused and m.started and m.menu.current == "" and m.hud_node.visible and m.hud_node.playing, "%s: the game runs, HUD shown, no menu" % label)
 	check(not p.ui_lock and not m.hud_node.ui_open() and not m.get_viewport().disable_3d and m.post_rect.visible, "%s: in control, no window open, the world drawn" % label)
 	check(Cheats.has(p.cheat) and not p.cheat_used, "%s: a cheat skill from the pool (%s)" % [label, p.cheat])
+	check(m.arrival == null and p.quests.active.has("tut_status"), "%s: no arrival left, A New Life given" % label)
 	var z0: float = p.global_position.z
 	key(KEY_W, true)
 	await create_timer(1.0).timeout
@@ -226,6 +227,13 @@ func _run() -> void:
 	Engine.remove_meta("no_capture")                                     # the landing really takes the mouse
 	await through([])
 	await landed()
+	check(main().arrival != null and not main().started and main().player.ui_lock, "then the arrival (M4.6b), the player held")
+	await until(func(): return main().arrival.stage == "talk")
+	for i in 20:                                                         # its three lines
+		if main().arrival == null:
+			break
+		await tap(KEY_SPACE)
+	check(await until(func(): return main().arrival == null), "the arrival ends after the reaction")
 	await frames(5)
 	var captured: int = Input.mouse_mode
 	Engine.set_meta("no_capture", true)

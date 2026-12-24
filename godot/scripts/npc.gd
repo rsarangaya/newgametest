@@ -3,6 +3,7 @@ extends CharacterBody3D
 # player. It drives a character.gd with the same fields the player offers. The jogger runs laps round the plaza instead.
 
 const Character := preload("res://scripts/character.gd")
+const Races := preload("res://scripts/races.gd")
 const World := preload("res://scripts/world.gd")
 
 var st := 0                         # always GROUND
@@ -16,6 +17,8 @@ var land_clock := 9.0
 var land_speed := 0.0
 
 var role := ""
+var race := ""                      # "" = human, else races.gd's look
+var race_meshes: Array = []
 var gait := "normal"
 var walk_speed := 1.3
 var target := Vector3.ZERO
@@ -26,15 +29,16 @@ var body: Node3D
 var rng := RandomNumberGenerator.new()
 var lap_a := 0.0
 
-func setup(model: PackedScene, role_name: String, height: float, g: String, speed: float, seed: int) -> void:
+func setup(model: PackedScene, role_name: String, height: float, g: String, speed: float, seed: int, look := "") -> void:
 	role = role_name
+	race = look
 	gait = g
 	walk_speed = speed
 	rng.seed = seed
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.3
-	cap.height = 1.7 * height
+	cap.height = 1.7 * height * Races.scale_of(race).y
 	cs.shape = cap
 	cs.position.y = cap.height * 0.5
 	add_child(cs)
@@ -47,13 +51,42 @@ func setup(model: PackedScene, role_name: String, height: float, g: String, spee
 	body.driver = self
 	body.gait = g
 	body.speed_ref = 8.8
+	if race != "":                                  # elves, beastfolk and dwarves: the same townsperson, another shape and extras
+		(body.get_child(0) as Node3D).scale *= Races.scale_of(race)
+		race_meshes = Races.dress(body, race)
 	for mi in body.find_children("*", "MeshInstance3D", true, false):       # townsfolk far away are not drawn: each costs a dozen draw calls
 		(mi as GeometryInstance3D).visibility_range_end = 70.0
 		(mi as GeometryInstance3D).visibility_range_end_margin = 5.0
+		var part := str(mi.name)                     # tiny parts: their shadows never show, and eyes are under a pixel past 25 m
+		if part.contains("Eye") or part.contains("Belt") or part.contains("Bracer") or part.contains("Pauldron"):
+			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if part.contains("Eye"):
+				(mi as GeometryInstance3D).visibility_range_end = 25.0
+	body.set_process(false)                          # posed from _process below, less often when it hardly shows
 	position = _random_point()
 	lap_a = rng.randf() * TAU
 	target = _random_point()
 	wait = rng.randf_range(0.0, 3.0)
+
+const NEAR_ANIM := 14.0                             # closer than this to the camera a townsperson is posed every frame
+var anim_dt := 0.0
+var anim_n := 0
+
+# skinning and posing are what a townsperson costs most (about 0.17 ms a frame): every 2nd frame further off, every 4th behind the camera
+func _process(dt: float) -> void:
+	if body == null:
+		return
+	anim_dt += dt
+	anim_n += 1
+	var every := 1
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		var to := global_position - cam.global_position
+		if to.length_squared() > NEAR_ANIM * NEAR_ANIM:
+			every = 4 if to.dot(cam.global_transform.basis.z) > 0.0 else 2
+	if anim_n % every == 0:
+		body._process(anim_dt)
+		anim_dt = 0.0
 
 func vis_pos() -> Vector3:
 	return global_position

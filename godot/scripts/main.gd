@@ -5,13 +5,15 @@ const Level := preload("res://scripts/level.gd")
 const Player := preload("res://scripts/player.gd")
 const Character := preload("res://scripts/character.gd")
 const Npc := preload("res://scripts/npc.gd")
-# town NPCs: model, role, height scale, gait, walking speed. Fantasy townsfolk (tools/blender/make_townsfolk.py, Quaternius CC0; ~1.8 m models)
+# town NPCs: model, role, height scale, gait, walking speed, race (races.gd; none = human). Fantasy townsfolk (tools/blender/make_townsfolk.py, Quaternius CC0; ~1.8 m models)
 const NPCS := [
 	["folk_farmer", "Farmer", 0.93, "normal", 1.2], ["folk_baker", "Baker", 0.93, "normal", 1.25],
-	["folk_labourer", "Labourer", 0.94, "normal", 1.45], ["folk_elder", "Elder", 0.9, "elderly", 0.75],
-	["folk_weaver", "Weaver", 0.92, "elderly", 0.7], ["folk_scout", "Scout", 0.93, "jog", 3.4],
+	["folk_labourer", "Labourer", 0.94, "normal", 1.45, "dwarf"], ["folk_elder", "Elder", 0.9, "elderly", 0.75],
+	["folk_weaver", "Weaver", 0.92, "elderly", 0.7, "elf"], ["folk_scout", "Scout", 0.93, "jog", 3.4],
 	["folk_ranger", "Ranger", 0.94, "normal", 1.35], ["folk_hunter", "Hunter", 0.94, "normal", 1.3],
-	["folk_baker", "Baker", 0.91, "normal", 1.25], ["folk_farmer", "Farmer", 0.95, "normal", 1.5],
+	["folk_baker", "Baker", 0.91, "normal", 1.25], ["folk_farmer", "Farmer", 0.95, "normal", 1.5, "cat"],
+	["folk_ranger", "Herbalist", 0.93, "normal", 1.15, "elf"], ["folk_baker", "Courier", 0.9, "normal", 1.6, "wolf"],
+	["folk_farmer", "Mason", 0.95, "normal", 1.0, "dwarf"],
 ]
 const Cam := preload("res://scripts/cam.gd")
 const Hud := preload("res://scripts/hud.gd")
@@ -23,6 +25,8 @@ const Settings := preload("res://scripts/settings.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Menu := preload("res://scripts/menu.gd")
 const Opening := preload("res://scripts/opening.gd")
+const Arrival := preload("res://scripts/arrival.gd")
+const Cheats := preload("res://scripts/cheats.gd")
 const Interior := preload("res://scripts/interior.gd")
 const World := preload("res://scripts/world.gd")
 const Loot := preload("res://scripts/loot.gd")
@@ -40,6 +44,7 @@ var people_list: Array = []
 var post: ShaderMaterial
 var post_rect: ColorRect
 var opening: CanvasLayer                  # the new game's story while it runs (opening.gd), else null
+var arrival: CanvasLayer                  # the pan over town and the reaction after it (arrival.gd), else null
 var sun: DirectionalLight3D
 var level_node: Node3D
 var sfx_node: Node
@@ -100,7 +105,7 @@ func _ready() -> void:
 		var d: Array = NPCS[k]
 		var npc: Node3D = Npc.new()
 		add_child(npc)
-		npc.setup(load("res://models/" + d[0] + ".glb"), d[1], d[2], d[3], d[4], 100 + k)
+		npc.setup(load("res://models/" + d[0] + ".glb"), d[1], d[2], d[3], d[4], 100 + k, str(d[5]) if d.size() > 5 else "")
 		npc.player = player
 		people.append(npc)
 	for npc in people:
@@ -314,7 +319,23 @@ func _start_opening() -> void:
 	opening.main = self
 	add_child(opening)
 
+# the story has landed: the world is the player's to see, but not yet to play (arrival.gd ends in arrived())
+func start_arrival() -> void:
+	_set_menu("")
+	arrival = Arrival.new()
+	arrival.main = self
+	add_child(arrival)
+
+# the end of every new game's story, skipped or not: control, the cheat skill in the feed, and the first quest
+func arrived() -> void:
+	_begin()
+	if Cheats.has(player.cheat):
+		player.system("Cheat skill: %s. %s" % [Cheats.info(player.cheat).name, Cheats.info(player.cheat).effect])
+	Quests.accept(player, "tut_status")
+
 func pause() -> void:
+	if arrival != null:
+		return
 	Engine.time_scale = 1.0                              # never pause in the middle of a hit-stop
 	player.stop_left = 0.0
 	player.slow_left = 0.0

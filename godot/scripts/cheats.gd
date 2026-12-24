@@ -56,6 +56,11 @@ const LINES := {
 	"reveal": "Ta-da. Use it wisely. Or don't. I'm on a break.",
 	"questions": "One last thing. Small talk! Company policy. Answer honestly.",
 	"farewell": "Lovely. Off you go, hero. Try not to get run over again.",
+	"arrival": [                                  # what you say on landing in Aldwick (arrival.gd)
+		"Wait. Real walls. Real cobbles. I got hit by a truck and woke up in an isekai!",
+		"Pointed ears. Wolf tails. A dwarf with a beard bigger than my head. This is really happening.",
+		"Okay. Breathe. What does every hero do first?  ...Status Window!",
+	],
 }
 
 # three questions, three answers each; `up`/`down` nudge the crystal's grade of a base class (classes.gd aptitude), never named aloud

@@ -465,8 +465,10 @@ func _land() -> void:
 	flash.color = Color(1, 1, 1, 1)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main.opening = null
-	main._begin()
-	p.system("Cheat skill: %s. %s" % [Cheats.info(cheat).name, Cheats.info(cheat).effect])
+	if skipping:                               # a skipped story skips the pan and the reaction too
+		main.arrived()
+	else:
+		main.start_arrival()
 	var tw := create_tween()
 	tw.tween_property(flash, "color:a", 0.0, 0.9)
 	tw.tween_callback(queue_free)
@@ -790,7 +792,7 @@ func _gown(who: Node3D) -> void:
 
 # ---------- the words ----------
 
-func _glass(bw := 2) -> StyleBoxFlat:
+static func _glass(bw := 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.035, 0.06, 0.15, 0.92)
 	sb.border_color = Color(0.84, 0.68, 0.34)

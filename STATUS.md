@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.6b Arrival, status and skills: in progress (builder).** Spec in PLANS.md M4.6b (order b, e, c, d).
+**M4.6e Skills and applying for a class: not started.** Next: `/milestone-start M4.6e` (order b, e, c, d; split if too big).
 
 ## Most recent approved milestone
 
-M4.6a Earth and the goddess (Opus QA approved 2026-12-23 first time; all suites pass except the known 120 Hz whiptest check).
+M4.6b Arrival, status and skills (Opus QA approved 2026-12-23 first time; all suites pass except the known 120 Hz whiptest check).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -30,6 +30,7 @@ M4.6a Earth and the goddess (Opus QA approved 2026-12-23 first time; all suites 
 - **Save export/import (M4.5ua, 2026-12-23):** Export Save / Import Save in the title and pause menus (web: download and file picker; desktop: native dialogs); `SaveGame.validate` refuses broken, newer or wrongly typed files with a reason; a question before replacing; the old save kept as `save-backup-<time>.json` (newest 5) next to the save (savetest, saveshots).
 - **Debug mode (M4.5ub, 2026-12-23):** Options > "Debug mode" (settings.cfg, off by default, never in the save); F7 (rebindable `debug`) opens `debugview.gd`: level, gold, class, class level, rank, points, give item, full heal, god mode, teleport, finish/fail quest, refresh board, spawn monster, spell tier, a status overlay; "DEBUG" mark by the minimap (debugtest, debugshots).
 - **Opening (M4.6a, 2026-12-23):** Start Game plays the bedroom and the truck, then the goddess void (`opening.gd`, own World3D in a SubViewport, tree paused under it): a cheat menu where every pick fails with a joke, a random cheat skill from `cheats.gd` (Appraisal+, Lucky Star, Second Wind, Beast Affinity, Haggler, Green Thumb, one effect each), three goddess questions nudging the crystal (`guild.nudges` -> `Classes.aptitude`); Esc asks to skip; Load, Import and old saves never play it (openingtest, cheattest, openingshots).
+- **Arrival and status (M4.6b, 2026-12-23):** after the goddess, `arrival.gd` pans over Aldwick (6 s, own Camera3D, player held, HUD off, Esc skips) and the player reacts in 3 lines; 13 townsfolk incl. elves, beastfolk (cat, wolf) and dwarves (`races.gd`, primitive ears/tails/beards on bones); tutorial quest `tut_status` "A New Life" (objective type `flag`, `Quests.flag`, `tutorial` quests off the board and not abandonable, self-completing) with a gold hint banner; the status window has a Skills column (`hud.gd skill_rows`, for M4.6e to extend) with hover tooltips and a Skill page (Back/Esc) (arrivaltest, statuspagetest, arrivalshots).
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
@@ -56,6 +57,8 @@ M4.6a Earth and the goddess (Opus QA approved 2026-12-23 first time; all suites 
 - M4.5b: ambush and bandit balance not hand-played, web build not play-tested; camp monsters ignore the escort client; yielding leaders stand rather than kneel, damage numbers cover the "Look out!" bubble (polish); after a reload with one Ferry brother beaten, Cob is always the one left.
 - M4.5ua: the web picker was checked live (opens with user activation, a newer-version file is refused); the web download and the native Windows dialogs were not opened; validation checks types, not meaning (unknown ids drop on load as before).
 - M4.6a: web build, sounds and comedic timing not checked; the goddess is a townsperson model (folk_baker) with a primitive gown and specks at the cuffs, the dialogue box covers her lower body, the bedroom player sits off the chair back, the "Esc: skip" label looks double-outlined (visual polish); the nudges are class ids until M4.6e maps them to skills; smith upgrades are not haggled; Second Wind gives no i-frames; the status window still says Wanderer (M4.6e).
+- M4.6b: web build, the pan's feel and how the races read in play not checked; race art is rough (flat dwarf beard, slab-like wolf tail, big pinkish elf ears: visual polish); at 720p the quest tracker's lines run under the status window; arrivalshots tooltip_1080 is captured before the tooltip shows; the status window repeats the cheat and passive lines above the Skills list (cheattest reads them); the feed is now held while the status window is open; distant townsfolk are posed every 2nd/4th frame (not judged by eye); Import/old-save "no arrival" has no test of its own (load path never calls `arrived()`).
+- Flaky test (passes on rerun): stucktest "backstab pack at (174.69, -31.36), 5 m" (once, 2026-12-23).
 - M4.5ub: F7 not tried in the web build (browsers use F7 for caret browsing; rebindable); drop-downs and number boxes not clicked or typed in by real input; god mode costs no stamina but a dodge or attack still needs stamina on the bar to start; the item list reaches the bottom edge at 1080p (it scrolls).
 - whiptest fails two checks when the screen runs at 120 Hz (lash pull 1.9 m, whip 93% of the dagger) and passes with `--max-fps 60`: attack timing depends slightly on frame rate. Give tools/test.sh `--max-fps 60` for it, and look at the cause.
 - The class trial yeti needs about 42 blows from an archer, acolyte, thief or tamer of level 15 who spent no stat points (4 to 7 with points spent).
@@ -71,13 +74,13 @@ M4.6a Earth and the goddess (Opus QA approved 2026-12-23 first time; all suites 
 
 - Web limit is the graphics card. Keep switched-on scatter MultiMeshInstance3D nodes well under 600 (above that the web build draws a blank world): `level.gd _cull_scatter()`.
 - `index.html` carries a WebGL patch (SCISSOR_TEST answered by the page): a deploy must copy the page, not only the pck.
-- NPCs are the biggest draw-call cost in town (about 850 of 1.2-1.4k calls).
+- NPCs are the biggest draw-call cost in town (about 850 of 1.2-1.4k calls). 13 townsfolk since M4.6b (1268 draws, 5.7 ms on the probe): beyond 14 m they are posed every 2nd frame, every 4th behind the camera (`npc.gd _process`); tiny parts cast no shadow.
 - Budget: about 25 animated characters on screen, 15k-triangle models, merged static scenery.
 - Measure with `tests/perf.gd` (counts), `tests/perfprobe.gd` (frame time), `tests/webbench.js` (in the browser).
 
 ## Outstanding tasks
 
-1. M4.6b, then M4.6e, c, d (the opening and tutorial).
+1. M4.6e, then c, d (the opening and tutorial).
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

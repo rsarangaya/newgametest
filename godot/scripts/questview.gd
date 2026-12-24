@@ -281,4 +281,5 @@ func _page(page: Control, q: Dictionary) -> void:
 	else:
 		var on: bool = bool(q.active[sel].track)
 		_btn(row, "Tracked" if on else "Track", 14.0, act_track, on).custom_minimum_size = Vector2(130.0, 32.0) * k
-		_btn(row, "Abandon", 14.0, act_abandon, false, true, Color(0.3, 0.12, 0.14)).custom_minimum_size = Vector2(130.0, 32.0) * k
+		if not Quests.is_tutorial(sel):
+			_btn(row, "Abandon", 14.0, act_abandon, false, true, Color(0.3, 0.12, 0.14)).custom_minimum_size = Vector2(130.0, 32.0) * k

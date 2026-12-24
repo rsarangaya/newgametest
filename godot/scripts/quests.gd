@@ -9,6 +9,8 @@ extends RefCounted
 # M4.5b: {"type": "clue", "spots": [Vector2], "texts": [str], "area"}: read each spot once (the progress int is a bitmask of the spots read; progress() gives the count) |
 # {"type": "escort", "from", "to", "r", "name", "who", "model", "hp", "dest", "ambush"}: done when the client stands within r of `to` (escort.gd). `fail()` ends a contract
 # without a reward. `live` holds what the world knows that the state does not: {id: {"line": tracker text, "mark": Vector2}} (escort.gd).
+# M4.6b: {"type": "flag", "key", "text"}: a step the UI reports with flag(pl, key); only the first unfinished flag step can be done, and only by its own key. A quest
+# with "tutorial": true is given by the story: no board, no listing, no rank rules, not abandonable, and it completes itself when its last step is done (no turn-in).
 # Progress is always within 0..n of its objective. Messages go through player.system (the HUD's feed).
 # Generated contracts (M4.5a, contracts.gd): the saved state also holds {"contracts": {id: recipe}, "world": {id: recipe}, "serial": n, "refresh_t": seconds of play since
 # the last refresh}; `GEN` is the registry of their defs, rebuilt from those recipes (register) so `has/def` find them like DEFS. "world" entries are never takeable.
@@ -65,6 +67,13 @@ static var DEFS := {                                # a var, not a const, so a t
 		"objectives": [{"type": "kill", "kind": "ashen_alpha", "n": 1, "label": "The Ashen Alpha"}],
 		"spawn": {"kind": "ashen_alpha", "at": Contracts.LAIR},
 		"reward": {"gold": 300, "xp": 400, "points": 40, "items": [], "rank_up": "D"}},
+	# M4.6b: the first quest, given at the end of the arrival (main.gd arrived): it teaches the status window (hud.gd shows the step as a banner)
+	"tut_status": {"title": "A New Life", "giver": "Yourself", "rank": "F", "repeatable": false, "tutorial": true,
+		"desc": "A new world, a new body, and apparently a new skill. Take stock of what you have.",
+		"objectives": [{"type": "flag", "key": "status_open", "text": "Open your Status window"},
+			{"type": "flag", "key": "cheat_page", "text": "Inspect your cheat skill"},
+			{"type": "flag", "key": "status_closed", "text": "Close the Status window"}],
+		"reward": {"gold": 0, "xp": 10, "points": 0, "items": []}},
 }
 static var GEN := {}                                # the generated contracts' defs (id -> def), from the recipes in the player's quests
 static var live := {}                               # quest id -> {"line": an extra tracker line, "mark": where the map points now} (escort.gd: the client's HP, the destination)
@@ -76,6 +85,9 @@ static func has(id: String) -> bool:
 
 static func def(id: String) -> Dictionary:
 	return DEFS[id] if DEFS.has(id) else GEN.get(id, {})
+
+static func is_tutorial(id: String) -> bool:
+	return bool(def(id).get("tutorial", false))
 
 static func title(id: String) -> String:
 	return str(def(id).get("title", id))
@@ -103,7 +115,7 @@ static func obj_text(o: Dictionary) -> String:
 			return "Talk to the %s" % str(o.npc).trim_prefix("the ")
 		"deliver":
 			return "Bring %s to the %s" % [_plural(Items.item_name(str(o.item)), int(o.get("n", 1))), str(o.npc).trim_prefix("the ")]
-		"info":
+		"info", "flag":
 			return str(o.get("text", ""))
 		"reach":
 			return "Go to %s" % str(o.get("label", "the marked place"))
@@ -179,6 +191,8 @@ static func can_accept(q: Dictionary, id: String, rank = null, points = null, ct
 		return "No such quest."
 	if bool(def(id).get("world", false)):                         # another party's or a high-rank contract: shown, never taken
 		return str(def(id).get("why", "Not for you."))
+	if is_tutorial(id):                                           # given by the story: no rank, points or prerequisite
+		return "You already have that quest." if is_active(q, id) else ("You have done that one." if times_done(q, id) > 0 else "")
 	var who := "The trial" if bool(def(id).get("trial", false)) else "That job"
 	if rank != null and def(id).has("min_rank") and str(rank) != "" and rank_n(str(rank)) < rank_n(str(def(id).min_rank)):
 		return "%s is for rank %s adventurers." % [who, def(id).min_rank]
@@ -214,6 +228,8 @@ static func board(q: Dictionary, rank: String, points = null, ctx = null) -> Arr
 	if rank == "":
 		return out
 	for id in DEFS.keys() + GEN.keys():
+		if is_tutorial(str(id)):
+			continue
 		if can_accept(q, str(id), rank, points, ctx) == "" and rank_n(str(def(str(id)).get("rank", "F"))) <= rank_n(rank) + 1:
 			out.append(str(id))
 	return out
@@ -239,6 +255,8 @@ static func listing(q: Dictionary, rank: String, points = null, ctx = null) -> A
 
 static func _list_entry(q: Dictionary, id: String, rank: String, points, ctx) -> Dictionary:
 	var d := def(id)
+	if is_tutorial(id):
+		return {}
 	if is_active(q, id):
 		return {"id": id, "state": "yours", "why": ""}
 	if bool(d.get("world", false)):
@@ -334,7 +352,7 @@ static func accept(pl, id: String) -> String:
 	return ""
 
 static func abandon(pl, id: String) -> bool:
-	if not is_active(pl.quests, id):
+	if not is_active(pl.quests, id) or is_tutorial(id):
 		return false
 	(pl.quests.active as Dictionary).erase(id)
 	live.erase(id)
@@ -395,6 +413,32 @@ static func _put(pl, id: String, i: int, v: int, say := true) -> bool:
 # an objective that is done by an event outside the engine (the escort arrived): 1 of 1
 static func mark_done(pl, id: String, i: int) -> bool:
 	return is_active(pl.quests, id) and _put(pl, id, i, 1)
+
+# the first unfinished flag step of an active quest is done when `key` is its own; the quest completes with its last step
+static func flag(pl, key: String) -> void:
+	for id in (pl.quests.active as Dictionary).keys():
+		var i := _open_flag(pl.quests, str(id))
+		if i >= 0 and str(objectives(str(id))[i].key) == key:
+			var last := i == objectives(str(id)).size() - 1
+			_put(pl, str(id), i, 1, not last)
+			if ready(pl.quests, str(id)) and is_tutorial(str(id)):
+				complete(pl, str(id))
+
+static func _open_flag(q: Dictionary, id: String) -> int:
+	var os := objectives(id)
+	for i in os.size():
+		if str(os[i].type) == "flag" and progress(q, id, i) < 1:
+			return i
+	return -1
+
+# the key of the tutorial's current step, "" when there is none (the HUD's banner; read from the saved state, so a load shows the right one)
+static func tutorial_step(q: Dictionary) -> String:
+	for id in q.active:
+		if is_tutorial(str(id)):
+			var i := _open_flag(q, str(id))
+			if i >= 0:
+				return str(objectives(str(id))[i].key)
+	return ""
 
 # reads clue spot k of objective i once (sets its bit); true when it was new. Says so in the feed.
 static func read_clue(pl, id: String, i: int, k: int) -> bool:
