@@ -176,6 +176,8 @@ var prey: Node3D = null
 var prey_free := false
 var qkind := ""                        # the quest kind its death counts as, "" = its own, "-" = none (ambushers must not count towards a wanted contract)
 var contract_foe := false              # spawned for a contract to be killed (main.gd): it cannot be tamed
+var cheap := false                     # the tutorial's ambusher (main.gd): its first blow that lands takes the player down to CHEAP_HP
+const CHEAP_HP := 0.4
 var yield_t := 0.0
 const EYE_BONE := "Bone.003"                         # the wolf's head bone
 const EYE_AT := Vector3(2.55, 3.1, 0.24)                # skeleton space: forward, up, and half the distance between the eyes
@@ -988,13 +990,29 @@ func _physics_process(dt: float) -> void:
 			if player_ok and dist < spec.range * 1.3:
 				var r: Array = Stats.roll(stats, tgt.stats, spec.mult, "blunt")
 				if tgt == player:
-					player.take_hit(r[0], r[1], global_position, self)
+					if cheap:
+						_cheap_shot(r)
+					else:
+						player.take_hit(r[0], r[1], global_position, self)
 				else:                                          # the partner: a monster's hit, and it fights back
 					tgt.take_hit(r[0], r[1], global_position, "blunt", 3.5)
 					tgt.on_attacked(self)
 		if atk_t > dur:
 			atk_t = -1.0
 	_locomote(dt, want, speed)
+
+# down to about 40% of max HP, never below 1 (already lower: an ordinary blow); it stays armed until a blow really hurts
+func _cheap_shot(r: Array) -> void:
+	var st = player.stats
+	var floor_hp: float = st.max_hp() * CHEAP_HP
+	var dmg: float = st.hp - floor_hp if st.hp > floor_hp else float(r[0])
+	dmg = minf(dmg, st.hp - 1.0)
+	if dmg <= 0.0:
+		return
+	var before: float = st.hp
+	player.take_hit(dmg, r[1], global_position, self)
+	if st.hp < before:
+		cheap = false
 
 # the end of a physics step, for wild monsters and the partner alike: knock-back grip, gravity or flight, the move, the turn, the hop of
 # a slime, the walk and run clips and the health bar

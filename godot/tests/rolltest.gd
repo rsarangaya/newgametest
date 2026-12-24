@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed, real key events, fixed 120 fps (a virtual clock, so the numbers do not depend on the machine): the dodge roll and what follows.
 # The owner's report: holding W after a roll, the player "stands still for half a second but still moves". The roll clip used to outlast the
 # 0.5 s of travel by 0.4 s and kept the legs from running. Checks: with W held, a locomotion clip (Walk, Jog, Sprint) plays within 0.05 s

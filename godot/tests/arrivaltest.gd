@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the arrival (M4.6b) with real clicks and keys (Input.parse_input_event): Start Game, the opening, the pan over town, the
 # reaction, quest 1 "A New Life" through the status window, the skip paths, save and load, and the 13 townsfolk with their races.
 # Run: godot --path godot -s res://tests/arrivaltest.gd -- <dir>
@@ -6,6 +7,7 @@ const SaveGame := preload("res://scripts/savegame.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Cheats := preload("res://scripts/cheats.gd")
 const Quests := preload("res://scripts/quests.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var out := "user://test/arrival_out"
 var fails := 0
 var checks := 0
@@ -184,10 +186,10 @@ func full_path() -> void:
 	await tap(KEY_SPACE)
 	check(await until(func(): return m.arrival == null), "Space ends it")
 	await frames(5)
-	var captured: int = Input.mouse_mode
+	var captured: int = Pointer.mode()
 	Engine.set_meta("no_capture", true)
 	m.was_captured = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	check(captured == Input.MOUSE_MODE_CAPTURED, "the mouse is captured")
 	await check_control("landing")
 	var y0: float = m.player.global_position.y

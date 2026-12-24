@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: skills, growth and skill trees (M4.6e1). The window and the art keys with real input (Input.parse_input_event): learning Blast,
 # casting it, Magic 1-3; every growth event; the trees and root arts; save, export and old saves. Run: godot --path godot -s res://tests/skilltest.gd -- <dir>
 const Skills := preload("res://scripts/skills.gd")

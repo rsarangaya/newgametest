@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: save export and import (M4.5ua). Validation, the fuzz, old versions, the backups, and the menus driven with real clicks and keys
 # (the system file dialog is swapped for Godot's own and answered by the test). Run: godot --path godot -s res://tests/savetest.gd -- <dir>
 const SaveGame := preload("res://scripts/savegame.gd")

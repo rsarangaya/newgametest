@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: equipment slots. Part 1 is pure logic (gear.gd data, equipment.gd rules: slots, two hands, dual daggers, the level limit, a full
 # bag, class changes round and round with the items counted). Part 2 plays it with real key and mouse events: the Equipment tab of the bag
 # window, equipping and unequipping by drag, double-click and right-click, stats that move by exactly the item's numbers, a bow taking

@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: drives the title screen, options, pause menu, save, quit to title and load with real mouse clicks and key presses
 # (Input.parse_input_event), checks each result and takes screenshots. Run: godot --path godot -s res://tests/menutest.gd -- <dir>
 var out := "user://menu"

@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the shops. Part 1 is data (shops.gd: what each shop sells, who is served, the price rules, a table of gold per kill against the
 # prices). Part 2 plays it with real key and mouse events: E next to the shopkeeper and the blacksmith opens the window with the greeting,
 # the player cannot move or fight, buying one and many, too little gold, a full bag (the rest goes to the Item Box), selling from the bag
@@ -14,6 +15,7 @@ const Loot := preload("res://scripts/loot.gd")
 const Monster := preload("res://scripts/monster.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var out := "user://shop"
 var fails := 0
 var checks := 0
@@ -446,7 +448,7 @@ func game() -> void:
 	check(not hud.shop_open and not sv.visible and not sv.is_processing(), "closed: the window is hidden and does not run (no cost)")
 	await visit("shop")
 	check(hud.shop_open and sv.visible and sv.is_open, "E next to the shopkeeper opens the shop window")
-	check(p.ui_lock and hud.ui_open() and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "the player is locked, it counts as an open window and the mouse is free")
+	check(p.ui_lock and hud.ui_open() and Pointer.mode() == Input.MOUSE_MODE_VISIBLE, "the player is locked, it counts as an open window and the mouse is free")
 	var keep = keeper()
 	check(sv.shop_id == "aldwick_goods" and sv.shop.title == "Aldwick Goods" and Shops.SHOPS.aldwick_goods.lines.has(sv.say_line) and keep.say.text == sv.say_line, "it is Aldwick Goods with the keeper's greeting (\"%s\")" % sv.say_line)
 	var ids: Array = []

@@ -10,6 +10,7 @@ const Quests := preload("res://scripts/quests.gd")
 const Relations := preload("res://scripts/relations.gd")
 const Dialogue := preload("res://scripts/dialogue.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 
 const STOP_AT := 1.6                # how close he stops
 const AISLE_Z := 1.5                # a clear lane across the hall (hall-local), between the tables and the crystal
@@ -136,7 +137,7 @@ func _start() -> void:
 	player.ui_lock = true
 	player.velocity = Vector3.ZERO
 	player.lock_target = null
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	_collide(false)
 	man.loop_clip = "Idle_FoldArms"
 	man.speed = SPEED
@@ -214,7 +215,7 @@ func _free_player() -> void:
 	player.ui_lock = false
 	player.click_grace = 0.3
 	if hud.playing and not Engine.has_meta("no_capture"):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
 # the room was left (or the player died): he is at his spot again; a scene without its money plays again on the next visit
 func reset() -> void:

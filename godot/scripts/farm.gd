@@ -29,6 +29,7 @@ const FARMER_LINES := ["Mind the slimes in the east fields, they ruin the wheat.
 var player
 var hud
 var loot: Node
+var on_pick: Callable                    # main.gd: the tutorial's slime ambush watches the picking
 var prompt_d := INF
 var left: Array = []                     # per plant: seconds until it is back (0 = standing)
 var mm: MultiMesh
@@ -207,6 +208,8 @@ func pick(i: int) -> bool:
 	player.quest_item(HERB, n)
 	left[i] = REGROW
 	mm.set_instance_transform(i, _xf(i))
+	if on_pick.is_valid():
+		on_pick.call()
 	return true
 
 func _talk() -> void:

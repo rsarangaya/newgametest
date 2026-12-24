@@ -13,6 +13,7 @@ const Loot := preload("res://scripts/loot.gd")
 const Monster := preload("res://scripts/monster.gd")
 const Stats := preload("res://scripts/stats.gd")
 const World := preload("res://scripts/world.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var out := "user://quest"
 var fails := 0
 var checks := 0
@@ -919,7 +920,7 @@ func part_ui() -> void:
 	# the window
 	check(not hud.quest_open, "the window is closed")
 	await tap(KEY_J)
-	check(hud.quest_open and hud.questview.is_open and p.ui_lock and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "J opens the quest log: the player is frozen, the mouse is free")
+	check(hud.quest_open and hud.questview.is_open and p.ui_lock and Pointer.mode() == Input.MOUSE_MODE_VISIBLE, "J opens the quest log: the player is frozen, the mouse is free")
 	check(hud.questview.sel == "slime_farm" and hud.questview.tab == 0, "...the first quest is picked on the Active tab")
 	await tap(KEY_TAB)
 	check(not hud.status_box.visible, "the Status window does not open over it")

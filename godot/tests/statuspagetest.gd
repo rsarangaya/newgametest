@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the status window's Skills section (M4.6b) with real keys, motion and clicks: the rows and their numbers for a mage, a
 # fighter and a master, the hover tooltip, the Skill page, Back and Esc, and the stat + buttons. Run: godot --path godot -s res://tests/statuspagetest.gd -- <dir>
 const Classes := preload("res://scripts/classes.gd")

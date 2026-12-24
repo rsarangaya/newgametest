@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the opening (M4.6a) with real clicks and keys (Input.parse_input_event): Start Game plays the bedroom, the truck and the goddess;
 # every cheat option is refused; three tries and she rolls one; the questions nudge the crystal; the landing; skipping from every beat; and
 # never on Load Game or an old save. Run: godot --path godot -s res://tests/openingtest.gd -- <dir>
@@ -7,6 +8,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Cheats := preload("res://scripts/cheats.gd")
 const Classes := preload("res://scripts/classes.gd")
 const Skills := preload("res://scripts/skills.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var out := "user://test/opening_out"
 var fails := 0
 var checks := 0
@@ -236,10 +238,10 @@ func _run() -> void:
 		await tap(KEY_SPACE)
 	check(await until(func(): return main().arrival == null), "the arrival ends after the reaction")
 	await frames(5)
-	var captured: int = Input.mouse_mode
+	var captured: int = Pointer.mode()
 	Engine.set_meta("no_capture", true)
 	main().was_captured = false                                          # (giving it back must not pause the game)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	check(captured == Input.MOUSE_MODE_CAPTURED, "the mouse is captured at the landing")
 	p = main().player
 	check(p.guild.get("nudges", {}) == want, "the nudges are on the character")

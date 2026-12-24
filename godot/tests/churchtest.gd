@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the church. Part 1 is data and rules (church.gd, stats.gd, savegame.gd): the prices, healing (free to level 5, charged after, refused
 # when too poor, nothing when whole, bad effects cleared, a fainted partner on its feet), returning your blessings (exact points per stat,
 # exact gold, the first free, the second charged, refused when too poor or nothing spent, growth and the appraisal bonus kept, HP and MP

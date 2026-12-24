@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the parchment minimap and the full map. World <-> map conversion for ten known places; map pixels against the world (water where the
 # river, lake and sea are, road colour on the roads, a building's roof where a building stands, dark at the cave mouth, plain land elsewhere);
 # the minimap's badges at their true places for four and more camera angles, the player's arrow, monster claws; M opens and closes the full map,
@@ -12,6 +13,7 @@ const Monster := preload("res://scripts/monster.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Tamer := preload("res://scripts/tamer.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var out := "user://map"
 var fails := 0
 var main: Node
@@ -333,7 +335,7 @@ func _run() -> void:
 	await wait(0.4)
 	await tap(Settings.keys["map"])
 	check(hud.map_open and hud.mapview.visible, "M opens the full map")
-	check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and p.ui_lock and hud.ui_open(), "the mouse is shown and the player is frozen like in the other windows")
+	check(Pointer.mode() == Input.MOUSE_MODE_VISIBLE and p.ui_lock and hud.ui_open(), "the mouse is shown and the player is frozen like in the other windows")
 	await wait(0.5)
 	check(hud.mapview.zoom == hud.mapview.min_zoom, "it opens with the whole region in view")
 	await shot("full_fresh")

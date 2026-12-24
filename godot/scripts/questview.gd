@@ -266,7 +266,7 @@ func _page(page: Control, q: Dictionary) -> void:
 			var have := Quests.progress(q, sel, i)
 			var g := Quests.goal(os[i])
 			var fin := have >= g
-			_lbl(page, "%s %s%s" % ["[x]" if fin else "[ ]", Quests.obj_text(os[i]), ("   %d/%d" % [have, g]) if g > 1 else ""], 15.0, Color(1.0, 0.85, 0.4) if fin else Color(0.9, 0.94, 1.0), null, true)
+			_lbl(page, "%s %s%s" % ["[x]" if fin else "[ ]", Quests.line_text(sel, i, fin), ("   %d/%d" % [have, g]) if g > 1 else ""], 15.0, Color(1.0, 0.85, 0.4) if fin else Color(0.9, 0.94, 1.0), null, true)
 	_lbl(page, "REWARD", 13.0, GOLD, hud.font_head)
 	_lbl(page, Quests.reward_text(sel), 15.0, Color(1.0, 0.9, 0.55), null, true)
 	if tab != 0:

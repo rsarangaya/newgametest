@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the crystal and applying for a class (M4.6e2) with real keys and mouse: register (eight grades, the best skill awakened, no
 # class or gear), the refusal at level 3, Blast learned and grown to Magic 3 in real fights, Mage applied for; nudges and no reroll; old saves.
 # Run: godot --path godot -s res://tests/applytest.gd -- <dir>

@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: escorts, wanted bandits and investigations (M4.5b: escort.gd, client.gd, clues.gd, monster.gd bandits/leaders/prey, main.gd _sync_foes). Real accept and turn-in
 # calls, the player moved along the route in steps (the client follows his trail), the talk key pressed for real.
 # (1) an F escort followed to its destination: done, paid at the receptionist, the client gone. (2) an E escort: the ambush at its fraction of the route, the ambushers

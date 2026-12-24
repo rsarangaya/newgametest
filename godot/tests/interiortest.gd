@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: visits every enterable building with real key presses: stand at the front door (prompt), E to enter (fade, outside
 # hidden, inside lit and furnished), look around (screenshots from the door and turned), talk to someone, rest at the inn,
 # E at the inner door to leave (back outside in front of the building). Run: godot --path godot -s res://tests/interiortest.gd -- <dir>

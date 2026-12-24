@@ -8,6 +8,7 @@ const Cheats := preload("res://scripts/cheats.gd")
 const Standee := preload("res://scripts/standee.gd")
 const Toon := preload("res://scripts/toon.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 
 const TYPE_SPEED := 45.0            # characters a second
 const BLIPS := [0.9, 1.5, 2.1]      # the game on the monitor
@@ -90,7 +91,7 @@ func _ready() -> void:
 	main.get_viewport().disable_3d = true
 	if main.post_rect:
 		main.post_rect.visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	flash.color = Color(0, 0, 0, 1)
 
 func _exit_tree() -> void:

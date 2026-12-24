@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the live guild board (M4.5a). Part 1 is data: contracts.gd generate is deterministic per seed, ids are unique, 200 seeds x 4 ranks give no invalid def
 # (objective kinds, items, NPC keys, ranks, rewards inside their bands, sites clear of the wall, camps, den and cave and on open, walkable ground), the named
 # monsters' stats, a recipe survives JSON. Part 2 is the game: refresh keeps taken contracts and replaces the rest; the inn's rest, 20 minutes of play and a first

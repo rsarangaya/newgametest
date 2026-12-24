@@ -87,6 +87,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Cheats := preload("res://scripts/cheats.gd")
 const Skills := preload("res://scripts/skills.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
@@ -105,6 +106,7 @@ var sys_queue: Array = []              # system messages ("Class acquired: Warri
 var inv := Inventory.new()             # the bag and the Item Box (inventory.gd); saved
 var quick := ""                        # the consumable on the quick-use key (an item id)
 var cheat := ""                        # the goddess's random skill (cheats.gd), "" for none; saved
+var tut_end := false                    # the tutorial has just ended: the HUD shows its message (not saved)
 var cheat_used := false                # Second Wind spent until the next rest or respawn; saved
 var skills := {}                       # skill id -> {"lv": int, "xp": float} (skills.gd): grows by use; saved
 var skill_nodes: Array = []            # learned tree nodes, in the order learned; saved
@@ -300,7 +302,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if ui_lock:
 		return
 	# without pointer lock, a quick left click (no drag) is an attack and a drag looks around
-	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and Pointer.mode() != Input.MOUSE_MODE_CAPTURED:
 		if e.pressed:
 			free_press = Time.get_ticks_msec()
 			free_drag = 0.0
@@ -308,8 +310,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			free_click = true
 	if e is InputEventMouseMotion and (e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT != 0:
 		free_drag += (e as InputEventMouseMotion).relative.length()
-	var drag: bool = e is InputEventMouseMotion and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and (e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT != 0
-	if e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or drag):
+	var drag: bool = e is InputEventMouseMotion and Pointer.mode() != Input.MOUSE_MODE_CAPTURED and (e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT != 0
+	if e is InputEventMouseMotion and (Pointer.mode() == Input.MOUSE_MODE_CAPTURED or drag):
 		var m := e as InputEventMouseMotion
 		yaw -= m.relative.x * sens
 		pitch = clampf(pitch - m.relative.y * sens, -1.45, 1.3)
@@ -839,6 +841,7 @@ func equip_item(id: String, src: String, idx := -1, slot := "") -> Dictionary:
 		if n.size() == 2 and n[1] == "warn":
 			r.msg = "%s %s" % [r.msg, n[0]]
 		_snd("ui_back", -8.0, 1.4)
+		Quests.advance(self)                                  # the tutorial's "equip the dagger"
 	return r
 
 func unequip_slot(slot: String, prefer := -1) -> Dictionary:
@@ -883,6 +886,7 @@ func use_item(id: String, from_box := false) -> String:
 	else:
 		inv.consume(id, 1)
 	var txt := Items.apply(id, self)
+	Quests.drank(self, id)
 	var col: Color = Items.info(id).get("col", Color.WHITE)
 	FX.popup(get_parent(), global_position + Vector3.UP * 2.1, "%s  %s" % [Items.item_name(id), txt], col.lightened(0.3), 1.0)
 	FX.burst(get_parent(), global_position + Vector3.UP * 1.0, col, 12, 2.0)
@@ -1080,7 +1084,7 @@ func _combat(dt: float) -> void:
 	_tick_traps(dt)
 	_tick_smoke(dt)
 	_tick_skills(dt)
-	var mouse_ok := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and click_grace <= 0.0     # without pointer lock, left-drag looks around
+	var mouse_ok := Pointer.mode() == Input.MOUSE_MODE_CAPTURED and click_grace <= 0.0     # without pointer lock, left-drag looks around
 	var atk_down := (Input.is_action_pressed("attack") or (mouse_ok and Input.is_action_pressed("attack_m"))) and not ui_lock
 	var attack_pressed := (Input.is_action_just_pressed("attack") or (mouse_ok and Input.is_action_just_pressed("attack_m")) or free_click) and not ui_lock
 	free_click = false
@@ -1707,7 +1711,7 @@ func _aim_at(t: Node3D, h: float, from := Vector3.INF) -> Vector3:
 # the screen point the crosshair is at: the centre while the mouse is captured, else the cursor (tests always use the centre)
 func aim_screen() -> Vector2:
 	var vp := get_viewport()
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or Engine.has_meta("no_capture"):
+	if Pointer.mode() == Input.MOUSE_MODE_CAPTURED or Engine.has_meta("no_capture"):
 		return vp.get_visible_rect().size * 0.5
 	return vp.get_mouse_position()
 

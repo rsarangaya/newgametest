@@ -16,12 +16,14 @@ extends RefCounted
 # the last refresh}; `GEN` is the registry of their defs, rebuilt from those recipes (register) so `has/def` find them like DEFS. "world" entries are never takeable.
 
 const Items := preload("res://scripts/items.gd")
+const Gear := preload("res://scripts/gear.gd")
 const Inventory := preload("res://scripts/inventory.gd")
 const Contracts := preload("res://scripts/contracts.gd")
 const RANKS := ["F", "E", "D", "C", "B", "A", "S"]
 const RANK_POINTS := {"E": 100, "D": 400, "C": 1200, "B": 3000, "A": 7000}   # guild points that qualify for each rank (DESIGN "Adventurer ranks"); S has none
 const TRIAL_LEVEL := 15               # the class level of the first upgrade: its trial here, its gate in classes.gd ADVANCED_REQ
 const TRACK_MAX := 3                  # quests the HUD tracker shows at once
+const FORCED_WHY := "Finish your first job first."
 
 # the opening chapter (M4.2): each job needs the one before it. `mark` is the place the map and compass point at while the quest is not finished.
 static var DEFS := {                                # a var, not a const, so a test can add its own quests
@@ -82,7 +84,24 @@ static var DEFS := {                                # a var, not a const, so a t
 		"objectives": [{"type": "flag", "key": "guild_enter", "text": "Go to the Adventurer's Guild", "at": Vector2(0.0, -15.9)},
 			{"type": "flag", "key": "register", "text": "Register at the reception desk", "have": "rank"},
 			{"type": "flag", "key": "veteran", "text": "Meet the veteran"}],
+		"next": "tut_shop",
 		"reward": {"gold": 0, "xp": 10, "points": 0, "items": []}},
+	# M4.6d: the shopping trip and the first job. "need": the step is done as soon as the player has that (see _met); "before": the tracker's
+	# words until the world starts the step (live[id].ambush); "end": the tutorial's closing message
+	"tut_shop": {"title": "Gearing Up", "giver": "Yourself", "rank": "F", "repeatable": false, "tutorial": true,
+		"desc": "Garrick had a point: an empty hand and an empty belt are a poor start. Buy a dagger and a healing potion.",
+		"objectives": [{"type": "flag", "key": "buy_dagger", "text": "Buy a dagger at Ironhand Smithy", "at": Vector2(6.9, 26.0), "need": "owns:dagger"},
+			{"type": "flag", "key": "equip_dagger", "text": "Equip the dagger", "need": "wields:dagger"},
+			{"type": "flag", "key": "buy_potion", "text": "Buy a healing potion at Aldwick Goods", "at": Vector2(18.9, -1.0), "need": "owns:potion_hp"}],
+		"next": "tut_job",
+		"reward": {"gold": 0, "xp": 10, "points": 0, "items": []}},
+	"tut_job": {"title": "Your First Job", "giver": "Yourself", "rank": "F", "repeatable": false, "tutorial": true, "end": true,
+		"desc": "A registered adventurer takes jobs. The quest board in the guild hall is the place to start.",
+		"objectives": [{"type": "flag", "key": "board_open", "text": "Check the quest board in the guild hall", "at": Vector2(0.0, -15.9)},
+			{"type": "flag", "key": "take_herbs", "text": "Take the Healing Herbs job", "need": "active:herbs"},
+			{"type": "flag", "key": "ambush", "text": "Deal with the slime", "before": "Gather healing herbs west of the fields", "at": Vector2(-52.0, 111.0)},
+			{"type": "flag", "key": "potion", "text": "Drink a healing potion"}],
+		"reward": {"gold": 0, "xp": 20, "points": 0, "items": []}},
 }
 static var GEN := {}                                # the generated contracts' defs (id -> def), from the recipes in the player's quests
 static var live := {}                               # quest id -> {"line": an extra tracker line, "mark": where the map points now} (escort.gd: the client's HP, the destination)
@@ -103,6 +122,13 @@ static func title(id: String) -> String:
 
 static func objectives(id: String) -> Array:
 	return def(id).get("objectives", [])
+
+# the words for objective i: a step with "before" reads that until the world has started it (live[id].ambush) or it is done
+static func line_text(id: String, i: int, done := false) -> String:
+	var o: Dictionary = objectives(id)[i]
+	if o.has("before") and not done and not bool(live.get(id, {}).get("ambush", false)):
+		return str(o.before)
+	return obj_text(o)
 
 # how much of an objective makes it done
 static func goal(o: Dictionary) -> int:
@@ -202,6 +228,8 @@ static func can_accept(q: Dictionary, id: String, rank = null, points = null, ct
 		return str(def(id).get("why", "Not for you."))
 	if is_tutorial(id):                                           # given by the story: no rank, points or prerequisite
 		return "You already have that quest." if is_active(q, id) else ("You have done that one." if times_done(q, id) > 0 else "")
+	if id != "herbs" and forced_job(q):
+		return FORCED_WHY
 	var who := "The trial" if bool(def(id).get("trial", false)) else "That job"
 	if rank != null and def(id).has("min_rank") and str(rank) != "" and rank_n(str(rank)) < rank_n(str(def(id).min_rank)):
 		return "%s is for rank %s adventurers." % [who, def(id).min_rank]
@@ -268,6 +296,12 @@ static func _list_entry(q: Dictionary, id: String, rank: String, points, ctx) ->
 		return {}
 	if is_active(q, id):
 		return {"id": id, "state": "yours", "why": ""}
+	var forced := forced_job(q)
+	if forced and id != "herbs":
+		var gone := times_done(q, id) > 0 and not bool(d.get("repeatable", false))
+		if gone or (d.has("tier") and ctx != null and int(ctx.get("tier", 0)) != int(d.tier)):
+			return {}
+		return {"id": id, "state": "locked", "why": FORCED_WHY}
 	if bool(d.get("world", false)):
 		return {"id": id, "state": str(d.state), "why": str(d.why)}
 	if times_done(q, id) > 0 and not bool(d.get("repeatable", false)):
@@ -276,7 +310,10 @@ static func _list_entry(q: Dictionary, id: String, rank: String, points, ctx) ->
 		return {}
 	var why := can_accept(q, id, rank, points, ctx)
 	if why == "":
-		return {"id": id, "state": "above" if above_rank(id, rank) else "available", "why": ""}
+		var e := {"id": id, "state": "above" if above_rank(id, rank) else "available", "why": ""}
+		if forced:
+			e["tutorial"] = true                                   # the one job the tutorial makes you take
+		return e
 	if d.has("min_points") and why.begins_with("You need"):
 		why = "Needs %d guild points." % int(d.min_points)
 	return {"id": id, "state": "locked", "why": why}
@@ -358,12 +395,19 @@ static func accept(pl, id: String) -> String:
 	_changed(pl)
 	pl.system("Quest accepted: %s" % title(id))
 	check_bag(pl, true)
+	advance(pl)
 	return ""
 
-# a save that finished the first tutorial quest before the second existed, and is not registered or classed, gets it now
+# a save that finished a tutorial quest before the next one existed, and is not classed, gets the next one now (the guild step
+# only when not registered yet; a step it already meets is done as it opens)
 static func grant_guild_step(pl) -> void:
-	if str(pl.stats.cls) == "wanderer" and not pl.guild.has("rank") and times_done(pl.quests, "tut_status") > 0:
+	if str(pl.stats.cls) != "wanderer":
+		return
+	if not pl.guild.has("rank") and times_done(pl.quests, "tut_status") > 0:
 		accept(pl, "tut_guild")
+	for pair in [["tut_guild", "tut_shop"], ["tut_shop", "tut_job"]]:
+		if times_done(pl.quests, pair[0]) > 0 and not is_active(pl.quests, pair[1]) and times_done(pl.quests, pair[1]) == 0:
+			accept(pl, pair[1])
 
 static func abandon(pl, id: String) -> bool:
 	if not is_active(pl.quests, id) or is_tutorial(id):
@@ -437,6 +481,48 @@ static func flag(pl, key: String) -> void:
 			_put(pl, str(id), i, 1, not last)
 			if ready(pl.quests, str(id)) and is_tutorial(str(id)):
 				complete(pl, str(id))
+	advance(pl)
+
+# the open tutorial step that asks for something the player already has is done (in turn: flag() calls back here)
+static func advance(pl) -> void:
+	for id in (pl.quests.active as Dictionary).keys():
+		if not is_tutorial(str(id)):
+			continue
+		var i := _open_flag(pl.quests, str(id))
+		if i >= 0 and objectives(str(id))[i].has("need") and _met(pl, str(objectives(str(id))[i].need)):
+			flag(pl, str(objectives(str(id))[i].key))
+
+static func _met(pl, need: String) -> bool:
+	var what := need.get_slice(":", 1)
+	match need.get_slice(":", 0):
+		"active":
+			return is_active(pl.quests, what)
+		"wields":
+			return Gear.wkind(str(pl.eq.get_id("main"))) == what
+		"owns":
+			if what != "dagger":
+				return pl.inv.count_all(what) > 0
+			if Gear.wkind(str(pl.eq.get_id("main"))) == what or Gear.wkind(str(pl.eq.get_id("off"))) == what:
+				return true
+			for s in pl.inv.slots:
+				if s != null and Gear.wkind(str(s.id)) == what:
+					return true
+			return pl.inv.box_ids().any(func(x): return Gear.wkind(str(x)) == what)
+	return false
+
+# true while the tutorial's "take the herbs job" step is open: nothing else on the board can be taken
+static func forced_job(q: Dictionary) -> bool:
+	return is_active(q, "tut_job") and tutorial_step(q) == "take_herbs"
+
+# a healing potion was drunk: the last tutorial step (done early, during the ambush, it counts when the step opens)
+static func drank(pl, item: String) -> void:
+	if item != "potion_hp" or not is_active(pl.quests, "tut_job"):
+		return
+	var step := tutorial_step(pl.quests)
+	if step == "potion":
+		flag(pl, "potion")
+	elif step == "ambush" and bool(live.get("tut_job", {}).get("ambush", false)):
+		_put(pl, "tut_job", objectives("tut_job").size() - 1, 1, false)
 
 static func _open_flag(q: Dictionary, id: String) -> int:
 	var os := objectives(id)
@@ -521,6 +607,7 @@ static func tick(pl) -> void:
 	if (pl.quests.active as Dictionary).is_empty():
 		return
 	check_bag(pl, true)
+	advance(pl)
 	if pl.outside_spot != null or pl.dead_t >= 0.0:           # indoors or dead: no place is reached
 		return
 	var at := Vector2(pl.global_position.x, pl.global_position.z)
@@ -573,6 +660,8 @@ static func complete(pl, id: String) -> Dictionary:
 	pl.system("Quest complete: %s  (%s)" % [title(id), reward_text(id, pts)])
 	if int(rw.get("xp", 0)) > 0:
 		pl.add_xp(int(rw.xp))
+	if bool(def(id).get("end", false)):
+		pl.tut_end = true                                      # the HUD shows the closing message
 	var next := str(def(id).get("next", ""))                   # a story quest may hand over to the next one
 	if next != "":
 		accept(pl, next)

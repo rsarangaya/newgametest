@@ -17,6 +17,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Shops := preload("res://scripts/shops.gd")
 const Upgrades := preload("res://scripts/upgrades.gd")
 const Inventory := preload("res://scripts/inventory.gd")
+const Quests := preload("res://scripts/quests.gd")
 
 const W := 940.0                          # the window's size at k = 1
 const H := 612.0
@@ -147,9 +148,40 @@ func _reply(kind: String) -> void:
 	say_line = str(rs[say_n % rs.size()])
 	say_n += 1
 
+# ---------- the guided shopping (M4.6d) ----------
+
+# what the tutorial sends you here for: "dagger" at the smithy, "potion" at Aldwick Goods, "" when the shop is as usual. The potion also
+# when the last step is waiting and you have none to drink.
+func guide() -> String:
+	var pl = hud.player
+	var step := Quests.tutorial_step(pl.quests)
+	if shop_id == "ironhand_smithy" and step == "buy_dagger":
+		return "dagger"
+	if shop_id == "aldwick_goods" and (step == "buy_potion" or (step == "potion" and pl.inv.count_all("potion_hp") == 0 and pl.stats.hp < pl.stats.max_hp() - 0.5)):
+		return "potion"
+	return ""
+
+# the guided thing's price: what you have when that is less than it costs, so the tutorial can never stick
+func _guided_price(id: String) -> int:
+	return mini(Shops.buy_price(id, hud.player.cheat), _money())
+
+# true while the guided price is that short one
+func short() -> bool:
+	return guide() != "" and not list.is_empty() and _money() < Shops.buy_price(str(list[0].id), hud.player.cheat)
+
+func guide_note() -> String:
+	var g := guide()
+	if g == "":
+		return ""
+	if short():
+		return "Short? Pay what you can, newcomer."
+	return "Garrick said a dagger first." if g == "dagger" else "Garrick said a potion, too."
+
 # ---------- the list ----------
 
 func _chips() -> Array:
+	if guide() != "":
+		return []
 	if tab == 0:
 		return shop.get("chips", [])
 	return SELL_CHIPS if tab == 1 else []
@@ -167,7 +199,14 @@ func _build_list() -> void:
 		if list[i].key == sel_key:
 			old_i = i
 	list = []
-	if tab == 0:
+	var g := guide()
+	if tab == 0 and g != "":
+		var want: Array = ["potion_hp"]
+		if g == "dagger":
+			want = Shops.stock(shop_id).filter(func(x): return Gear.wkind(str(x)) == "dagger" and Gear.lv(str(x)) <= hud.player.stats.level)
+		for id in want:
+			list.append({"key": "shop|" + str(id), "id": str(id), "src": "shop", "n": 0, "price": _guided_price(str(id))})
+	elif tab == 0:
 		for id in Shops.stock(shop_id):
 			if Shops.passes(str(id), chip, cls):
 				list.append({"key": "shop|" + str(id), "id": str(id), "src": "shop", "n": 0, "price": Shops.buy_price(str(id), hud.player.cheat)})
@@ -238,6 +277,10 @@ func select_id(id: String, src := "") -> bool:
 	return false
 
 func set_tab(t: int) -> void:
+	if guide() != "" and posmod(t, tabs_n()) != 0:        # only buying while the tutorial is showing you round
+		say(guide_note())
+		_snd("refused")
+		return
 	tab = posmod(t, tabs_n())
 	scroll = 0.0
 	sel_key = ""
@@ -290,7 +333,7 @@ func max_amount() -> int:
 	if e.is_empty() or tab == 3:
 		return 1
 	if e.src == "shop":
-		if Items.stack(e.id) <= 1:
+		if Items.stack(e.id) <= 1 or short():
 			return 1
 		return clampi(_money() / maxi(int(e.price), 1), 1, Shops.MAX_BUY)
 	if e.src == "back":
@@ -306,7 +349,8 @@ func set_amount(n: int) -> void:
 func buy(id: String, n: int, unit: int) -> Dictionary:
 	var pl = hud.player
 	var cost: int = unit * n
-	if n < 1 or unit < 1:
+	var g := guide()
+	if n < 1 or unit < (0 if g != "" else 1):
 		return {"ok": false, "msg": "Nothing to buy."}
 	if pl.money < cost:
 		_reply("poor")
@@ -321,6 +365,12 @@ func buy(id: String, n: int, unit: int) -> Dictionary:
 		text += " The bag is full: %d went to the Item Box." % left
 	_snd("buy")
 	_reply("buy")
+	if g == "dagger" and Gear.wkind(id) == "dagger":
+		say_line = "Put it on: open your bag [%s]." % Settings.key_name("bag").to_upper()
+	elif g == "potion" and id == "potion_hp" and pl.quick == "":
+		pl.quick = id
+		pl.system("Healing potion is on the quick-use key (%s)" % Settings.key_name("quick").to_upper())
+	Quests.advance(pl)
 	return {"ok": true, "msg": text, "cost": cost, "boxed": left}
 
 func _what(id: String, n: int) -> String:
@@ -728,7 +778,7 @@ func _process(dt: float) -> void:
 	var inv_sig: int = inv.box_rev
 	for sl in inv.slots:
 		inv_sig = hash([inv_sig, 0 if sl == null else sl.id, 0 if sl == null else sl.n])
-	var ls := hash([get_viewport_rect().size, tab, filt[tab], scroll, inv_sig, buyback.size(), buyback.hash(), confirm.is_empty(), pl.stats.level, pl.stats.cls, shop_id, hash(pl.eq.to_dict()) if tab == 3 else 0])
+	var ls := hash([get_viewport_rect().size, tab, filt[tab], scroll, inv_sig, buyback.size(), buyback.hash(), confirm.is_empty(), pl.quest_rev, pl.stats.level, pl.stats.cls, shop_id, hash(pl.eq.to_dict()) if tab == 3 else 0])
 	if ls != layout_sig:
 		layout_sig = ls
 		_layout()
@@ -915,11 +965,15 @@ func _draw() -> void:
 		var tr: Rect2 = L["tab%d" % i]
 		var on := tab == i
 		var thov: bool = hover.get("kind", "") == "tab" and int(hover.idx) == i
+		var shut: bool = i != 0 and guide() != ""
+		thov = thov and not shut
 		_box(self, tr, Color(0.2, 0.26, 0.5) if on else (Color(0.12, 0.16, 0.3) if thov else Color(0.07, 0.09, 0.18)), GOLD if on else Color(0.55, 0.45, 0.24, 0.8), 1.6, 4.0)
 		var label: String = TABS[i] if i != 2 or buyback.is_empty() else "BUY BACK (%d)" % buyback.size()
-		_t(self, tr.position + Vector2(0, tr.size.y * 0.5 + 6.0 * k), label, 16.0 if tabs_n() == 3 else 14.0, Color(1.0, 0.92, 0.7) if on else Color(0.62, 0.68, 0.82), hud.font_head, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
+		_t(self, tr.position + Vector2(0, tr.size.y * 0.5 + 6.0 * k), label, 16.0 if tabs_n() == 3 else 14.0, Color(1.0, 0.92, 0.7) if on else (Color(0.38, 0.4, 0.5) if shut else Color(0.62, 0.68, 0.82)), hud.font_head, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
 	var chips: Array = _chips()
-	if tab == 2:
+	if guide() != "":
+		_t(self, L.left.position + Vector2(14.0, 64.0) * k, guide_note(), 15.0, GOLD, hud.font)
+	elif tab == 2:
 		_t(self, L.left.position + Vector2(14.0, 64.0) * k, "Sold in this visit: buy it back at the price it fetched.", 13.0, Color(0.7, 0.78, 0.92), hud.font)
 	elif tab == 3:
 		_t(self, L.left.position + Vector2(14.0, 64.0) * k, "Raise any piece from +1 to +5 with gold and monster materials. It never fails.", 13.0, Color(0.7, 0.78, 0.92), hud.font)

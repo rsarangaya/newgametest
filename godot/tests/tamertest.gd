@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the Tamer's partner (tamer.gd, monster.gd "tamed", arts Tame / Command / Beast Heal). Every rule of the brief: the refusals
 # (and that they spend nothing), taming, two presses to swap, Command, Beast Heal, the player's blows not touching the partner, the partner
 # fighting a real wolf, fainting and both ways up, growth and the level cap, follow and catch-up, the old partner leaving, save and load

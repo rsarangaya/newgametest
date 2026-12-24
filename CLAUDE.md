@@ -55,7 +55,7 @@ Roles: **Opus** (the main session) plans, reviews and approves; **Sonnet** (the 
 
 1. **Plan** (`/milestone-start`): read STATUS.md and the milestone in PLANS.md, inspect only the files it touches, write requirements, acceptance criteria and regression risks into PLANS.md, then brief the builder.
 2. **Build, test, optimize** (builder): implement to the brief, run the named tests plus `--quick`, take screenshots, check frame cost, report with evidence.
-3. **QA** (`/milestone-qa`, Opus): independent. Review the git diff, rerun the tests yourself, look at the screenshots and the running game, and check visual defects (clipping, floating, layering, overlap, alignment, other resolutions). Report **APPROVED** or **REVISIONS REQUIRED** (issues with severity and the fix). Anything not checked is written down as unverified, never as passed.
+3. **QA** (`/milestone-qa`, Opus): independent. Review the git diff, rerun the tests yourself, look at the screenshots and the running game, and check visual defects (clipping, floating, layering, overlap, alignment, other resolutions). UI covering characters, other UI or text is a defect to fix now, not polish (owner, 2026-12-24); "polish" is art quality only. Report **APPROVED** or **REVISIONS REQUIRED** (issues with severity and the fix). Anything not checked is written down as unverified, never as passed.
 4. **Corrections**: send the findings to the builder (SendMessage to the same builder when it still has context), then QA only the corrections.
 5. **Complete** (`/milestone-complete`, only after APPROVED): update STATUS.md, mark the milestone done in PLANS.md, deploy, commit, push, name the next milestone.
 

@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the guild, first friends and Relationships (M4.6c) with real keys and clicks (Input.parse_input_event): quest 2 "The
 # Adventurer's Guild" from the end of the story through the desk to Garrick's scene, its edge cases, the Relationships window (K),
 # the save (and old saves), and the livelier hall.
@@ -10,6 +11,7 @@ const Relations := preload("res://scripts/relations.gd")
 const Shops := preload("res://scripts/shops.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Hall := preload("res://scripts/hall.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var out := "user://test/friend_out"
 var fails := 0
 var checks := 0
@@ -163,18 +165,19 @@ func _pocket_buys() -> void:
 	var dagger := 1000000
 	var light := 1000000
 	for id in Shops.stock("ironhand_smithy"):
-		if Gear.wkind(str(id)) == "dagger":
+		if Gear.wkind(str(id)) == "dagger" and Gear.lv(str(id)) <= 1:
 			dagger = mini(dagger, Shops.buy_price(str(id)))
 		elif Gear.weight(str(id)) == "light":
 			light = mini(light, Shops.buy_price(str(id)))
 	var need := dagger + light + Shops.buy_price("potion_hp")
-	check(dagger < 1000000 and light < 1000000 and Relations.POCKET >= need, "pocket money %d covers dagger %d + light %d + potion %d" % [Relations.POCKET, dagger, light, Shops.buy_price("potion_hp")])
+	check(dagger < 1000000 and light < 1000000 and Relations.POCKET >= need and Relations.POCKET < need + 10, "pocket money %d covers dagger %d + light %d + potion %d" % [Relations.POCKET, dagger, light, Shops.buy_price("potion_hp")])
 
 func vet() -> Node:
 	return g.veteran
 
 # the tutorial again for a registered player (register is done at once: the card is there); Garrick forgotten
 func again() -> void:
+	p.quests.active.erase("tut_shop")
 	p.quests.done.erase("tut_guild")
 	p.relations.erase("garrick")
 	man().title = ""
@@ -289,12 +292,12 @@ func quest_path() -> void:
 	await frames(10)
 	_pocket_buys()
 	check(p.money == money0 + Relations.POCKET, "pocket money %d once (%d -> %d)" % [Relations.POCKET, money0, p.money])
-	check(step() == "" and Quests.times_done(p.quests, "tut_guild") == 1 and not Quests.is_active(p.quests, "tut_guild"), "step 3 done, the quest completes")
+	check(step() == "buy_dagger" and Quests.times_done(p.quests, "tut_guild") == 1 and not Quests.is_active(p.quests, "tut_guild"), "step 3 done, the quest completes and the shopping begins (%s)" % step())
 	check(p.stats.xp == xp0 + 10 or p.stats.level > 1, "10 XP (%d -> %d)" % [xp0, p.stats.xp])
 	check(feed_has("Received %d gold from Garrick" % Relations.POCKET), "the feed says so")
 	check(Relations.known(p, "garrick") and int(p.relations.garrick.aff) == 1, "Garrick an acquaintance")
 	check(not p.ui_lock and not vet().scene_on() and not vet().box.visible, "the player is free")
-	check(p.st == p.GROUND and hud.tut_text == "", "no jump from the last Space, banner gone")
+	check(p.st == p.GROUND and hud.tut_text.begins_with("Buy a dagger"), "no jump from the last Space, next banner '%s'" % hud.tut_text)
 	check(vet().state == "leaving" or vet().state == "gone", "he heads for the door")
 	check(await until(func() -> bool: return vet().state == "gone", 3000) and not man().visible, "and is gone")
 	# the desk has its turn-in flow again, he is back at his spot on the next visit
@@ -324,6 +327,7 @@ func edge_cases() -> void:
 	await tap(KEY_ESCAPE)
 	await frames(10)
 	check(p.money == money + Relations.POCKET and Quests.times_done(p.quests, "tut_guild") == 1, "Esc: money once, step done")
+	p.quests.active.erase("tut_shop")
 	check(not p.ui_lock and vet().state == "gone" and not man().visible and main.menu.current == "" and not paused, "released, he is gone, no pause menu")
 	await frames(30)
 	check(p.money == money + Relations.POCKET, "still once")
@@ -381,7 +385,7 @@ func edge_cases() -> void:
 	await leave()
 	await enter(0)
 	await frames(120)
-	check(vet().state == "" and p.money == money and step() == "", "no active step: no scene")
+	check(vet().state == "" and p.money == money and step() == "buy_dagger", "no active step: no scene")
 
 # ---------- criterion 3 ----------
 
@@ -389,7 +393,7 @@ func relationships() -> void:
 	await put(g.desk_spot + Vector3(0, 0, 0), g.receptionist.global_position)
 	await put(I.rooms.guild.node.to_global(Vector3(0, 0, -2.0)), g.receptionist.global_position)
 	await tap(KEY_K)
-	check(hud.friends_open and p.ui_lock and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "K opens: held, mouse free")
+	check(hud.friends_open and p.ui_lock and Pointer.mode() == Input.MOUSE_MODE_VISIBLE, "K opens: held, mouse free")
 	var rows: Array = hud.friendview.rows
 	check(rows.size() == 2 and rows[0].name == "rel_elise" and rows[1].name == "rel_garrick", "Elise then Garrick, in meeting order")
 	var t := text_of(hud.friendview)
@@ -471,6 +475,7 @@ func write_save(d: Dictionary) -> void:
 func saves() -> void:
 	var rel: Dictionary = p.relations.duplicate(true)
 	# a tutorial step in progress travels too
+	p.quests.active.erase("tut_shop")
 	p.quests.done.erase("tut_guild")
 	Quests.accept(p, "tut_guild")
 	Quests.flag(p, "guild_enter")
@@ -534,7 +539,7 @@ func the_hall() -> void:
 		var found: Array = r.people.filter(func(s): return s.title == d.title)
 		if found.size() == 1:
 			new.append([d, found[0]])
-	check(new.size() == 4, "4 new people")
+	check(new.size() == 5, "5 new people")
 	var races: Array = []
 	var clips: Array = []
 	for n in new:
@@ -545,7 +550,7 @@ func the_hall() -> void:
 		clips.append(s.loop_clip)
 		check(s.lines is Dictionary and s.lines.has("default") and s.lines.has("F") and s.lines.has("E"), "%s: rank lines" % s.title)
 	check(races.has("elf") and (races.has("dwarf") or races.has("cat") or races.has("wolf")), "an elf and a dwarf or beastfolk %s" % [races])
-	check(clips.count("Idle_Talking") == 2 and clips.has("Consume") and clips.has("Idle"), "the clips %s" % [clips])
+	check(clips.count("Idle_Talking") == 2 and clips.has("Consume") and clips.count("Idle") == 2, "the clips %s" % [clips])
 	var seated: int = r.people.filter(func(s): return s.loop_clip == "Sitting_Talking").size()
 	var total: int = r.people.filter(func(s): return not g.onlookers.has(s)).size() + 1 + g.onlookers.size()
 	check(total <= 11 and seated == 3, "%d characters in the hall (%d seated)" % [total, seated])
@@ -582,18 +587,20 @@ func the_hall() -> void:
 	check(talkers[0].say_t <= 0.0 and talkers[1].say_t <= 0.0, "not while you are more than 12 m off")
 	await put(r.node.to_global(Vector3(0, 0, -3)), r.node.to_global(Vector3(0, 0, 3)))
 	# talk to one of the new ones
-	await put(r.node.to_global(Vector3(5.4, 0, -0.1)), new[3][1].global_position)
+	var dwarf: Node3D = r.people.filter(func(s): return s.title == "the dwarf by the barrel")[0]
+	await put(r.node.to_global(Vector3(5.4, 0, -0.1)), dwarf.global_position)
 	await frames(5)
 	check(hud.prompt.contains("Talk to the dwarf"), "prompt '%s'" % hud.prompt)
 	await tap(KEY_E)
-	check(new[3][1].say_t > 0.0, "he answers")
+	check(dwarf.say_t > 0.0, "he answers")
 	# the board key still opens the board, not a chat with the reader beside it
 	await put(g.board_spot, g.qb_pos)
 	await frames(5)
 	check(hud.prompt.contains("Quest board"), "board prompt '%s'" % hud.prompt)
 	await tap(KEY_E)
 	await frames(5)
-	check(hud.shop_open and new[2][1].say_t <= 0.0, "E at the board opens it, the reader does not butt in")
+	var readers: Array = r.people.filter(func(s): return g.beside.has(s))
+	check(readers.size() == 2 and hud.shop_open and readers.all(func(s): return s.say_t <= 0.0), "two read the board; E there opens it, neither butts in")
 	await tap(KEY_ESCAPE)
 	await leave()
 

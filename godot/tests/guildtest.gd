@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: plays the guild registration with real key presses and mouse clicks (Input.parse_input_event): walk up to the desk,
 # E to talk, Register, type a name, touch the crystal (eight skill grades, one awakened), take the card, then (level and skill set
 # by the debug actions) apply as a Swordsman, read the guild card and the system messages, talk again, Esc out, and a save/load round trip
@@ -8,6 +9,7 @@ const Classes := preload("res://scripts/classes.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Skills := preload("res://scripts/skills.gd")
 const Quests := preload("res://scripts/quests.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var out := "user://guild"
 var fails := 0
 var main: Node
@@ -155,7 +157,7 @@ func _run() -> void:
 	check(g._at_board() and hud.prompt.contains("Quest board"), "at the board the prompt reads Quest board: '%s'" % hud.prompt)
 	await tap(KEY_E)
 	await wait(0.3)
-	check(hud.shop_open and hud.service == hud.boardview and hud.boardview.is_open and p.ui_lock and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "E at the board opens the board window: frozen, mouse free")
+	check(hud.shop_open and hud.service == hud.boardview and hud.boardview.is_open and p.ui_lock and Pointer.mode() == Input.MOUSE_MODE_VISIBLE, "E at the board opens the board window: frozen, mouse free")
 	check(board_text().contains("Register with the receptionist first") and board_button("Accept") == null, "unregistered: it says to register and lists nothing")
 	check(Quests.accept(p, "herbs") != "" and not Quests.is_active(p.quests, "herbs"), "...and a quest cannot be taken")
 	await shot("02b_board_unregistered")
@@ -171,7 +173,7 @@ func _run() -> void:
 	await wait(0.4)
 	await tap(KEY_E)
 	await wait(0.3)
-	check(g.open and p.ui_lock and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "E opens the receptionist's window, controls locked, mouse free")
+	check(g.open and p.ui_lock and Pointer.mode() == Input.MOUSE_MODE_VISIBLE, "E opens the receptionist's window, controls locked, mouse free")
 	await shot("03_welcome")
 	key(KEY_W, true)                                   # can't walk away while talking
 	var before: Vector3 = p.global_position

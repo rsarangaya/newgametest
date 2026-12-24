@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed, real keys: (1) no lean left over after a slide (chest roll while standing, before vs after);
 # (2) getting hit shows: flinch clip, red flash and vignette, a short stun; (3) an enemy's health bar shrinks when hit.
 # Run: godot --path godot -s res://tests/bugfixes.gd -- <dir>

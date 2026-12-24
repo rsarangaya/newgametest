@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the HUD. Checks that the controls box is gone, the skill circles show the right icon per slot (Mage, Swordsman), the cooldown
 # sweep shows after casting and clears (with the ready pulse), a skill dims when MP is short, the tooltip shows on hover with the mouse free,
 # the target frame follows the lock-on, the minimap is top right, the Status button opens the window, and the Controls and Credits
@@ -6,6 +7,7 @@ extends SceneTree
 # Run: godot --path godot -s res://tests/hudtest.gd -- <dir>
 const Monster := preload("res://scripts/monster.gd")
 const Tamer := preload("res://scripts/tamer.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var out := "user://hud"
 var fails := 0
 var main: Node
@@ -225,7 +227,7 @@ func _run() -> void:
 		await wait(0.1)
 		tries += 1
 	if hud.status_box.visible:
-		print("  (second click lost: hover %s, mouse mode %d, modal %s)" % [str(hud.hover.get("id", "")), Input.mouse_mode, str(hud.modal != null and hud.modal.is_open())])
+		print("  (second click lost: hover %s, mouse mode %d, modal %s)" % [str(hud.hover.get("id", "")), Pointer.mode(), str(hud.modal != null and hud.modal.is_open())])
 	check(not hud.status_box.visible, "clicking it again closes it")
 	# ---- target frame: shown when locked on, hidden when not ----
 	await clear()

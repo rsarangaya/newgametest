@@ -335,7 +335,7 @@ Acceptance criteria (`debugtest`, settings and save under `user://test/`):
 5. `debugshots`: the panel, the mark and the overlay, and the Options screen with the new row, at 1280x720 and 1920x1080; nothing overlaps or clips.
 Regression risks: Options height at 720p; Esc order in hud.gd `_input` (question first, then the window); F7 clashing with a saved binding; god mode leaking into play when off; teleport into a wall or under terrain; `ui_open()` callers (feed, chain label, tame HUD) now also see the debug window.
 
-### M4.6 The opening and tutorial (owner 2026-12-18)
+### M4.6 The opening and tutorial (owner 2026-12-18): done 2026-12-24 (a, b, e, c, d)
 
 Design: DESIGN.md "Opening and tutorial", "Class quests" (goddess questions). New characters only; old saves skip it. Split:
 - **M4.6a Earth and the goddess:** bedroom cutscene with the truck (comedic timing), the goddess void, the cheat-skill menu where every option fails with a joke, the random cheat skill from a pool (data file, modest effects, one implemented per skill), the goddess questions feeding `aptitude(seed, nudges)`. Skippable cutscenes. Needs a bedroom, a truck and a goddess model (see Open questions).
@@ -422,7 +422,7 @@ Regression risks: tests that register at the desk (guildtest, applytest, chapter
 Edge cases: the player opens the bag or status window while Garrick walks over (he waits until no window is open, then the dialogue starts); the player stands at the desk or the board (he stops at a free spot nearby); registering with `tut_guild` not active (old or debug saves) gives no scene and no money; a classed old save keeps everything as is.
 Unverified until play-test: how lively the hall feels from the game camera, Garrick's timing.
 
-#### M4.6d Shopping, board, ambush, end: in progress (builder)
+#### M4.6d Shopping, board, ambush, end: done 2026-12-24, approved
 
 Size: Milestone (two tutorial quests, guided shop and board modes, a scripted ambush, combat hints; about 12 files). VERSION stays 8 (optional keys only).
 Found in planning: the smithy sells no dagger a level 1 character can wear (the stiletto needs level 5, the iron dagger is a starter piece and never sold), so the guided purchase needs a new level 1 dagger, and Garrick's 260 gold (sized on the stiletto) shrinks to match.

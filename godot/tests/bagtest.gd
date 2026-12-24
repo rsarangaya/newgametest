@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the bag, the Item Box and loot. Part 1 is pure logic (inventory.gd: stacking, a full bag, split, sort, move, the Item Box with
 # thousands of items and hundreds of entries, saving). Part 2 is the drop tables with a seeded rng. Part 3 plays it: monsters die and
 # leave pickups at terrain height, walking over one collects it, a full bag leaves it (with a message), pickups expire and are capped;
@@ -13,6 +14,7 @@ const Monster := preload("res://scripts/monster.gd")
 const World := preload("res://scripts/world.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var out := "user://bag"
 var fails := 0
 var main: Node
@@ -483,7 +485,7 @@ func _window() -> void:
 	await tap(Settings.keys["bag"])
 	await wait(0.3)
 	check(hud.bag_open and bv.visible and p.ui_lock and hud.ui_open(), "I opens the window, freezes the player and counts as an open window")
-	check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "the mouse is free while it is open")
+	check(Pointer.mode() == Input.MOUSE_MODE_VISIBLE, "the mouse is free while it is open")
 	check(p.inv.box_seen, "the Item Box is marked as seen")
 	var said := false
 	for it in hud.feed_items:

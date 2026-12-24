@@ -89,6 +89,7 @@ static func _build() -> void:
 	_w("warhammer", "Warhammer", "main", "mace", "hammer_double", 10, 2, {"atk": 21, "mp": 10, "mdef": 2}, "hammer", STEEL, "A heavy hammer that rings like a bell when it lands.")
 	# ---- daggers and the whip ----
 	_w("iron_dagger", "Iron dagger", "main", "dagger", "dagger", 1, 0, {}, "dagger", IRON, "A plain iron knife. A dagger in each hand makes a pair.", {"start": true})
+	_w("hunting_knife", "Hunting knife", "main", "dagger", "dagger", 1, 0, {"atk": 3}, "dagger", IRON, "A short, sturdy knife for skinning and for trouble. Anyone can hold one.")
 	_w("stiletto", "Stiletto", "main", "dagger", "dagger_2", 5, 1, {"atk": 8, "crit": 0.02}, "dagger", STEEL, "A thin blade that slips between ribs and plates.")
 	_w("venom_fang", "Venom fang", "main", "dagger", "dagger_2", 11, 2, {"atk": 16, "crit": 0.04}, "dagger", Color(0.6, 0.95, 0.65), "A green-tinged dagger. Its edge never quite dries.")
 	# a whip: model "whip" (the handle; the lash is drawn in code), `lash` and `handle` are the colours of the lash and the leather of the handle

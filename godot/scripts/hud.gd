@@ -33,10 +33,13 @@ const Loot := preload("res://scripts/loot.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
 const Settings := preload("res://scripts/settings.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 
 const GOLD := Color(1.0, 0.84, 0.48)
 const RIM := Color(0.62, 0.8, 1.0)
 const HINT_SECONDS := 12.5
+const END_SECONDS := 5.0
+const END_LINES := ["That's the tutorial.", "The world's yours: go do adventurer things."]
 const REDRAW_MAX := 0.5                   # a safety net: a still canvas is drawn again at least this often, so a change the signature misses shows within half a second
 
 var player
@@ -131,7 +134,10 @@ var skill_page := ""                      # the skill whose page is open, "" = t
 var skill_hover := ""                     # the row under the mouse
 var skill_sig := 0
 var tut_text := ""                        # the tutorial banner's words ("" = no tutorial step: quests.gd tutorial_step)
+var end_t := 0.0                          # the tutorial's closing message: seconds it still shows
+var end_rect := Rect2()                   # where it was drawn (empty when not)
 var banner_rect := Rect2()                # where the banner was drawn (tests read it)
+var prompt_rect := Rect2()                # and the interact prompt
 var lock_ui: Control
 var aim_root: Node2D                      # the aiming reticle: a Node2D that is moved and turned (a Control redraws when moved or turned), its child drawn only when `on` changes
 var aim_ui: Node2D
@@ -457,6 +463,11 @@ func _process(dt: float) -> void:
 	_update_map(dt, vs)
 	_debug_tick(dt, vs)
 	# hint, ready flashes, the mouse
+	if player.tut_end:
+		player.tut_end = false
+		end_t = END_SECONDS
+	if end_t > 0.0 and not ui_open() and not _talking():          # it waits for a window to close
+		end_t = maxf(end_t - dt, 0.0)
 	tut_text = _tutorial_text()
 	if tut_text == "":                       # the first-run hint waits until the tutorial is done
 		hint_t = maxf(hint_t - dt, 0.0)
@@ -476,7 +487,7 @@ func _process(dt: float) -> void:
 		if pulses[id] <= 0.0:
 			pulses.erase(id)
 	hover = {}
-	var free: bool = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (modal and modal.is_open())
+	var free: bool = Pointer.mode() != Input.MOUSE_MODE_CAPTURED and not (modal and modal.is_open())
 	if free:
 		for h in hits:
 			if mouse_pos.distance_to(h.c) <= float(h.r) + 2.0:
@@ -518,7 +529,7 @@ func _process(dt: float) -> void:
 		chain_lbl.position = Vector2(vs.x * 0.72, vs.y * 0.36)
 	chain_last = cn
 	# click to play
-	card.visible = not playing and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not shot and not ui_open()
+	card.visible = not playing and Pointer.mode() != Input.MOUSE_MODE_CAPTURED and not shot and not ui_open()
 	if card.visible:
 		var cs := card.get_combined_minimum_size()
 		card.position = Vector2(vs.x * 0.5 - cs.x * 0.5, vs.y * 0.42 - cs.y * 0.5)
@@ -527,6 +538,8 @@ func _process(dt: float) -> void:
 func _input(e: InputEvent) -> void:
 	if _scene():                                                        # Garrick's scene: no window keys or menu buttons
 		return
+	if end_t > 0.0 and end_t < END_SECONDS - 0.5 and not ui_open() and ((e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed)):
+		end_t = 0.0                                                     # any key or click puts the closing message away (it keeps its effect)
 	if e is InputEventKey and e.pressed and not e.echo and playing and visible:
 		if debug_open:                                                  # the debug panel: Esc or its key closes it, no other window key works
 			if e.physical_keycode == KEY_ESCAPE or e.physical_keycode == Settings.keys.get("debug", KEY_F7):
@@ -591,7 +604,7 @@ func _input(e: InputEvent) -> void:
 		mouse_pos = e.position
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		mouse_pos = e.position
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or not visible or (modal and modal.is_open()):
+		if Pointer.mode() == Input.MOUSE_MODE_CAPTURED or not visible or (modal and modal.is_open()):
 			return
 		if hint_t > 0.0 and hint_rect.has_point(e.position):         # click the first-run hint to dismiss it
 			hint_t = 0.0
@@ -622,12 +635,12 @@ func toggle_status() -> void:
 	skill_hover = ""
 	learn_ask = ""
 	if status_box.visible:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 		_update_status()
 		Quests.flag(player, "status_open")
 	else:
 		if playing and not Engine.has_meta("no_capture"):
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 		Quests.flag(player, "status_closed")
 
 func _can_open_map() -> bool:
@@ -639,13 +652,13 @@ func toggle_friends() -> void:
 	if friends_open:
 		friendview.open_window()
 		player.ui_lock = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
 		friendview.close_window()
 		player.ui_lock = false
 		if playing and not Engine.has_meta("no_capture"):
 			player.click_grace = 0.3
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
 # the veteran has the player (veteran.gd), or his words are up
 func _scene() -> bool:
@@ -661,13 +674,13 @@ func toggle_quests() -> void:
 	if quest_open:
 		questview.open_log()
 		player.ui_lock = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
 		questview.close_log()
 		player.ui_lock = false
 		if playing and not Engine.has_meta("no_capture"):
 			player.click_grace = 0.3
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
 # the quest box, top left: each tracked quest's title with its objectives and counts (gold once it is finished); rebuilt when the quests or the UI scale change.
 # Also sets quest_target (the map badge) from the tracked quests.
@@ -691,7 +704,7 @@ func _quest_tracker() -> void:
 			var g := Quests.goal(o)
 			var fin: bool = have >= g
 			var l := _label(font, int(round(14.0 * u)), Color(1.0, 0.85, 0.4) if fin else Color(0.9, 0.94, 1.0), 3, quest_box)
-			l.text = "  %s%s" % [Quests.obj_text(o), ("   %d/%d" % [have, g]) if g > 1 else ("   done" if fin else "")]
+			l.text = "  %s%s" % [Quests.line_text(id, i, fin), ("   %d/%d" % [have, g]) if g > 1 else ("   done" if fin else "")]
 		if Quests.live.has(id) and Quests.live[id].has("line"):                                   # what only the world knows (the escort's client and its HP)
 			var ll := _label(font, int(round(14.0 * u)), Color(0.7, 0.92, 1.0), 3, quest_box)
 			ll.text = "  " + str(Quests.live[id].line)
@@ -706,13 +719,13 @@ func toggle_bag() -> void:
 	if bag_open:
 		bagview.open_bag()
 		player.ui_lock = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
 		bagview.close_bag()
 		player.ui_lock = false
 		if playing and not Engine.has_meta("no_capture"):
 			player.click_grace = 0.3
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
 # a shop window (talking to a shopkeeper, interior.gd): the mouse is freed and the player stops; Esc, the talk key or the X closes it
 func open_shop(shop_id: String, greeting := "") -> void:
@@ -722,7 +735,7 @@ func open_shop(shop_id: String, greeting := "") -> void:
 	service = shopview
 	shopview.open_shop(shop_id, greeting)
 	player.ui_lock = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 
 # the priest's window (the church, interior.gd): the same freeze and the same keys as a shop's
 func open_church(greeting := "") -> void:
@@ -732,7 +745,7 @@ func open_church(greeting := "") -> void:
 	service = churchview
 	churchview.open_church(greeting)
 	player.ui_lock = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 
 # the guild's quest board (guild.gd): the same freeze and keys as a shop's
 func open_board() -> void:
@@ -742,7 +755,7 @@ func open_board() -> void:
 	service = boardview
 	boardview.open_board()
 	player.ui_lock = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 
 func close_shop() -> void:
 	if not shop_open:
@@ -758,7 +771,7 @@ func close_shop() -> void:
 	player.ui_lock = false
 	if playing and not Engine.has_meta("no_capture"):
 		player.click_grace = 0.3
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
 # the debug panel (F7, only while debug mode is on): the same freeze and mouse as a shop window; never over another window
 func toggle_debug() -> void:
@@ -768,14 +781,14 @@ func toggle_debug() -> void:
 		debug_open = true
 		debugview.open_panel()
 		player.ui_lock = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
 		debug_open = false
 		debugview.close_panel()
 		player.ui_lock = false
 		if playing and not get_tree().paused and not Engine.has_meta("no_capture"):
 			player.click_grace = 0.3
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
 # debug mode switched off: the panel, the overlay, the mark, god mode and the tier override all go
 func debug_off() -> void:
@@ -855,13 +868,13 @@ func toggle_map() -> void:
 		_fog_tick(true)
 		mapview.open_map()
 		player.ui_lock = true
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
 		mapview.close_map()
 		player.ui_lock = false
 		if playing and not Engine.has_meta("no_capture"):
 			player.click_grace = 0.3
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
 # d: how far the thing is, for offers that compete (loot, herbs): the nearer one takes the prompt; otherwise the first offer wins
 func offer(text: String, d := 0.0) -> void:
@@ -959,6 +972,7 @@ func _draw_ui() -> void:
 	_draw_tame(vs)
 	if not _talking():
 		_draw_menu_buttons(vs)
+	prompt_rect = Rect2()
 	if not ui_open() and not _talking():
 		_draw_prompt(vs)
 		if tut_text == "":
@@ -968,6 +982,9 @@ func _draw_ui() -> void:
 	banner_rect = Rect2()
 	if tut_text != "" and not _talking() and (not ui_open() or (status_box != null and status_box.visible)):
 		_draw_banner(vs)
+	end_rect = Rect2()
+	if end_t > 0.0 and not ui_open() and not _talking():
+		_draw_end(vs)
 	hits = hits_ui + hits_act
 
 # the skill circles and the basic actions (not while a window is open)
@@ -1045,7 +1062,7 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 	if not pv.is_empty():
 		psig = [str(pv.kind), int(pv.level), pv.fainted]
 	var s1 := hash([base, int(player.money), st.cls, st.level, st.points, str(player.player_name), st.hp > 0.0, tsig, aim_shown, prompt, tame_pct,
-			str(hover.get("kind", "")), str(hover.get("id", "")), player.skill_rev, tut_text, status_box.visible, map_open, bag_open, quest_open, friends_open, _talking(), map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
+			str(hover.get("kind", "")), str(hover.get("id", "")), player.skill_rev, tut_text, int(end_t * 20.0), status_box.visible, map_open, bag_open, quest_open, friends_open, _talking(), map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
 	var force: bool = player.cash_t > 0.0 or (hint_t > 0.0 and tut_text == "")
 	if force:
 		s1 = hash([s1, Engine.get_process_frames()])
@@ -1528,6 +1545,7 @@ func _draw_prompt(vs: Vector2) -> void:
 	capw = maxf(capw, 26.0 * u) if key != "" else 0.0
 	var w := tw + capw + 36.0 * u
 	var r := Rect2(vs.x * 0.5 - w * 0.5, vs.y - 190.0 * u, w, 36.0 * u)
+	prompt_rect = r
 	_panel(r)
 	if key != "":
 		_cap(r.position.x + 16.0 * u + capw * 0.5, r.position.y + 18.0 * u, key, 15.0 * u)
@@ -1566,7 +1584,33 @@ func _tutorial_text() -> String:
 	var k: String = "[%s]" % Settings.key_name("status")
 	var shown: bool = status_box != null and status_box.visible
 	var hall: bool = modal != null and modal.is_visible_in_tree()
+	var map_k := Settings.key_name("map")
+	var room := _room()
 	match step:
+		"buy_dagger":
+			return "Ask the blacksmith for a dagger" if room == "smithy" else "Buy a dagger at Ironhand Smithy (marked on your map [%s])" % map_k
+		"equip_dagger":
+			return "Open your bag [%s] and equip the dagger (double-click it)" % Settings.key_name("bag")
+		"buy_potion":
+			return "Ask the shopkeeper for a healing potion" if room == "shop" else "Buy a healing potion at Aldwick Goods (marked on your map [%s])" % map_k
+		"board_open":
+			return "Check the quest board in the guild hall" if hall else "Check the quest board in the guild hall (marked on your map [%s])" % map_k
+		"take_herbs":
+			return "Take the Healing Herbs job from the quest board"
+		"ambush":
+			if not bool(Quests.live.get("tut_job", {}).get("ambush", false)):
+				return "Gather healing herbs west of the fields (marked on your map [%s])" % map_k
+			if not bool(Quests.live.tut_job.get("hit", false)):
+				return "Left click or [%s] to attack" % Settings.key_name("attack")
+			return "[%s] to roll away from its jumps, right click or [%s] to block" % [Settings.key_name("dodge"), Settings.key_name("block")]
+		"potion":
+			if player.stats.hp >= player.stats.max_hp() - 0.5:
+				return "Keep that potion for a bad moment"
+			if player.inv.count_all("potion_hp") == 0:
+				return "Buy a healing potion at Aldwick Goods (marked on your map [%s])" % map_k
+			if player.quick != "potion_hp":                        # the quick key holds something else of your choosing
+				return "Your HP is low: use the potion from your bag [%s]" % Settings.key_name("bag")
+			return "Your HP is low: press [%s] or use the potion from your bag [%s]" % [Settings.key_name("quick"), Settings.key_name("bag")]
 		"guild_enter":
 			return "Go to the Adventurer's Guild (marked on your map [%s])" % Settings.key_name("map")
 		"register":
@@ -1580,12 +1624,39 @@ func _tutorial_text() -> String:
 			return ("Click %s to inspect it" % what) if shown else ("Press %s, then click %s to inspect it" % [k, what])
 	return ("Press %s or Esc to close the Status window" % k) if shown else ("Press %s to open your Status, then close it" % k)
 
+# the building the player is in ("" outdoors)
+func _room() -> String:
+	var m := get_parent()
+	var i = m.get("interior_node") if m != null else null
+	return str(i.inside) if i != null else ""
+
+# the tutorial's closing words: a deep-blue glass panel with a gold trim at the top centre (the message boxes wait, so it
+# covers neither them, the player nor the prompt), fading out at the end
+func _draw_end(vs: Vector2) -> void:
+	var a := clampf(end_t / 0.8, 0.0, 1.0) * clampf((END_SECONDS - end_t) / 0.4, 0.0, 1.0)
+	var fs0 := int(round(30.0 * u))
+	var fs1 := int(round(21.0 * u))
+	var w := maxf(font_head.get_string_size(END_LINES[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs0).x, font_head.get_string_size(END_LINES[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs1).x) + 90.0 * u
+	var r := Rect2(vs.x * 0.5 - w * 0.5, target_rect.end.y + 8.0 * u if target_shown else 14.0 * u, w, 118.0 * u)
+	end_rect = r
+	var sb := sb_panel.duplicate() as StyleBoxFlat
+	sb.bg_color = Color(0.035, 0.06, 0.15, 0.9 * a)
+	sb.border_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.95 * a)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(int(8.0 * u))
+	sb.shadow_color.a = 0.4 * a
+	cv.draw_style_box(sb, r)
+	cv.draw_rect(r.grow(-6.0 * u), Color(GOLD.r, GOLD.g, GOLD.b, 0.35 * a), false, 1.0)
+	_t(Vector2(r.position.x, r.position.y + 48.0 * u), END_LINES[0], 30.0 * u, Color(1.0, 0.88, 0.55, a), font_head, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	_t(Vector2(r.position.x, r.position.y + 88.0 * u), END_LINES[1], 21.0 * u, Color(0.96, 0.96, 1.0, a), font_head, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+
 # a gold-trimmed box above the hotbar (under the status window while that is open); it stays until its step is done
 func _draw_banner(vs: Vector2) -> void:
 	var fs := int(round(19.0 * u))
 	var w := font.get_string_size(tut_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 56.0 * u
 	var shown: bool = status_box != null and status_box.visible
-	var r := Rect2(vs.x * 0.5 - w * 0.5, vs.y - (50.0 if shown else 240.0) * u, w, 40.0 * u)
+	var g := _act_geo(vs, _art_bar())
+	var r := Rect2(vs.x * 0.5 - w * 0.5, vs.y - 50.0 * u if shown else float(g.cy) - float(g.r) - 46.0 * u, w, 40.0 * u)
 	banner_rect = r
 	var sb := sb_panel.duplicate() as StyleBoxFlat
 	sb.bg_color = Color(0.035, 0.06, 0.15, 0.92)
@@ -1649,7 +1720,7 @@ func _update_tip(vs: Vector2) -> void:
 # show (the one with the least time left goes first), so a fast hunt does not cover the screen.
 func _feed(dt: float, vs: Vector2) -> void:
 	# the guild desk and the status window are centred and reach into the strip the boxes use: the messages are taken in but kept out of sight, timers still, and show when it closes
-	var held: bool = (modal != null and modal.is_open()) or (status_box != null and status_box.visible)
+	var held: bool = (modal != null and modal.is_open()) or (status_box != null and status_box.visible) or (end_t > 0.0 and not ui_open() and not _talking())
 	feed.visible = not shop_open and not quest_open and not debug_open and not friends_open and not held  # the shop, quest and debug windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
 	if shop_open or quest_open or debug_open or friends_open:
 		return

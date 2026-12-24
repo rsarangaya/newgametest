@@ -128,6 +128,7 @@ func _ready() -> void:
 	farm.player = player
 	farm.hud = hud
 	farm.loot = loot
+	farm.on_pick = _herb_picked
 	add_child(farm)
 	loot.farm = farm
 	examiner_node = Examiner.new()                  # the E-rank exam's examiner: there only while the exam is taken (M4.3b)
@@ -279,7 +280,7 @@ func _set_menu(name: String) -> void:
 	get_tree().paused = name != ""
 	hud_node.visible = name != "title"
 	if name != "":
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	_block_keys(name == "")
 
 func _begin() -> void:
@@ -293,7 +294,7 @@ func _begin() -> void:
 func _capture() -> void:
 	player.click_grace = 0.3                     # the click on the menu button is not an attack
 	if not Engine.has_meta("no_capture"):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
 func start_game(load: bool) -> void:
 	if load and not SaveGame.exists():
@@ -430,6 +431,7 @@ var res_wait := 0
 
 const Monster := preload("res://scripts/monster.gd")
 const Quests := preload("res://scripts/quests.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 # monster camps (world.gd CAMPS): slimes by the fields, wolves at the forest edge, goblins, skeletons and bats round the ruins and the
 # cave, the yeti alone in the southern meadow. None inside the town wall.
 var camps: Array = []
@@ -444,6 +446,9 @@ var foe_wait := false                               # a spawn is due but a build
 var bully_node: Node                                # bully.gd: Brann the Boulder's challenge and brawl (M4.4b)
 var den_open := false                               # the den's camps have been filled (goblin scouts done)
 var cave_rev := -1                                  # player.quest_rev when the cave's gate was last set
+var ambusher: CharacterBody3D                       # the tutorial's slime (M4.6d), only while it is after you
+var tut_tick := 0.0
+var full_t := 0.0                                   # seconds at full HP with the potion step open
 var bounty_mobs := {}                               # quest id -> its named monster (a taken bounty's, or the D-rank exam's beast): M4.5a
 var bounty_wait := false                            # a spawn is due but a building is shown: it waits for the street
 var was_captured := false
@@ -606,6 +611,74 @@ func _foe_at(kind: String, at: Vector2, n: int) -> CharacterBody3D:
 	m.contract_foe = true
 	return m
 
+# The tutorial's slime ambush (M4.6d): it comes behind you as you pick the second herb of the job, hurts once, and waits for you to kill
+# it. Dying, going far or losing it puts it away (the next herb brings it back). Nothing of it is saved.
+const AMBUSH_HERBS := 2
+const AMBUSH_AREA := 40.0                            # metres from the herb meadow: further and the slime is gone
+const AMBUSH_LOST := 20.0
+const FULL_WAIT := 4.0                               # full HP at the potion step: it passes on its own after this
+
+func _herb_picked() -> void:
+	if Quests.tutorial_step(player.quests) != "ambush" or is_instance_valid(ambusher) or player.inv.count_all(Farm.HERB) < AMBUSH_HERBS:
+		return
+	var back := Basis(Vector3.UP, player.yaw) * Vector3.BACK
+	var at: Vector3 = player.global_position + back * 3.5
+	for a in [0.0, 0.7, -0.7, 1.4, -1.4]:
+		var p: Vector3 = player.global_position + back.rotated(Vector3.UP, a) * 3.5
+		p.y = floor_y(p.x, p.z, player.global_position.y)
+		if _room_at(p):
+			at = p
+			break
+	at.y = floor_y(at.x, at.z, player.global_position.y)
+	ambusher = Monster.new()
+	add_child(ambusher)
+	ambusher.setup("slime", at + Vector3.UP * 0.2, randi())
+	ambusher.player = player
+	ambusher.contract_foe = true                     # not to be tamed
+	ambusher.cheap = true
+	ambusher.anger()
+	ambusher.yaw = atan2(-back.x, -back.z)
+	Quests.live["tut_job"] = {"ambush": true, "hit": false}
+	player.quest_rev += 1
+	player.system("Ambush!")
+	# the herbs just picked may have taken the quick-use key (loot.gd): the potion is what it is for now
+	if (player.quick == "" or player.quick == Farm.HERB) and player.inv.count_all("potion_hp") > 0:
+		player.quick = "potion_hp"
+		player.system("Healing potion is on the quick-use key (%s)" % Settings.key_name("quick").to_upper())
+
+func _tut_step(dt: float) -> void:
+	var step := Quests.tutorial_step(player.quests)
+	if is_instance_valid(ambusher):
+		if not ambusher.alive():                     # beaten, by whatever: the step is done
+			ambusher = null
+			_ambush_over()
+			Quests.flag(player, "ambush")
+		else:
+			var g: Vector3 = player.global_position
+			if step != "ambush" or player.dead_t >= 0.0 or interior_node.inside != "" or Vector2(g.x, g.z).distance_to(Farm.CENTRE) > AMBUSH_AREA \
+					or ambusher.state == "return" or ambusher.global_position.distance_to(g) > AMBUSH_LOST:
+				if player.lock_target == ambusher:
+					player.lock_target = null
+				if player.get("aim_mon") == ambusher:
+					player.aim_mon = null
+				ambusher.queue_free()
+				ambusher = null
+				_ambush_over()
+			elif Quests.live.has("tut_job") and ambusher.stats.hp < ambusher.stats.max_hp():
+				Quests.live["tut_job"]["hit"] = true
+	elif Quests.live.has("tut_job"):
+		_ambush_over()
+	if step == "potion" and player.dead_t < 0.0 and player.stats.hp >= player.stats.max_hp() - 0.5:
+		full_t += dt
+		if full_t >= FULL_WAIT:
+			Quests.flag(player, "potion")
+	else:
+		full_t = 0.0
+
+func _ambush_over() -> void:
+	Quests.live.erase("tut_job")
+	player.quest_rev += 1
+
 # the passage or chamber (under the hill, not on top of it)
 func _in_cave() -> bool:
 	var g: Vector3 = player.global_position
@@ -618,7 +691,7 @@ func _process(dt: float) -> void:
 			cave_chk = 0.3
 			if not _in_cave():
 				_sync_cave()
-	var cap := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var cap := Pointer.mode() == Input.MOUSE_MODE_CAPTURED
 	if was_captured and not cap and not hud_node.ui_open():   # the browser released the pointer (its Esc): pause
 		pause()
 	was_captured = cap
@@ -632,6 +705,10 @@ func _process(dt: float) -> void:
 		_sync_bounties()
 	elif foe_wait and interior_node.inside == "":
 		_sync_foes()
+	tut_tick += dt
+	if tut_tick >= 0.2:
+		_tut_step(tut_tick)
+		tut_tick = 0.0
 	camp_t -= dt
 	if camp_t <= 0.0:
 		camp_t = 20.0
@@ -674,9 +751,9 @@ func _process(dt: float) -> void:
 			get_viewport().scaling_3d_scale = res_scale
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (hud_node and hud_node.ui_open()):
+	if e is InputEventMouseButton and e.pressed and Pointer.mode() != Input.MOUSE_MODE_CAPTURED and not (hud_node and hud_node.ui_open()):
 		if not Engine.has_meta("no_capture"):
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 		if hud_node and not hud_node.playing:
 			player.click_grace = 0.3                # the click that starts play is not an attack
 			hud_node.playing = true                 # hide the card even if the browser refuses pointer lock

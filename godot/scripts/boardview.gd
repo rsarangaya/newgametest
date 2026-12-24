@@ -43,6 +43,10 @@ func open_board() -> void:
 	age_open = 0.0
 	msg = ""
 	Quests.ensure_board(_pl())                       # a card with no contracts yet (an old save) gets its first set
+	Quests.flag(_pl(), "board_open")
+	for e in rows():                                 # the tutorial's one job is picked for you
+		if e.has("tutorial"):
+			sel = str(e.id)
 	_pick()
 	sig = 0
 	_rebuild()
@@ -223,6 +227,7 @@ func _rebuild() -> void:
 	for e in l:
 		var id := str(e.id)
 		var st := str(e.state)
+		var tut: bool = e.has("tutorial")
 		var b := _btn(list, "[%s] %s" % [Quests.def(id).get("rank", "F"), Quests.title(id)], 14.0, select.bind(id), id == sel, true, TAG_TONE[st])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
@@ -232,7 +237,7 @@ func _rebuild() -> void:
 			var sb := b.get_theme_stylebox(sn) as StyleBoxFlat
 			sb.content_margin_top = 3.0 * k
 			sb.content_margin_bottom = 19.0 * k
-		var tag := _lbl(b, _tag_text(st, str(e.why)), 11.0, TAG_COL[st])
+		var tag := _lbl(b, "TUTORIAL" if tut else _tag_text(st, str(e.why)), 11.0, GOLD if tut else TAG_COL[st])
 		tag.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		tag.offset_left = 10.0 * k
 		tag.offset_right = -6.0 * k

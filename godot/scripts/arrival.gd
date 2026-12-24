@@ -9,6 +9,7 @@ const Settings := preload("res://scripts/settings.gd")
 const Opening := preload("res://scripts/opening.gd")
 const Races := preload("res://scripts/races.gd")
 const World := preload("res://scripts/world.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 
 const PAN_TIME := 6.0
 const TYPE_SPEED := 45.0
@@ -44,7 +45,7 @@ func _ready() -> void:
 	hud.process_mode = Node.PROCESS_MODE_DISABLED              # no window keys, no tooltips, the feed waits
 	main.player.ui_lock = true
 	main.player.velocity = Vector3.ZERO
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	_build_ui()
 	_steer()
 	cam = Camera3D.new()

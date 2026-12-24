@@ -25,6 +25,7 @@ const Standee := preload("res://scripts/standee.gd")
 const Veteran := preload("res://scripts/veteran.gd")
 const Relations := preload("res://scripts/relations.gd")
 const Quests := preload("res://scripts/quests.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 
 var player: Node3D
 var hud: Node
@@ -459,7 +460,7 @@ func _show() -> void:
 	open = true
 	panel.visible = true
 	player.ui_lock = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	_place.call_deferred()
 
 func _place() -> void:
@@ -474,7 +475,7 @@ func close() -> void:
 	panel.visible = false
 	player.ui_lock = false
 	if hud and hud.playing and not Engine.has_meta("no_capture"):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
 func _input(e: InputEvent) -> void:
 	if open and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:

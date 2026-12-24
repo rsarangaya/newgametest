@@ -12,20 +12,20 @@ const PEOPLE := {
 		"notes": {"desk": "Keeps the guild's books. Hand in jobs and apply for a class at her desk."}},
 	"garrick": {"name": "Garrick", "where": "The Adventurer's Guild, Aldwick", "tag": "Rank C veteran", "col": Color(0.45, 0.55, 0.35),
 		"met": {"pocket": "Congratulated you on registering and gave you pocket money."},
-		"notes": {"veteran": "Watches the hall with his arms folded. Says to buy a weapon, armour and a potion before anything else."}},
+		"notes": {"veteran": "Watches the hall with his arms folded. Says to buy a dagger and a potion before anything else."}},
 	"brann": {"name": "Brann the Boulder", "where": "The Sleeping Slime, Aldwick", "tag": "Rank D brawler", "col": Color(0.7, 0.35, 0.3),
 		"met": {"callout": "Called you out in The Sleeping Slime."},
 		"notes": {"rival": "Says a Novice is nobody and wants you to step outside.",
 			"beaten": "Yielded in the brawl. Says to call him if a dungeon ever needs clearing."}},
 }
 
-# Garrick's words and the pocket money: the cheapest dagger (stiletto 213) and light armour piece (hide, 21) at the smithy and a
-# health potion (25), rounded up to 10. friendtest checks it against the shop data.
-const POCKET := 260
+# Garrick's words and the pocket money: the cheapest dagger a level 1 can wear (hunting knife, 21) and light armour piece (hide, 21) at
+# the smithy and a health potion (25), rounded up to 10. friendtest checks it against the shop data.
+const POCKET := 70
 const GARRICK_LINES := [
 	"Hold up. That's a fresh card in your hand, isn't it? Congratulations.",
-	"A word of advice: buy a weapon, a piece of armour and a potion before you take a job.",
-	"The smithy sells the first two, Aldwick Goods the potion. Don't go out bare.",
+	"A word of advice: buy a dagger at the smithy. It's light, and anyone can use one.",
+	"Then a healing potion at Aldwick Goods. Armour when there's coin to spare.",
 	"Here, take this. Call it a welcome from an old hand.",
 ]
 # what he says afterwards, by guild rank (standee.gd lines_for)

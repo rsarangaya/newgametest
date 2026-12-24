@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the smith's upgrades (+1 to +5). Part 1 is data: how a raised piece is named and read ("steel_sword+2"), what is valid, that
 # raising never changes anything but name, stats and value, that every level shows, the gold and the materials, and that buying, raising
 # and selling never makes money (every piece, every level). Part 2 plays it with real clicks and keys at the blacksmith: the Upgrade tab,

@@ -9,6 +9,7 @@ const Shops := preload("res://scripts/shops.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Contracts := preload("res://scripts/contracts.gd")
 const Tamer := preload("res://scripts/tamer.gd")
+const Pointer := preload("res://scripts/pointer.gd")
 var fails := 0
 var checks := 0
 var main: Node
@@ -162,7 +163,7 @@ func window_part() -> void:
 	check(not r.intersects(Rect2(hud.map.position, hud.map.size)), "the mark is beside the minimap, not on it")
 	await tap(KEY_F7)
 	check(hud.debug_open and dv.visible, "F7 opens the panel")
-	check(p.ui_lock and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and hud.ui_open(), "player frozen, mouse free, counts as a window")
+	check(p.ui_lock and Pointer.mode() == Input.MOUSE_MODE_VISIBLE and hud.ui_open(), "player frozen, mouse free, counts as a window")
 	await tap(KEY_ESCAPE)
 	check(not hud.debug_open and not p.ui_lock and main.menu.current == "", "Esc closes it (and opens no menu)")
 	await tap(KEY_F7)
