@@ -728,11 +728,6 @@ func _environment() -> void:
 	sun.rotation_degrees = Vector3(-50, -35, 0)
 	sun.light_color = Color(1.0, 0.95, 0.86)
 	sun.light_energy = 0.74
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_split_1 = 0.25
-	sun.shadow_bias = 0.05
-	sun.shadow_normal_bias = 1.5
+	sun.shadow_enabled = false                        # the owner wants no cast shadows, at any quality
 	add_child(sun)
 	self.sun = sun

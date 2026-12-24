@@ -169,16 +169,14 @@ static func apply_audio() -> void:
 	AudioServer.set_bus_volume_db(fx, linear_to_db(maxf(effects, 0.0001)))
 	AudioServer.set_bus_mute(fx, effects <= 0.001)
 
-# quality: Low = no shadows, no MSAA, no grass, no scenery outlines, fewer far trees; Medium = one shadow split, no MSAA, shorter grass;
+# quality: Low = no MSAA, no grass, no scenery outlines, fewer far trees; Medium = no MSAA, shorter grass; (the sun casts no shadow at any)
 # High = everything (the default look)
 static func apply_graphics(main: Node) -> void:
 	var vp: Viewport = main.get_viewport()
 	vp.msaa_3d = Viewport.MSAA_2X if quality == 2 else Viewport.MSAA_DISABLED
 	if main.get("sun"):
 		var sun: DirectionalLight3D = main.sun
-		sun.shadow_enabled = quality > 0
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
-		sun.directional_shadow_max_distance = 60.0 if quality == 2 else 40.0
+		sun.shadow_enabled = false
 	if main.get("level_node") and main.level_node.has_method("set_detail"):
 		main.level_node.set_detail(quality)
 	main.set("res_cap", 1.0)                           # full sharpness on every preset: the scene is bound by triangles, not pixels, so a smaller picture only blurs the HUD

@@ -27,7 +27,6 @@ Full phase contents: DESIGN.md "Roadmap: full contents of each phase".
 
 ### Visual polish (last phase, not planned yet)
 
-- The round blob shadow that follows the player (owner dislikes it): replace with a real or softer contact shadow, or remove it.
 - Plants and flowers drawn as yellow rectangles become real plant models or cards.
 - Giant rats use the wolf model scaled down (M4.3a placeholder).
 - The cave mouth (a stone gatehouse block, not a natural opening) and the flat blue crystal slabs in the chamber.

@@ -735,7 +735,7 @@ func _graphics_tab(holder: Control) -> Control:
 		Settings.quality_chosen = true
 		_changed())
 	h.add_child(ob)
-	_note("Low: no shadows or grass (slow PCs).  Medium: simpler shadows, less grass.  High: everything.", v, 15)
+	_note("Low: no grass, fewer far trees (slow PCs).  Medium: less grass.  High: everything.", v, 15)
 	var hf := _row(v, "Fullscreen")
 	var cf := CheckBox.new()
 	cf.button_pressed = Settings.fullscreen
