@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.6d Shopping, board, ambush, end: not started.** Next: `/milestone-start M4.6d` (the last part of the opening and tutorial).
+**M4.6d Shopping, board, ambush, end: in progress (builder).** Spec in PLANS.md M4.6d (a new level 1 hunting knife; POCKET 260 -> 70).
 
 ## Most recent approved milestone
 
