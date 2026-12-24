@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.6c Guild, first friends, Relationships: not started.** Next: `/milestone-start M4.6c`, then M4.6d.
+**M4.6c Guild, first friends, Relationships: in progress (builder).** Spec in PLANS.md M4.6c. Then M4.6d.
 
 ## Most recent approved milestone
 
