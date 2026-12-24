@@ -401,7 +401,7 @@ Design: DESIGN.md "Classes": "Skills, the crystal and applying for a class". Adv
 
 Split (too big for one brief): **M4.6e1** skills, growth and trees (with Blast), then **M4.6e2** the crystal awakening a skill and applying for a class. e2 builds on e1.
 
-#### M4.6e1 Skills, growth and skill trees: in progress (builder)
+#### M4.6e1 Skills, growth and skill trees: done 2026-12-24, approved
 
 Size: Milestone (new system, new save keys, player.gd combat hooks; about 10 files). VERSION stays 8 (optional keys only).
 Files: new `skills.gd` (data, pure: skills, XP curve, grade rates, trees, nodes), `stats.gd` or `player.gd` (skill state, `skill_xp(id, n)`, skill points per level, node passives), `player.gd` (growth hooks; tree arts on the bar; Blast and the other root arts by reusing existing art code), `arts.gd` (the 8 root arts as data with `tree: true`; `hotbar` appends learned tree arts after the class arts), `hud.gd` (`skill_rows` gains the 8 skills and skill points; a skill's Skill page shows its tree; learn by click), `savegame.gd` (keys and validate), `classes.gd`/`gear.gd`/`shops.gd`/`bagview.gd` (display name "Adventurer"), `debugview.gd` (skill level, skill points), new `tests/skilltest.gd`, `tests/skillshots.gd`; `tools/test.sh` adds skilltest to `--all`.
