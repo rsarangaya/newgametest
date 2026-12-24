@@ -8,7 +8,7 @@ extends Node3D
 
 const FX := preload("res://scripts/fx.gd")
 const SFX := preload("res://scripts/spellfx.gd")
-const COLORS := {"fire": Color(1.0, 0.45, 0.12), "ice": Color(0.55, 0.85, 1.0), "ki": Color(0.75, 0.55, 1.0), "arrow": Color(1.0, 0.95, 0.85)}
+const COLORS := {"fire": Color(1.0, 0.45, 0.12), "ice": Color(0.55, 0.85, 1.0), "ki": Color(0.75, 0.55, 1.0), "arcane": Color(0.65, 0.6, 1.0), "arrow": Color(1.0, 0.95, 0.85)}
 const ARROW := preload("res://assets/weapons/arrow.glb")
 const ARROW_LEN := 1.5                                 # the arrow model is stretched this much along its shaft: it spans a drawn bow
 
@@ -188,7 +188,7 @@ func _touch(next: Vector3) -> bool:
 		if c.distance_to(p) < float(m.radius) + maxf(0.35, float(m.spec.h) * 0.45):
 			struck.append(m)
 			if caster:
-				caster._hit(m, mult, push, 0.6, dtype if dtype != "" else ("pierce" if kind == "arrow" else kind), crit_bonus)
+				caster._hit(m, mult, push, 0.6, dtype if dtype != "" else ("pierce" if kind == "arrow" else kind), crit_bonus, "arrow" if kind == "arrow" else "spell")
 			if on_hit.is_valid():
 				on_hit.call(m)
 			if pierce:                                    # on through to the next one

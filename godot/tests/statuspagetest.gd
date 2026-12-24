@@ -71,6 +71,7 @@ func expected(cls: String, cheat: String) -> Array:
 	for e in Arts.hotbar(cls):
 		if e[0] != "":
 			ids.append(e[0])
+	ids.append("sk_other")                            # M4.6e1: the untrained skills (no skill has a level here)
 	return ids
 
 func page_text() -> String:
@@ -111,7 +112,7 @@ func _run() -> void:
 		check(hud.status_box.visible, "%s: Tab opens the status window" % cls)
 		var want := expected(cls, "haggler")
 		var got: Array = hud.skill_rows(p).map(func(r): return r.id)
-		check(got == want and want.size() == 6, "%s rows: %s" % [cls, got])
+		check(got == want and want.size() == 7, "%s rows: %s" % [cls, got])
 		check(hud.skill_btns.keys() == want, "%s: a button for each" % cls)
 		var passive: Dictionary = Classes.info(cls).passive
 		var rows: Array = hud.skill_rows(p)
@@ -159,7 +160,7 @@ func _run() -> void:
 	await use_class("archmage")
 	await tap(KEY_TAB)
 	var rows: Array = hud.skill_rows(p)
-	check(rows.size() == 3 + Arts.hotbar("archmage").size(), "a master lists all nine arts (%d rows)" % rows.size())
+	check(rows.size() == 4 + Arts.hotbar("archmage").size(), "a master lists all nine arts (%d rows)" % rows.size())
 	check(inside(hud.status_box), "and the window still fits (%s)" % hud.status_box.get_global_rect())
 	numbers("archmage")
 	await use_class("elder_sage")
@@ -170,7 +171,7 @@ func _run() -> void:
 	p.cheat = ""
 	await use_class("wanderer")
 	await tap(KEY_TAB)
-	check(hud.skill_btns.keys() == ["item_box"], "wanderer, no cheat: the Item Box only %s" % [hud.skill_btns.keys()])
+	check(hud.skill_btns.keys() == ["item_box", "sk_other"], "adventurer, no cheat: the Item Box and the other skills %s" % [hud.skill_btns.keys()])
 	await tap(KEY_TAB)
 	print("\n%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)

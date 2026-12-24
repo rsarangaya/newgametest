@@ -87,6 +87,26 @@ const ARTS := {
 	"beast_heal": {"tier": 1, "name": "Beast Heal", "class": "tamer", "slot": 3, "sp": 0, "mp": 14, "cd": 8.0,
 		"desc": "Heal your partner, or wake it if it has fainted.",
 		"text": "Restore 45% of your partner's HP. A fainted partner stands up at once with half its HP."},
+	# ---- tree arts (skills.gd: the root of each skill tree). Any weapon, no proficiency; "tree" marks them, "skill" is theirs ----
+	"rising_cut": {"tree": true, "skill": "sword", "class": "", "slot": 0, "name": "Rising Cut", "icon": "power_slash", "sp": 18, "mp": 0, "cd": 5.0,
+		"mult": 1.8, "desc": "An upward cut that lifts the enemy.", "text": "An upward cut (x1.8) with any weapon that lifts the enemy."},
+	"aimed_shot": {"tree": true, "skill": "archery", "class": "", "slot": 0, "name": "Aimed Shot", "icon": "charged_shot", "sp": 12, "mp": 0, "cd": 4.0,
+		"mult": 1.8, "desc": "A heavy aimed arrow. Needs a bow.", "text": "Draw and loose a heavy arrow (x1.8). Needs a bow in hand."},
+	"blast": {"tree": true, "skill": "magic", "class": "", "slot": 0, "tier": 1, "name": "Blast", "icon": "ki_blast", "sp": 0, "mp": 6, "cd": 1.5,
+		"mult": 1.6, "off_mult": 0.6, "focus": ["staff", "wand", "tome"], "desc": "A plain mana bolt; weaker without a staff, wand or tome.",
+		"text": "A bolt of plain mana: x1.6 magic attack with a staff, wand or tome in hand, x0.96 without one."},
+	"minor_heal": {"tree": true, "skill": "faith", "class": "", "slot": 0, "tier": 1, "name": "Minor Heal", "icon": "heal", "sp": 0, "mp": 10, "cd": 8.0,
+		"heal": 0.15, "desc": "Restore a little health.", "text": "Restore 15% of your HP."},
+	"sneak": {"tree": true, "skill": "stealth", "class": "", "slot": 0, "name": "Sneak", "icon": "shadow_cloak", "sp": 0, "mp": 0, "cd": 20.0,
+		"dur": 15.0, "notice": 0.45, "desc": "Crouch unseen for a while. Press again to stop.",
+		"text": "Crouch and move quietly for 15 s: monsters notice you only at under half their usual distance. Press again to stop."},
+	"calm_beast": {"tree": true, "skill": "taming", "class": "", "slot": 0, "tier": 1, "name": "Calm Beast", "icon": "lullaby", "sp": 0, "mp": 8, "cd": 15.0,
+		"dur": 6.0, "range": 12.0, "desc": "A beast stops chasing you for a while.",
+		"text": "A monster within 12 m (not a boss or a person) stops chasing you for 6 s."},
+	"brace": {"tree": true, "skill": "defence", "class": "", "slot": 0, "name": "Brace", "icon": "rally", "sp": 15, "mp": 0, "cd": 15.0,
+		"dur": 6.0, "def": 0.2, "desc": "More defence for a few seconds.", "text": "+20% defence for 6 s."},
+	"palm_strike": {"tree": true, "skill": "martial", "class": "", "slot": 0, "name": "Palm Strike", "icon": "rush_combo", "sp": 12, "mp": 0, "cd": 4.0,
+		"mult": 1.5, "desc": "An open-hand strike that staggers.", "text": "An unarmed strike (x1.5) that staggers what it hits."},
 }
 
 # the cast time an art sets itself, in seconds (0: the tier's own)

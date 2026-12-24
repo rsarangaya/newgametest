@@ -21,9 +21,9 @@ const ARMOUR := ["cloth", "light", "medium", "heavy"]
 const GRADES := ["S", "A", "B", "C", "D", "E", "F"]
 
 const BASE := {
-	"wanderer": {"name": "Wanderer", "tier": 0, "role": "No class yet", "main": [], "growth": {},
+	"wanderer": {"name": "Adventurer", "tier": 0, "role": "No class yet", "main": [], "growth": {},
 		"hp": 1.0, "mp": 1.0, "sp": 1.0, "weapons": [], "armour": "heavy",
-		"passive": {"id": "", "name": "-", "text": "Any weapon at reduced power, no arts. Register at a guild to choose a class."},
+		"passive": {"id": "", "name": "-", "text": "Any weapon at reduced power, no class arts. Apply for a class at the guild from level 5."},
 		"arts": [], "branches": [], "starter": {"weapon": "sword"}},
 	# ---- tier 1: the six first classes (chosen at registration) ----
 	"swordsman": {"name": "Swordsman", "tier": 1, "role": "Melee fighter", "main": ["STR", "VIT"], "growth": {"STR": 2, "VIT": 1},

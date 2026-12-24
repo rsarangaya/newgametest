@@ -86,6 +86,7 @@ const Tamer := preload("res://scripts/tamer.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Cheats := preload("res://scripts/cheats.gd")
+const Skills := preload("res://scripts/skills.gd")
 var stats = Stats.new(1, {"STR": 6, "VIT": 6, "AGI": 6, "DEX": 5, "INT": 4, "MND": 4, "LUK": 4})
 # how the player has played so far; the guild's appraisal crystal reads these for class aptitude (classes.gd aptitude())
 var play := {"hits": 0, "kills": 0, "blocks": 0, "dodges": 0, "slides": 0, "climbs": 0, "spells": 0, "talks": 0, "distance": 0.0}
@@ -105,6 +106,15 @@ var inv := Inventory.new()             # the bag and the Item Box (inventory.gd)
 var quick := ""                        # the consumable on the quick-use key (an item id)
 var cheat := ""                        # the goddess's random skill (cheats.gd), "" for none; saved
 var cheat_used := false                # Second Wind spent until the next rest or respawn; saved
+var skills := {}                       # skill id -> {"lv": int, "xp": float} (skills.gd): grows by use; saved
+var skill_nodes: Array = []            # learned tree nodes, in the order learned; saved
+var skill_pts := 0                     # unspent skill points (1 a character level); saved
+var skill_rev := 0                     # counts changes to the three (the HUD redraws on it)
+var sneak_t := 0.0                     # Sneak: seconds left
+var sneak_scan := 0.0                  # the stealth growth's clock: next look, seconds banked
+var sneak_acc := 0.0
+var brace_t := 0.0                     # Brace
+var calm_target: Node3D = null         # Calm Beast: who the cast is on
 var quests := Quests.blank()           # the quest log (quests.gd); saved
 var quest_rev := 0                     # counts changes to it (the HUD tracker and the quest window redraw on it)
 var quest_t := 0.0                     # seconds to the next check of the places and the bag
@@ -144,7 +154,7 @@ var aim_hold := 0.0                     # seconds an aimed art keeps its aim (se
 var aim_pt := Vector3.ZERO              # where the crosshair pointed then, and the ray that found it
 var aim_ray := Vector3.FORWARD
 var aim_mon: Node3D = null              # the monster the aim assist snapped to (set by _aim_point)
-const AIMED_ARTS := ["fire_bolt", "ice_lance", "thunder", "holy_smite", "charged_shot", "multishot", "ki_blast", "tame", "command"]
+const AIMED_ARTS := ["fire_bolt", "ice_lance", "thunder", "holy_smite", "charged_shot", "multishot", "ki_blast", "tame", "command", "blast", "aimed_shot", "calm_beast"]
 var atk_target: Node3D = null          # who this swing goes for (lock-on or the one in front)
 var whip_k := -1                       # the whip swing in hand: 0 right to left, 1 left to right, 2 overhead (-1: none); character.gd draws the lash by it
 var whip_pt := Vector3.ZERO            # where the lash goes (the target's middle, or the crosshair's way), and the longest it may get (m from the hand)
@@ -255,6 +265,9 @@ func respawn() -> void:
 	sweep_t = 0.0
 	buff_atk_t = 0.0
 	buff_def_t = 0.0
+	brace_t = 0.0
+	sneak_t = 0.0
+	sneak_acc = 0.0
 	counter_stance_t = 0.0
 	barrier_hp = 0.0
 	barrier_t = 0.0
@@ -266,6 +279,7 @@ func respawn() -> void:
 	if stats:
 		stats.atk_buff = 1.0
 		stats.def_buff = 1.0
+		stats.brace_buff = 1.0
 	stop_left = 0.0
 	slow_left = 0.0
 	Engine.time_scale = 1.0
@@ -359,7 +373,7 @@ func _physics_process(dt: float) -> void:
 	coyote -= dt
 	slide_cd -= dt
 	event_t -= dt
-	var ch := Input.is_action_pressed("crouch") and not ui_lock
+	var ch := (Input.is_action_pressed("crouch") and not ui_lock) or sneak_t > 0.0
 	var ctap := Input.is_action_just_pressed("crouch") and not ui_lock
 	match st:
 		GROUND: _ground(dt, ch, ctap)
@@ -634,10 +648,108 @@ func add_xp(n: int) -> void:
 	if Tamer.valid(partner):
 		partner.gain_pxp(n)                                  # the partner gets the same XP while it is up, up to your level
 	if ups > 0:
+		skill_pts += ups
+		skill_rev += 1
 		event("LEVEL UP")
 		_snd("levelup")
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.2, "LEVEL %d!" % stats.level, Color(1.0, 0.85, 0.25), 1.6)
-		system("Level up! You are now level %d (+%d stat points)" % [stats.level, 3 * ups])
+		system("Level up! You are now level %d (+%d stat points, +%d skill point%s)" % [stats.level, 3 * ups, ups, "s" if ups > 1 else ""])
+
+# ── skills (skills.gd: the data and rules) ──
+
+# the crystal's grade for a skill ("" until e2 reads them), which sets how fast it grows
+func skill_grade(id: String) -> String:
+	var g = guild.get("skill_apt", {})
+	return str(g.get(id, "")) if g is Dictionary else ""
+
+func skill_xp(id: String, n: float) -> void:
+	var up: int = Skills.add_xp(skills, id, n * Skills.rate(skill_grade(id)))
+	skill_rev += 1
+	if up <= 0:
+		return
+	var lv := Skills.level(skills, id)
+	for l in range(lv - up + 1, lv + 1):
+		system("%s rose to level %d" % [Skills.SKILLS[id].name, l])
+	_snd("levelup", -8.0, 1.25)
+	if is_inside_tree():
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.5, "%s %d" % [Skills.SKILLS[id].name, lv], Color(0.6, 0.95, 1.0), 1.1)
+
+# one of the growth events (skills.gd GROWTH): the player's own actions only
+func skill_grow(event_id: String) -> void:
+	if Skills.GROWTH.has(event_id):
+		var g: Array = Skills.GROWTH[event_id]
+		skill_xp(str(g[0]), float(g[1]))
+
+# damage multiplier from the skill level and the passives for a blow from `src` (skills.gd DAMAGE; 1 for none)
+func skill_mult(src: String) -> float:
+	if not Skills.DAMAGE.has(src):
+		return 1.0
+	var d: Array = Skills.DAMAGE[src]
+	return 1.0 + Skills.bonus(skills, str(d[0])) + (node_mod(str(d[1])) if str(d[1]) != "" else 0.0)
+
+func node_mod(key: String) -> float:
+	return Skills.mod(skill_nodes, key)
+
+# healing: Faith's level and its passives (the class's own Blessing is in stats.heal_mult)
+func faith_mult() -> float:
+	return 1.0 + Skills.bonus(skills, "faith") + node_mod("heal")
+
+func skill_tame() -> float:
+	return Skills.bonus(skills, "taming") + node_mod("tame")
+
+func block_mult() -> float:
+	return maxf(1.0 - Skills.bonus(skills, "defence") + node_mod("block_cost"), 0.1)
+
+# Sneak makes monsters notice you only up close
+func notice_mult() -> float:
+	return float(Arts.ARTS.sneak.notice) if sneak_t > 0.0 else 1.0
+
+# the MP an art costs you: the class's Insight and, for a spell, Mana Thrift
+func art_mp(a: Dictionary) -> float:
+	return float(a.get("mp", 0)) * stats.mp_cost() * (1.0 + (node_mod("spell_mp") if int(a.get("tier", 0)) > 0 else 0.0))
+
+# Blast's power: full with a staff, wand or tome in hand, less without; Focused Blast
+func blast_mult() -> float:
+	var a: Dictionary = Arts.ARTS.blast
+	var m: float = float(a.mult) * (1.0 if (a.focus as Array).has(stats.weapon_kind) else float(a.off_mult))
+	return m * (1.0 + node_mod("blast_dmg"))
+
+# spend a skill point on a node; "" when done, else why not
+func learn_node(id: String) -> String:
+	if not Skills.NODES.has(id) or skill_nodes.has(id):
+		return "Already learned"
+	var why := Skills.locked_reason(skills, skill_nodes, id)
+	if why != "":
+		return "It " + why
+	if skill_pts <= 0:
+		return "No skill point to spend"
+	skill_pts -= 1
+	skill_nodes.append(id)
+	skill_rev += 1
+	system("Learned: %s" % Skills.NODES[id].name)
+	_snd("crystal", -6.0, 1.2)
+	return ""
+
+# the stealth growth, and Sneak's and Brace's clocks
+func _tick_skills(dt: float) -> void:
+	sneak_t = maxf(sneak_t - dt, 0.0)
+	if brace_t > 0.0:
+		brace_t -= dt
+		if brace_t <= 0.0:
+			stats.brace_buff = 1.0
+	if not crouched or st != GROUND or ui_lock:
+		return
+	sneak_scan -= dt
+	if sneak_scan > 0.0:
+		return
+	sneak_scan = 0.5
+	for m in _monsters_near(Skills.SNEAK_NEAR):
+		if m.state != "chase" and not m.aggro:
+			sneak_acc += 0.5
+			break
+	if sneak_acc >= Skills.SNEAK_EVERY:
+		sneak_acc -= Skills.SNEAK_EVERY
+		skill_grow("sneak")
 
 # events the quests count (quests.gd): a monster of this kind died by your hand, something entered the bag, you talked to this person
 func quest_kill(kind: String) -> void:
@@ -807,8 +919,10 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 			shake = maxf(shake, 0.45)
 			if attacker and attacker.has_method("parried"):
 				attacker.parried(global_position)
+			skill_grow("parry")
 			return
-		_pay_sp(dmg * 1.5 * stats.block_cost())
+		_pay_sp(dmg * 1.5 * stats.block_cost() * block_mult())
+		skill_grow("block")
 		dmg = round(dmg * 0.2)
 		_snd("block")
 		shake = maxf(shake, 0.25)
@@ -822,7 +936,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		_chant_hit(dmg)
 		# flinch: interrupts a swing that has not landed yet, then a moment before the next one; at most once every 1.2 s
 		# (poise), so a crowd cannot stun-lock you. Rolls, charges, plunges and spins carry on through it.
-		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "whirlwind", "bash", "cry", "stance", "counter", "cast", "aim", "shot", "rush", "backstab"]   # arts and the spin power through
+		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "rising_cut", "palm", "whirlwind", "bash", "cry", "stance", "counter", "cast", "aim", "shot", "rush", "backstab"]   # arts and the spin power through
 		if poise_t <= 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and not armoured and not (atk_t >= 0.0 and atk_hit):
 			atk_t = -1.0
 			atk_queued = false
@@ -947,6 +1061,7 @@ func _combat(dt: float) -> void:
 		chain_n = 0
 	_tick_traps(dt)
 	_tick_smoke(dt)
+	_tick_skills(dt)
 	var mouse_ok := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and click_grace <= 0.0     # without pointer lock, left-drag looks around
 	var atk_down := (Input.is_action_pressed("attack") or (mouse_ok and Input.is_action_pressed("attack_m"))) and not ui_lock
 	var attack_pressed := (Input.is_action_just_pressed("attack") or (mouse_ok and Input.is_action_just_pressed("attack_m")) or free_click) and not ui_lock
@@ -1089,9 +1204,14 @@ func _combat(dt: float) -> void:
 
 # ── arts (class skills on 1, 2, 3; data in arts.gd) ──────────────────────────────
 
-# the hotbar for the current class: [[id, data], ...] by slot
+# the hotbar: [[id, data], ...] by slot, the class line's arts and then the learned tree arts in the order learned (9 at most)
 func arts_bar() -> Array:
-	return Arts.hotbar(stats.cls)
+	var out := Arts.hotbar(stats.cls)
+	for n in skill_nodes:
+		var art := str(Skills.NODES.get(n, {}).get("art", ""))
+		if art != "" and out.size() < 9:
+			out.append([art, Arts.ARTS[art]])
+	return out
 
 func _use_art(slot: int) -> void:
 	var bar := arts_bar()
@@ -1104,10 +1224,14 @@ func _use_art(slot: int) -> void:
 	if a.get("todo", false):
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "%s: not awakened yet" % a.name, Color(0.7, 0.75, 0.85), 0.8)
 		return
+	if id == "sneak" and sneak_t > 0.0:                      # a second press ends it (the cooldown runs on)
+		sneak_t = 0.0
+		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "Sneak off", Color(0.8, 0.75, 0.95), 0.9)
+		return
 	if float(art_cd.get(id, 0.0)) > 0.0:
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "%.0f s" % ceilf(art_cd[id]), Color(0.7, 0.75, 0.85), 0.8)
 		return
-	if stats.proficiency() < 1.0 and stats.cls != "wanderer":        # arts need a class weapon in hand (PLANS.md "Proficiency")
+	if not a.get("tree", false) and stats.proficiency() < 1.0 and stats.cls != "wanderer":        # class arts need a class weapon in hand (PLANS.md "Proficiency")
 		var kinds: Array = []
 		for k in stats.info().weapons:
 			var kn := str(Gear.KIND_NAMES.get(k, "")).to_lower()
@@ -1124,7 +1248,15 @@ func _use_art(slot: int) -> void:
 			system(why)
 			_snd("ui_back", -6.0)
 			return
-	var mp_need: float = float(a.mp) * stats.mp_cost()
+	if id == "aimed_shot" and not _bow():
+		_refuse_art("%s needs a bow" % a.name, "%s needs a bow in hand: a bow, shortbow or crossbow" % a.name)
+		return
+	if id == "calm_beast":
+		calm_target = _calm_pick()
+		if calm_target == null:
+			_refuse_art("No beast to calm", "No beast to calm within %d m" % int(a.range))
+			return
+	var mp_need: float = art_mp(a)
 	if godded():
 		mp_need = 0.0                                       # (also what a broken chant would refund)
 	if not godded() and (stats.sp < float(a.sp) or stats.mp < mp_need):
@@ -1133,7 +1265,7 @@ func _use_art(slot: int) -> void:
 		return
 	_pay_sp(float(a.sp))
 	stats.mp -= mp_need
-	art_cd[id] = float(a.cd)
+	art_cd[id] = float(a.cd) * (1.0 + node_mod(id + "_cd"))
 	combat_t = 8.0
 	sprint = false
 	atk_queued = false
@@ -1141,6 +1273,8 @@ func _use_art(slot: int) -> void:
 	aim_hold = 0.0
 	if id in AIMED_ARTS:                         # bolts, arrows and ground spells go where the crosshair is, not where the body faces
 		_aim_art()
+	if id == "calm_beast":
+		atk_target = calm_target
 	if id == "tame":
 		atk_target = tame_target                 # the locked one first (Tamer.check), not the lock-on-only rule above
 	FX.popup(get_parent(), global_position + Vector3.UP * 2.3, a.name, Color(1.0, 0.85, 0.45), 1.0)
@@ -1179,20 +1313,23 @@ func _use_art(slot: int) -> void:
 			FX.ring(get_parent(), global_position, Color(0.45, 0.75, 1.0), 5.0, 0.5)
 			_snd("parry", -4.0, 0.7)
 		"charged_shot":
-			_bow_draw(0.5, 1.2, true)
-			_art_swing("aim", 0.0, 0.85, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
-			FX.ring(get_parent(), global_position, Color(1.0, 0.9, 0.6), 1.6, 0.5)
-			FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.6, 0.45)
-			SFX.gather(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.5, 12)
-			_snd("parry", -9.0, 1.5)
-			_after(0.5, func():
-				_act("shoot")
-				var from := _bow_from(_attack_dir())
-				var aim := bow_dir(from)                                # flat when nobody is picked out, mostly flat onto a low target (see bow_dir)
-				_arrow(aim, 3.0, atk_target, 0.25, true, 55.0, 6.0, from)
-				bow_loosed += 1
-				FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.9, 0.6), 1.2, 0.15)
-				shake = maxf(shake, 0.2))
+			_heavy_arrow(3.0, true, 6.0)
+		"aimed_shot":
+			_heavy_arrow(float(a.mult), false, 4.0)
+		"rising_cut":
+			_art_swing("rising_cut", float(a.mult) * (1.0 + node_mod("rising_cut_dmg")), 0.75, 0.32, 4.0, 5.0, 1.25, "finisher", 5.0)
+		"palm_strike":
+			_art_swing("palm", float(a.mult), 0.5, 0.18, 4.0, 0.0, 0.0, "hook", 3.0)
+		"sneak":
+			sneak_t = float(a.dur) + node_mod("sneak_time")
+			sneak_scan = 0.0
+			_snd("swing", -10.0, 0.5)
+		"brace":
+			_art_swing("cry", 0.0, 0.7, 99.0, 0.0, 0.0, 0.0, "cry", 0.0)
+			brace_t = float(a.dur)
+			stats.brace_buff = 1.0 + float(a.def) + node_mod("brace_def")
+			FX.ring(get_parent(), global_position, Color(0.55, 0.75, 1.0), 3.5, 0.4)
+			_snd("parry", -5.0, 0.6)
 		"multishot":
 			_bow_draw(0.15, 0.85, false)
 			_art_swing("shot", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
@@ -1224,6 +1361,49 @@ func _use_art(slot: int) -> void:
 		"command":
 			_art_swing("cast", 0.0, 0.4, 99.0, 0.0, 0.0, 0.0, "interact", 0.0)
 			Tamer.command(self)
+			skill_grow("tame")
+
+# a heavy arrow (Charged Shot, Aimed Shot): a long draw, a glow, then the release
+func _heavy_arrow(mult: float, pierce: bool, push: float) -> void:
+	_bow_draw(0.5, 1.2, true)
+	_art_swing("aim", 0.0, 0.85, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
+	FX.ring(get_parent(), global_position, Color(1.0, 0.9, 0.6), 1.6, 0.5)
+	FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.6, 0.45)
+	SFX.gather(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.5, 12)
+	_snd("parry", -9.0, 1.5)
+	_after(0.5, func():
+		_act("shoot")
+		var from := _bow_from(_attack_dir())
+		var aim := bow_dir(from)                                # flat when nobody is picked out, mostly flat onto a low target (see bow_dir)
+		_arrow(aim, mult, atk_target, 0.25, pierce, 55.0, push, from)
+		bow_loosed += 1
+		FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.9, 0.6), 1.2, 0.15)
+		shake = maxf(shake, 0.2))
+
+# an art says no before anything is spent
+func _refuse_art(short: String, line: String) -> void:
+	FX.popup(get_parent(), global_position + Vector3.UP * 2.0, short, Color(1.0, 0.7, 0.4), 1.1)
+	system(line)
+	_snd("ui_back", -6.0)
+
+func _calmable(m: Node3D) -> bool:
+	return Tamer.valid(m) and m.alive() and not m.tamed and not m.spec.has("folk") and not m.spec.get("big", false) and not m.spec.has("name") \
+		and m.global_position.distance_to(global_position) <= float(Arts.ARTS.calm_beast.range) + float(m.radius)
+
+# Calm Beast's target: the locked or aimed one, else the nearest that is after you, else the nearest
+func _calm_pick() -> Node3D:
+	var m: Node3D = Tamer.pick_target(self)
+	if m != null and _calmable(m):
+		return m
+	var best: Node3D = null
+	var bs := 1e9
+	for o in _monsters_near(float(Arts.ARTS.calm_beast.range) + 3.0):
+		if _calmable(o):
+			var sc: float = o.global_position.distance_to(global_position) + (0.0 if o.state == "chase" else 100.0)
+			if sc < bs:
+				bs = sc
+				best = o
+	return best
 
 # where a spell comes from: the head of the staff (wand, mace, tome) in hand, else the hand
 func _cast_from() -> Vector3:
@@ -1318,14 +1498,18 @@ func _release_spell(id: String) -> void:
 		"thunder":
 			_thunder()
 		"heal":
-			var amount: float = round(stats.max_hp() * 0.35 * stats.heal_mult())
-			stats.hp = minf(stats.max_hp(), stats.hp + amount)
-			FX.popup(get_parent(), global_position + Vector3.UP * 1.6, "+%d" % int(amount), Color(0.45, 1.0, 0.55), 1.2)
-			FX.pillar(get_parent(), global_position, Color(0.5, 1.0, 0.6), 0.8, 3.0)
-			SFX.rise(get_parent(), global_position, Color(0.5, 1.0, 0.6), 14, 0.9)
-			FX.burst(get_parent(), global_position + Vector3.UP * 1.0, Color(0.6, 1.0, 0.6), 18, 2.5)
-			hurt_flash = 0.0
-			_snd("levelup", -6.0, 1.3)
+			_heal_self(0.35)
+		"minor_heal":
+			_heal_self(float(Arts.ARTS.minor_heal.heal))
+		"blast":
+			_bolt("arcane", blast_mult(), Callable())
+		"calm_beast":
+			if not Tamer.valid(calm_target) or not calm_target.alive():
+				return
+			calm_target.calm(float(Arts.ARTS.calm_beast.dur) + node_mod("calm_time"))
+			FX.popup(get_parent(), calm_target.global_position + Vector3.UP * (float(calm_target.spec.h) + 0.5), "Calmed", Color(0.6, 1.0, 0.7), 1.1)
+			FX.ring(get_parent(), calm_target.global_position, Color(0.55, 1.0, 0.65), 1.8, 0.4)
+			_snd("tame", -6.0)
 		"barrier":
 			barrier_hp = stats.max_hp() * 0.4
 			barrier_t = 10.0
@@ -1339,7 +1523,7 @@ func _release_spell(id: String) -> void:
 			for m in _monsters_near(14.0):
 				var d: Vector3 = m.global_position - at
 				if Vector2(d.x, d.z).length() < 2.2 + float(m.radius) * 0.5:
-					_hit(m, 2.4, 3.0, 2.0, "light")
+					_hit(m, 2.4, 3.0, 2.0, "light", 0.0, "holy")
 		"ki_blast":
 			FX.flash(get_parent(), _cast_from(), Projectile.COLORS.ki, 1.0, 0.3)
 			_bolt("ki", 2.0, func(m):
@@ -1348,6 +1532,18 @@ func _release_spell(id: String) -> void:
 			Tamer.tame(self)
 		"beast_heal":
 			Tamer.heal(self)
+	if id != "tame":                                       # (Tame counts itself, when the roll is made)
+		skill_grow(str(Skills.CAST_EVENT.get(id, "spell")))
+
+func _heal_self(frac: float) -> void:
+	var amount: float = round(stats.max_hp() * frac * stats.heal_mult() * faith_mult())
+	stats.hp = minf(stats.max_hp(), stats.hp + amount)
+	FX.popup(get_parent(), global_position + Vector3.UP * 1.6, "+%d" % int(amount), Color(0.45, 1.0, 0.55), 1.2)
+	FX.pillar(get_parent(), global_position, Color(0.5, 1.0, 0.6), 0.8, 3.0)
+	SFX.rise(get_parent(), global_position, Color(0.5, 1.0, 0.6), 14, 0.9)
+	FX.burst(get_parent(), global_position + Vector3.UP * 1.0, Color(0.6, 1.0, 0.6), 18, 2.5)
+	hurt_flash = 0.0
+	_snd("levelup", -6.0, 1.3)
 # run `f` after `sec` seconds (a spell released once its circle has formed)
 func _after(sec: float, f: Callable) -> void:
 	get_tree().create_timer(sec).timeout.connect(func():
@@ -1362,7 +1558,8 @@ func _bolt(kind: String, mult: float, effect: Callable) -> void:
 	pr.kind = kind
 	pr.mult = mult
 	pr.target = atk_target
-	pr.on_hit = effect
+	if effect.is_valid():
+		pr.on_hit = effect
 	var from := _cast_from()
 	last_cast_from = from
 	var aim := _aim_at(atk_target, 1.35, from)             # from the staff's head to what the crosshair is on
@@ -1395,7 +1592,7 @@ func _thunder() -> void:
 	for m in _monsters_near(14.0):
 		var d: Vector3 = m.global_position - at
 		if Vector2(d.x, d.z).length() < 1.6 + float(m.radius):
-			_hit(m, 2.6, 2.0, 1.0, "lightning")
+			_hit(m, 2.6, 2.0, 1.0, "lightning", 0.0, "spell")
 			m.stagger = maxf(m.stagger, 0.8)
 			struck.append(m)
 			break
@@ -1409,7 +1606,7 @@ func _thunder() -> void:
 			continue
 		SFX.arc(get_parent(), from.global_position + Vector3.UP * float(from.spec.h) * 0.5, m.global_position + Vector3.UP * float(m.spec.h) * 0.5)
 		SFX.strike(get_parent(), m.global_position, self)
-		_hit(m, 1.3, 1.5, 0.5, "lightning")
+		_hit(m, 1.3, 1.5, 0.5, "lightning", 0.0, "spell")
 		m.stagger = maxf(m.stagger, 0.5)
 		struck.append(m)
 
@@ -1454,6 +1651,7 @@ func _counter(attacker: Node3D) -> void:
 	counter_t = 1.8                                        # the answer is a guaranteed critical
 	FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "COUNTER", Color(1.0, 0.85, 0.3), 1.5)
 	_snd("parry", -1.0)
+	skill_grow("parry")
 	hitstop(0.16)
 	shake = maxf(shake, 0.55)
 	if attacker and attacker.has_method("parried"):
@@ -1574,7 +1772,7 @@ func _rush_hit(last: bool) -> void:
 			continue
 		d.y = 0
 		if d.length() < 2.0 + float(m.radius) and (d.length() < 0.9 or dir.dot(d.normalized()) > 0.2):
-			_hit(m, 1.5 if last else 0.7, 8.0 if last else 0.6, 3.0 if last else 0.0, "blunt")
+			_hit(m, 1.5 if last else 0.7, 8.0 if last else 0.6, 3.0 if last else 0.0, "blunt", 0.0, "fist")
 			if not last:
 				m.stagger = maxf(m.stagger, 0.35)                # held in place through the flurry
 	var side := Vector3(-dir.z, 0, dir.x) * randf_range(-0.3, 0.3)
@@ -1650,7 +1848,7 @@ func _tick_traps(dt: float) -> void:
 				continue
 			var d: Vector3 = m.global_position - at
 			if absf(d.y) < 1.0 and Vector2(d.x, d.z).length() < 0.7 + float(m.radius) * 0.5:
-				_hit(m, 1.5, 0.0, 0.0, "pierce")
+				_hit(m, 1.5, 0.0, 0.0, "pierce", 0.0, "none")
 				m.stagger = maxf(m.stagger, 2.5 if not m.spec.get("big", false) else 1.0)
 				m.status("slow", 4.0)
 				m.velocity = Vector3.ZERO
@@ -2095,7 +2293,7 @@ func _strike() -> void:
 		_whip_strike()
 		return
 	var dir := _attack_dir()
-	var wide := atk_kind in ["finisher", "dash", "power_slash", "counter", "backstab"]
+	var wide := atk_kind in ["finisher", "dash", "power_slash", "rising_cut", "counter", "backstab"]
 	var short := atk_kind == "bash"
 	var hits := 0
 	for m in _monsters_near(7.0):
@@ -2103,11 +2301,14 @@ func _strike() -> void:
 		if absf(d.y) > 2.6:
 			continue
 		d.y = 0
-		var reach := (1.5 if short else (2.0 if wide else (1.9 if atk_kind == "bowstrike" else 1.75))) + float(m.radius)          # sword reach past the monster's body
+		var reach := (1.5 if short or atk_kind == "palm" else (2.0 if wide else (1.9 if atk_kind == "bowstrike" else 1.75))) + float(m.radius)          # sword reach past the monster's body
 		if d.length() < reach and (d.length() < 0.9 or dir.dot(d.normalized()) > (-0.1 if wide else 0.25)):
-			_hit(m, atk_mult, atk_push, atk_lift, "pierce" if atk_kind == "backstab" else ("blunt" if atk_kind == "bowstrike" else _wtype()))
+			_hit(m, atk_mult, atk_push, atk_lift, "pierce" if atk_kind == "backstab" else ("blunt" if atk_kind == "bowstrike" or atk_kind == "palm" else _wtype()), 0.0,
+				"fist" if atk_kind == "palm" else "")
 			if atk_kind == "bowstrike":
 				m.stagger = maxf(m.stagger, 0.35)
+			if atk_kind == "palm" and not m.spec.get("big", false):
+				m.stagger = maxf(m.stagger, 0.9)
 			if short and m.has_method("parried"):
 				m.parried(global_position)                  # Shield Bash: stunned
 			hits += 1
@@ -2120,13 +2321,13 @@ func _strike() -> void:
 		FX.slash(get_parent(), global_position + Vector3.UP * 1.0, dir, Color(0.9, 0.78, 0.55, 0.9), 1.5, 130.0, atk_tilt, 0.12)
 		_snd("block", -4.0, 0.9)
 		return
-	if _unarmed():                                         # fists: a burst of force at the knuckles, no blade arc
+	if _unarmed() or atk_kind == "palm":                    # fists: a burst of force at the knuckles, no blade arc
 		var at := global_position + Vector3.UP * 1.2 + dir * 1.0
 		FX.flash(get_parent(), at, Color(1.0, 0.85, 0.5) if wide else Color(0.85, 0.9, 1.0), 1.4 if wide else 0.8, 0.12)
 		if wide:
 			FX.ring(get_parent(), global_position, Color(1.0, 0.8, 0.45), 2.4, 0.25)
 		return
-	var gold := atk_kind in ["power_slash", "counter", "backstab"]
+	var gold := atk_kind in ["power_slash", "rising_cut", "counter", "backstab"]
 	FX.slash(get_parent(), global_position + Vector3.UP * (1.0 if atk_kind != "air" else 0.9), dir, Color(1.0, 0.8, 0.35, 0.95) if gold else Color(0.75, 0.9, 1.0, 0.95),
 		2.0 if wide else 1.75, 200.0 if wide else 150.0, atk_tilt)
 	if hits == 0 and atk_kind == "finisher":
@@ -2202,9 +2403,12 @@ func lucky_crit(dmg: float, crit: bool) -> Array:
 	return [dmg, crit]
 
 # one blow landing on a monster: damage (a counter crits), knockback and launch, sparks, sound, hit-stop and shake
-func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", crit_bonus := 0.0) -> void:
+# `src` names the skill it belongs to (skills.gd DAMAGE); "" reads the weapon in hand, "none" belongs to no skill
+func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", crit_bonus := 0.0, src := "") -> void:
 	var counter := counter_t > 0.0
-	var r: Array = Stats.roll(stats, m.stats, mult * (1.5 if counter else 1.0), type)
+	if src == "":
+		src = "backstab" if atk_kind == "backstab" and atk_t >= 0.0 else str(Skills.WEAPON_SRC.get(stats.weapon_kind, ""))
+	var r: Array = Stats.roll(stats, m.stats, mult * (1.5 if counter else 1.0) * skill_mult(src), type)
 	var sure := counter or (atk_kind == "backstab" and atk_t >= 0.0) or (crit_bonus > 0.0 and randf() < crit_bonus)   # counters, backstabs, aimed shots
 	var crit: bool = r[1] or sure
 	var dmg: float = r[0] * (1.6 if sure and not r[1] else 1.0)
@@ -2217,11 +2421,13 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", cri
 	last_hit = m
 	last_hit_t = Time.get_ticks_msec() * 0.001
 	play.hits += 1
+	if Skills.GROW_ON_HIT.has(src):
+		skill_grow(src)
 	chain_n += 1
 	chain_t = 2.5
 	var heavy := crit or push > 6.0
 	var at: Vector3 = m.global_position + Vector3.UP * float(m.spec.h) * 0.55
-	var elem := {"fire": Color(1.0, 0.5, 0.15), "ice": Color(0.55, 0.85, 1.0), "lightning": Color(1.0, 0.95, 0.5), "light": Color(1.0, 0.9, 0.55), "ki": Color(0.8, 0.6, 1.0)}
+	var elem := {"fire": Color(1.0, 0.5, 0.15), "ice": Color(0.55, 0.85, 1.0), "lightning": Color(1.0, 0.95, 0.5), "light": Color(1.0, 0.9, 0.55), "ki": Color(0.8, 0.6, 1.0), "arcane": Color(0.7, 0.6, 1.0)}
 	FX.burst(get_parent(), at, Color(1.0, 0.8, 0.35) if crit else elem.get(type, Color(0.85, 0.95, 1.0)), 22 if heavy else 12, 5.5 if heavy else 4.0)
 	_snd("hit", -2.0 if heavy else -5.0, randf_range(0.85, 1.1) * (0.8 if heavy else 1.0))
 	hitstop(0.1 if heavy else 0.05)

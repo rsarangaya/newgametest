@@ -603,7 +603,7 @@ func _register() -> void:
 	player.give_starter_set()                             # the guild's gift: a cloth or light set matched to the class
 	var learned := 0
 	for ab in player.arts_bar():                           # the system voice announces the class arts
-		if ab[0] != "" and not ab[1].get("todo", false):
+		if ab[0] != "" and not ab[1].get("todo", false) and not ab[1].get("tree", false):
 			player.system("Art learned: %s" % ab[1].name)
 			learned += 1
 	if learned == 0:
@@ -721,7 +721,7 @@ func _promote(id: String) -> void:
 	st.full()
 	var c: Dictionary = Classes.info(id)
 	player.system("Class upgraded: %s > %s" % [before, c.name])
-	var bar: Array = player.arts_bar()
+	var bar: Array = player.arts_bar().filter(func(e): return not e[1].get("tree", false))     # tree arts are not the class's
 	var learned := 0
 	for ab in bar.slice(bar.size() - 3):
 		if ab[0] != "" and not ab[1].get("todo", false):

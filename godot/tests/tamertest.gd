@@ -207,6 +207,7 @@ func popup_shown(text: String) -> bool:
 func chance_in_play() -> void:
 	var hud = main.hud_node
 	await clear()
+	p.skills = {}                                     # the bare chance: Beast Taming grown by the checks above would add to it (skilltest covers that)
 	p.stats.level = 5
 	home_player()
 	face(base + Vector3(0, 0, -10))

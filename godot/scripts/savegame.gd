@@ -1,6 +1,6 @@
 extends RefCounted
 # One save slot in user://save.json (IndexedDB on the web): where the player is, level, XP, stat points, stats, HP/MP/stamina,
-# money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date. Keys added later without a version bump ("spent", "respecs": the church) are optional: an older save loads without them.
+# money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date. Keys added later without a version bump ("spent", "respecs": the church; "skills", "skill_nodes", "skill_pts": M4.6e1) are optional: an older save loads without them.
 
 static var PATH: String = _path("save.json")
 const VERSION := 8                    # 8: the Tamer's partner; 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog; 6: the bag, the Item Box and the quick-use item; 7: the gear worn
@@ -11,6 +11,7 @@ const Tamer := preload("res://scripts/tamer.gd")
 const Stats := preload("res://scripts/stats.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Cheats := preload("res://scripts/cheats.gd")
+const Skills := preload("res://scripts/skills.gd")
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -21,7 +22,10 @@ static func info() -> String:
 	var d = _read()
 	if d == null:
 		return ""
-	return "%s  Lv %d  ·  %d gold  ·  %s" % [str(d.get("class", "wanderer")).capitalize(), int(d.get("level", 1)), int(d.get("money", 0)), str(d.get("time", ""))]
+	var cls := str(d.get("class", "wanderer"))
+	if int(d.get("version", 1)) < 4:
+		cls = Classes.RENAMED_V3.get(cls, cls)
+	return "%s  Lv %d  ·  %d gold  ·  %s" % [Classes.info(cls).name, int(d.get("level", 1)), int(d.get("money", 0)), str(d.get("time", ""))]
 
 static func save(player) -> bool:
 	var s = player.stats
@@ -39,6 +43,7 @@ static func save(player) -> bool:
 		"bag": player.inv.to_dict(), "quick": player.quick, "equip": player.eq.to_dict(),
 		"partner": player.partner_snapshot(), "quests": player.quests,
 		"cheat": player.cheat, "cheat_used": player.cheat_used,
+		"skills": player.skills, "skill_nodes": player.skill_nodes, "skill_pts": player.skill_pts,
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
@@ -78,6 +83,19 @@ static func load_into(player) -> bool:
 			s.class_levels[nid] = e
 	if not s.class_levels.has(s.cls):
 		s.class_levels[s.cls] = {"lv": 1, "xp": 0}
+	if d.has("skills"):
+		player.skills = Skills.clean_skills(d.skills)
+		player.skill_nodes = Skills.clean_nodes(d.get("skill_nodes", []))
+		player.skill_pts = maxi(int(d.get("skill_pts", 0)), 0)
+	else:                                                           # a save from before skills: a point for each level gained, and the class's key skill
+		player.skills = {}
+		player.skill_nodes = []
+		player.skill_pts = maxi(s.level - 1, 0)
+		var line: Array = Classes.lineage(s.cls)
+		var key := Skills.key_skill(str(line[0])) if not line.is_empty() else ""
+		if key != "":
+			Skills.set_level(player.skills, key, mini(Skills.MAX_LV, 2 + int(s.class_levels[s.cls].lv) / 5))
+	player.skill_rev += 1
 	var rec = d.get("spent", null)                                  # the points put into each stat (the church's respec); a save from before it has none
 	s.spent = {}
 	if rec is Dictionary:
@@ -250,7 +268,7 @@ static func _too_deep(text: String) -> bool:
 static func _check(d: Dictionary, ver: int) -> String:
 	if not d.has("level"):
 		return "level"
-	for k in ["level", "xp", "points", "money", "hp", "mp", "sp", "yaw", "respecs"]:
+	for k in ["level", "xp", "points", "money", "hp", "mp", "sp", "yaw", "respecs", "skill_pts"]:
 		if d.has(k) and not _number(d[k]):
 			return k
 	if not _whole_number(d.level) or d.level < 1 or d.level > 999:
@@ -262,6 +280,20 @@ static func _check(d: Dictionary, ver: int) -> String:
 			return k
 	if d.has("cheat_used") and not (d.cheat_used is bool):
 		return "cheat_used"
+	if d.has("skill_pts") and (not _whole_number(d.skill_pts) or d.skill_pts < 0 or d.skill_pts > 9999):
+		return "skill_pts"
+	if d.has("skills"):
+		if not (d.skills is Dictionary):
+			return "skills"
+		for e in d.skills.values():
+			if not (e is Dictionary and _all_numbers(e)):
+				return "skills"
+	if d.has("skill_nodes"):
+		if not (d.skill_nodes is Array):
+			return "skill_nodes"
+		for n in d.skill_nodes:
+			if not (n is String):
+				return "skill_nodes"
 	if d.has("class"):
 		var cls: String = d["class"]
 		if ver < 4:

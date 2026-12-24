@@ -15,6 +15,7 @@ const Magic := preload("res://scripts/magic.gd")
 const World := preload("res://scripts/world.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const Cheats := preload("res://scripts/cheats.gd")
+const Skills := preload("res://scripts/skills.gd")
 
 const BRASS := Color(0.84, 0.68, 0.34)
 const GOLD := Color(1.0, 0.84, 0.48)
@@ -33,6 +34,9 @@ var points_box: SpinBox
 var item_ob: OptionButton
 var count_box: SpinBox
 var cheat_ob: OptionButton
+var skill_ob: OptionButton
+var slv_box: SpinBox
+var spts_box: SpinBox
 var god_check: CheckBox
 var overlay_check: CheckBox
 var tier_ob: OptionButton
@@ -60,7 +64,7 @@ func open_panel() -> void:
 func close_panel() -> void:
 	is_open = false
 	visible = false
-	for ob in [cheat_ob, class_ob, rank_ob, item_ob, tier_ob, place_ob, kind_ob, quest_ob]:
+	for ob in [cheat_ob, skill_ob, class_ob, rank_ob, item_ob, tier_ob, place_ob, kind_ob, quest_ob]:
 		if ob != null:
 			ob.get_popup().hide()
 
@@ -83,6 +87,8 @@ func act_level(n: int) -> String:
 	for k in g:
 		st.base[k] = maxi(int(st.base[k]) + d * int(g[k]), 1)
 	st.points = maxi(int(st.points) + d * 3, 0)
+	_pl().skill_pts = maxi(int(_pl().skill_pts) + d, 0)
+	_pl().skill_rev += 1
 	st.level = n
 	st.xp = 0
 	st.full()
@@ -109,6 +115,18 @@ func act_cheat(id: String) -> String:
 	_pl().cheat = id
 	_pl().cheat_used = false
 	return say("Cheat skill: %s." % (Cheats.info(id).name if id != "" else "none"))
+
+func act_skill(id: String, lv: int) -> String:
+	if not Skills.SKILLS.has(id):
+		return say("No such skill: %s" % id)
+	Skills.set_level(_pl().skills, id, lv)
+	_pl().skill_rev += 1
+	return say("%s level %d." % [Skills.SKILLS[id].name, Skills.level(_pl().skills, id)])
+
+func act_skill_points(n: int) -> String:
+	_pl().skill_pts = clampi(n, 0, 999)
+	_pl().skill_rev += 1
+	return say("Skill points: %d." % int(_pl().skill_pts))
 
 func act_class_level(n: int) -> String:
 	var st = _pl().stats
@@ -467,6 +485,15 @@ func _build() -> void:
 	for id in Cheats.POOL:
 		_add(cheat_ob, str(Cheats.info(id).name), id)
 	_btn(h, "Set", func() -> void: act_cheat(_picked(cheat_ob)))
+	h = _line(right, "Skill")
+	skill_ob = _option(h, 180.0)
+	for id in Skills.ORDER:
+		_add(skill_ob, str(Skills.SKILLS[id].name), id)
+	slv_box = _spin(h, 0, Skills.MAX_LV, 70.0)
+	_btn(h, "Set", func() -> void: act_skill(_picked(skill_ob), _val(slv_box)))
+	h = _line(right, "Skill points")
+	spts_box = _spin(h, 0, 999, 100.0)
+	_btn(h, "Set", func() -> void: act_skill_points(_val(spts_box)))
 
 	msg_lbl = Label.new()
 	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -493,6 +520,8 @@ func _fill() -> void:
 	_select(rank_ob, str(pl.guild.get("rank", "F")) if str(pl.guild.get("rank", "")) != "" else "F")
 	points_box.value = int(pl.guild.get("points", 0))
 	mlv_box.value = st.level
+	slv_box.value = Skills.level(pl.skills, _picked(skill_ob))
+	spts_box.value = pl.skill_pts
 	god_check.set_pressed_no_signal(pl.god)
 	overlay_check.set_pressed_no_signal(hud.debug_overlay)
 	tier_ob.select(clampi(pl.tier_override, 0, Magic.MAX_TIER))

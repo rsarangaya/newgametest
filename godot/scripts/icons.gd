@@ -18,6 +18,8 @@ const ART_COL := {
 	"thunder": Color("ffe05a"), "chain_lightning": Color("ffe05a"), "heal": Color("6fe08a"), "beast_heal": Color("6fe08a"), "tame": Color("7ad06a"), "command": Color("e8b040"), "purify": Color("8ae8c0"),
 	"barrier": Color("ffd76a"), "holy_smite": Color("fff1a8"), "divine_light": Color("fff1a8"), "earth_spike": Color("b8925a"), "earthsplitter": Color("b8925a"),
 	"starfall": Color("c8b0ff"), "smoke_bomb": Color("a8b0c0"), "venom_blade": Color("8ad04a"),
+	"blast": Color("a78aff"), "minor_heal": Color("6fe08a"), "calm_beast": Color("7ad06a"), "rising_cut": Color("e07048"),
+	"aimed_shot": Color("78b850"), "sneak": Color("8a78b8"), "brace": Color("5a90d8"), "palm_strike": Color("e0983a"),
 }
 
 static func slug(n: String) -> String:

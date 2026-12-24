@@ -67,7 +67,7 @@ func _run() -> void:
 	main.hud_node.hint_t = 0.0
 	p = main.player
 	# ---- the data ----
-	var want := {"fire_bolt": 1, "ice_lance": 1, "thunder": 2, "heal": 1, "barrier": 2, "holy_smite": 2, "ki_blast": 1}
+	var want := {"fire_bolt": 1, "ice_lance": 1, "thunder": 2, "heal": 1, "barrier": 2, "holy_smite": 2, "ki_blast": 1, "blast": 1, "minor_heal": 1, "calm_beast": 1}
 	var ok := true
 	for id in want:
 		ok = ok and int(Arts.ARTS[id].get("tier", 0)) == want[id]

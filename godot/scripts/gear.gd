@@ -299,7 +299,7 @@ static func note(id: String, cls: String) -> Array:
 	var cname: String = str(ci.get("name", cls))
 	if d.slot == "main":
 		if cls == "wanderer":
-			return ["A Wanderer uses any weapon at 85% power, with no arts.", "info"]
+			return ["An Adventurer uses any weapon at 85% power, with no class arts.", "info"]
 		if (ci.weapons as Array).has(d.wk):
 			return ["Class weapon: full power, your arts work.", "ok"]
 		return ["Not a %s weapon: it hits at 70%% power and your arts will not work." % cname, "warn"]

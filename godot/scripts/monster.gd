@@ -118,6 +118,7 @@ var burn_tick := 0.0
 var slow_t := 0.0                  # chilled: moves at 45% (Ice Lance)
 var slow_tick := 0.0
 var blind_t := 0.0                 # in smoke (Smoke Bomb): cannot see the player, so no chasing or attacking
+var soothed_t := 0.0               # calmed (Calm Beast): no chasing or attacking until it runs out or a blow lands
 var dead_t := -1.0
 var yaw := 0.0
 var aggro := false
@@ -615,6 +616,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 	if not alive():
 		return
 	stats.hp -= dmg
+	soothed_t = 0.0                                        # a blow ends the calm
 	_squash(1.0 + clampf(dmg / maxf(stats.max_hp(), 1.0), 0.08, 0.3))
 	var rs: float = float(stats.resist.get(type, 0.0))     # the element told: a weakness or a resistance
 	if rs <= -0.25:
@@ -690,6 +692,17 @@ func status(kind: String, secs: float, power := 0.0) -> void:
 			state = "wander"
 			aggro = false
 			wait = 1.0
+
+# Calm Beast: it gives up the chase and does not notice anyone for a while
+func calm(secs: float) -> void:
+	if not alive():
+		return
+	soothed_t = maxf(soothed_t, secs)
+	atk_t = -1.0
+	aggro = false
+	state = "wander"
+	target = global_position
+	wait = 1.0
 
 # a parried attack: knocked off balance for a while
 func parried(from: Vector3) -> void:
@@ -891,6 +904,7 @@ func _physics_process(dt: float) -> void:
 			slow_tick = 0.45
 			_flash(Color(0.45, 0.75, 1.0), 0.45)
 	blind_t -= dt
+	soothed_t -= dt
 	bar_t -= dt
 	if tamed:
 		_ally_step(dt)
@@ -914,7 +928,10 @@ func _physics_process(dt: float) -> void:
 	var want := Vector3.ZERO
 	var speed: float = spec.walk
 	# notice the player (shy monsters only when close or when hit)
-	if state != "chase" and player_ok and blind_t <= 0.0 and dist < (spec.sight * (0.45 if spec.get("shy", false) and not aggro else 1.0)):
+	var sight: float = spec.sight * (0.45 if spec.get("shy", false) and not aggro else 1.0)
+	if tgt == player and tgt != null:
+		sight *= tgt.notice_mult()                         # Sneak
+	if state != "chase" and player_ok and blind_t <= 0.0 and soothed_t <= 0.0 and dist < sight:
 		state = "chase"
 	if state == "chase":
 		if not player_ok or dist > spec.sight * 2.0 or global_position.distance_to(home) > 40.0 or (spec.get("no_town", false) and World.in_town(global_position.x, global_position.z, -6.0)):

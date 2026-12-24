@@ -73,7 +73,7 @@ static func chance(hp_frac: float, level_gap: int, elite: bool) -> float:
 
 static func chance_for(p, m) -> float:
 	var c := chance(m.stats.hp / maxf(m.stats.max_hp(), 1.0), int(m.stats.level) - p.stats.level, bool(m.spec.get("elite", false)))
-	return minf(c + Cheats.num(p.cheat, "tame", 0.0), CHANCE_MAX)                       # Beast Affinity (cheat skill)
+	return minf(c + Cheats.num(p.cheat, "tame", 0.0) + p.skill_tame(), CHANCE_MAX)       # Beast Affinity (cheat skill), Beast Taming
 
 # one roll against a chance, with the player's random source
 static func roll_ok(p, c: float) -> bool:
@@ -146,8 +146,9 @@ static func tame(p) -> void:
 	p.tame_target = null
 	if not valid(m) or not m.alive() or m.tamed or refusal(m) != "" or m.global_position.distance_to(p.global_position) > TAME_RANGE + 3.0:
 		FX.popup(p.get_parent(), p.global_position + Vector3.UP * 2.0, "It got away", Color(0.8, 0.8, 0.85), 0.9)
-		p.stats.mp = minf(p.stats.max_mp(), p.stats.mp + float(Arts.ARTS.tame.mp))      # it broke off: the MP comes back
+		p.stats.mp = minf(p.stats.max_mp(), p.stats.mp + p.art_mp(Arts.ARTS.tame))      # it broke off: the MP comes back
 		return
+	p.skill_grow("tame")                                  # an attempt, whatever comes of it
 	if not roll_ok(p, chance_for(p, m)):                  # the MP is spent and the partner you have stays
 		FX.popup(p.get_parent(), m.global_position + Vector3.UP * (float(m.spec.h) + 0.5), "It broke free!", Color(1.0, 0.55, 0.4), 1.2)
 		m.anger()
@@ -202,7 +203,7 @@ static func heal(p) -> void:
 	if m.fainted:
 		m.get_up(REVIVE_HEAL)
 	else:
-		m.heal_frac(HEAL_FRAC)
+		m.heal_frac(HEAL_FRAC * p.faith_mult())
 	FX.pillar(host, m.global_position, col, 0.8, 3.0)
 	SFX.rise(host, m.global_position, col, 14, 0.9)
 	FX.burst(host, m.global_position + Vector3.UP * float(m.spec.h) * 0.6, col, 14, 2.5)

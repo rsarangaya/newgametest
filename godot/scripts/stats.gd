@@ -6,8 +6,8 @@ extends RefCounted
 
 const Classes := preload("res://scripts/classes.gd")
 const PRIMARY := ["STR", "VIT", "AGI", "DEX", "INT", "MND", "LUK"]
-const TYPES := ["slash", "pierce", "blunt", "fire", "ice", "lightning", "wind", "earth", "light", "dark"]
-const MAGIC := ["fire", "ice", "lightning", "wind", "earth", "light", "dark"]
+const TYPES := ["slash", "pierce", "blunt", "fire", "ice", "lightning", "wind", "earth", "light", "dark", "arcane"]     # arcane: plain mana (Blast)
+const MAGIC := ["fire", "ice", "lightning", "wind", "earth", "light", "dark", "arcane"]
 
 var level := 1
 var xp := 0
@@ -31,6 +31,7 @@ var sp := 0.0                         # stamina
 var cls := ""                         # class id; "" = no class (monsters); the player starts as "wanderer"
 var atk_buff := 1.0                    # War Cry and the like (player.gd times them)
 var def_buff := 1.0                    # Rally
+var brace_buff := 1.0                  # Brace (stacks on the above)
 var class_levels := {}                # class id -> {"lv": n, "xp": n}: each class keeps its own level (tier requirements)
 
 func _init(lv := 1, stats := {}) -> void:
@@ -77,7 +78,7 @@ func patk() -> float:
 		a *= 1.0 + 0.3 * (1.0 - clampf(hp / max_hp(), 0.0, 1.0))
 	return a
 func matk() -> float: return (4.0 + base.INT * 2.4 + gear_matk + level) * (1.15 if has_passive("spell_mastery") else 1.0) * _mastery()
-func pdef() -> float: return (base.VIT * 1.2 + armor) * def_buff
+func pdef() -> float: return (base.VIT * 1.2 + armor) * def_buff * brace_buff
 func mdef() -> float: return base.MND * 1.4 + gear_mdef
 func crit() -> float:
 	var c: float = 0.05 + base.DEX * 0.004 + base.LUK * 0.002 + gear_crit

@@ -26,7 +26,7 @@ const LAYOUT := [
 ]
 const POISE_FRAC := 0.08                # a hit of at least this share of max HP breaks a chant (tier 3 and up)
 const MAX_TIER := 6
-const SELF_ARTS := ["heal", "barrier"]  # cast on yourself: the upper circles go over the caster
+const SELF_ARTS := ["heal", "barrier", "minor_heal"]  # cast on yourself: the upper circles go over the caster
 
 const COLORS := {
 	"fire": Color(1.0, 0.27, 0.05), "ice": Color(0.55, 0.82, 1.0), "lightning": Color(0.72, 0.6, 1.0), "light": Color(1.0, 0.84, 0.4),
@@ -34,7 +34,8 @@ const COLORS := {
 }
 # the element of each magic art (colour and chant)
 const ELEMENTS := {"fire_bolt": "fire", "ice_lance": "ice", "thunder": "lightning", "heal": "heal", "barrier": "barrier",
-	"holy_smite": "light", "ki_blast": "ki", "tame": "heal", "beast_heal": "heal"}
+	"holy_smite": "light", "ki_blast": "ki", "tame": "heal", "beast_heal": "heal",
+	"blast": "arcane", "minor_heal": "heal", "calm_beast": "heal"}
 
 # a line per circle (tier 3 and up), original words: the first line is the first circle, and so on
 const CHANTS := {

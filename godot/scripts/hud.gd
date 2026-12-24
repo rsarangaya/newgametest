@@ -23,6 +23,8 @@ const QuestView := preload("res://scripts/questview.gd")
 const BoardView := preload("res://scripts/boardview.gd")
 const DebugView := preload("res://scripts/debugview.gd")
 const Quests := preload("res://scripts/quests.gd")
+const Skills := preload("res://scripts/skills.gd")
+const Arts := preload("res://scripts/arts.gd")
 const Items := preload("res://scripts/items.gd")
 const Guild := preload("res://scripts/guild.gd")
 const Cheats := preload("res://scripts/cheats.gd")
@@ -115,6 +117,15 @@ var skill_list: VBoxContainer             # the status window's right column: th
 var skill_view: VBoxContainer
 var skill_btns := {}                      # skill id -> its row button (tests read it)
 var skill_back: Button                    # the page's Back button (null on the list)
+var skill_scroll: ScrollContainer         # the column scrolls when it is taller than the window
+var skill_box: VBoxContainer              # ...what it scrolls
+var status_left: VBoxContainer            # the sheet (the left column)
+var learn_ask := ""                       # the tree node a confirm line is open for
+var learn_yes: Button                     # (tests)
+var learn_no: Button
+var node_btns := {}                       # tree node id -> its button on the skill page
+var skill_tips := {}                      # hover id -> {name, kind, short}: the rows and tree nodes drawn
+var points_lbl: Label                     # "Skill points: n" on the list
 var skill_page := ""                      # the skill whose page is open, "" = the list
 var skill_hover := ""                     # the row under the mouse
 var skill_sig := 0
@@ -518,7 +529,10 @@ func _input(e: InputEvent) -> void:
 			return
 		if status_box != null and status_box.visible and e.physical_keycode == KEY_ESCAPE:     # Esc goes back from a skill's page, then closes
 			get_viewport().set_input_as_handled()
-			if skill_page != "":
+			if learn_ask != "":                              # Esc first answers the open question
+				learn_ask = ""
+				_update_status()
+			elif skill_page != "":
 				open_skill("")
 			else:
 				toggle_status()
@@ -585,6 +599,7 @@ func toggle_status() -> void:
 	status_box.visible = not status_box.visible
 	skill_page = ""
 	skill_hover = ""
+	learn_ask = ""
 	if status_box.visible:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_update_status()
@@ -984,7 +999,7 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 	if not pv.is_empty():
 		psig = [str(pv.kind), int(pv.level), pv.fainted]
 	var s1 := hash([base, int(player.money), st.cls, st.level, st.points, str(player.player_name), st.hp > 0.0, tsig, aim_shown, prompt, tame_pct,
-			str(hover.get("kind", "")), str(hover.get("id", "")), tut_text, status_box.visible, map_open, bag_open, quest_open, map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
+			str(hover.get("kind", "")), str(hover.get("id", "")), player.skill_rev, tut_text, status_box.visible, map_open, bag_open, quest_open, map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
 	var force: bool = player.cash_t > 0.0 or (hint_t > 0.0 and tut_text == "")
 	if force:
 		s1 = hash([s1, Engine.get_process_frames()])
@@ -1222,11 +1237,9 @@ func _draw_tame(vs: Vector2) -> void:
 	_panel(tame_rect, Color(0.45, 0.85, 0.5, 0.55))
 	_t(tame_rect.position + Vector2(12.0 * u, 20.0 * u), s, fs, Color(0.78, 0.95, 0.8), font_head)
 
-# the arts on the bar (none for a Wanderer)
+# the arts on the bar (none for an Adventurer until a tree art is learned)
 func _art_bar() -> Array:
-	if player.stats.cls != "wanderer" and player.stats.cls != "":
-		return player.arts_bar()
-	return []
+	return player.arts_bar() if player.stats.cls != "" else []
 
 # where the skill circles and the basic actions sit
 func _act_geo(vs: Vector2, bar: Array) -> Dictionary:
@@ -1236,7 +1249,7 @@ func _act_geo(vs: Vector2, bar: Array) -> Dictionary:
 	var rb := 19.0 * u
 	var total := 0.0
 	if n > 0:
-		total = n * r * 2.0 + (n - 1) * gap + maxi(n / 3 - 1, 0) * 10.0 * u
+		total = n * r * 2.0 + (n - 1) * gap + maxi((n - 1) / 3, 0) * 10.0 * u
 	var bow: bool = Icons.Classes.is_bow(str(player.stats.weapon_kind))        # archers: the attack circle is a shot, and V strikes with the bow
 	var ids: Array = ["shoot", "strike", "block", "dodge"] if bow else ["attack", "block", "dodge"]
 	var bw := ids.size() * rb * 2.0 + (ids.size() - 1) * 9.0 * u
@@ -1304,7 +1317,7 @@ func _draw_slot(c: Vector2, r: float, id: String, a: Dictionary, i: int) -> void
 		_disc(c, r, Color(0.2, 0.22, 0.3), Color(0.5, 0.55, 0.65, 0.25), 1.5 * u, 0.25)
 		slot_info.append(info)
 		return
-	var iconid := Icons.slug(id)
+	var iconid := str(a.get("icon", Icons.slug(id)))
 	info.icon = iconid
 	var cd: float = float(player.art_cd.get(id, 0.0))
 	var key := _key("art%d" % (i + 1))
@@ -1316,7 +1329,7 @@ func _draw_slot(c: Vector2, r: float, id: String, a: Dictionary, i: int) -> void
 		hits_act.append({"kind": "art", "id": id, "a": a, "c": c, "r": r, "i": i})
 		slot_info.append(info)
 		return
-	var mp_need: float = float(a.mp) * player.stats.mp_cost()
+	var mp_need: float = player.art_mp(a)
 	var sp_need: float = float(a.sp)
 	var afford: bool = player.stats.sp >= sp_need and player.stats.mp >= mp_need
 	var col := Icons.art_color(id, str(a.get("class", "")))
@@ -1367,7 +1380,7 @@ func _draw_cd() -> void:
 			continue
 		var c := _slot_c(g, i)
 		var cd: float = float(player.art_cd.get(id, 0.0))
-		var mp_need: float = float(a.mp) * player.stats.mp_cost()
+		var mp_need: float = player.art_mp(a)
 		var sp_need: float = float(a.sp)
 		var afford: bool = player.stats.sp >= sp_need and player.stats.mp >= mp_need
 		if cd > 0.0:
@@ -1517,7 +1530,7 @@ func _draw_banner(vs: Vector2) -> void:
 # the tooltip for the circle under the mouse (only while the mouse is free)
 func _update_tip(vs: Vector2) -> void:
 	tip.visible = false
-	if status_box != null and status_box.visible and skill_btns.has(skill_hover):
+	if status_box != null and status_box.visible and (skill_btns.has(skill_hover) or node_btns.has(skill_hover)):
 		_skill_tip(vs)
 		return
 	if hover.is_empty():
@@ -1534,10 +1547,11 @@ func _update_tip(vs: Vector2) -> void:
 				meta = "%s  ·  locked" % str(Icons.Classes.info(cn).get("name", cn))
 				desc = "Not awakened yet."
 			else:
-				var cost := ("%d SP" % int(a.sp)) if int(a.sp) > 0 else ("%d MP" % int(round(float(a.mp) * player.stats.mp_cost())))
+				var cost := ("%d SP" % int(a.sp)) if int(a.sp) > 0 else ("%d MP" % int(round(player.art_mp(a))))
 				if int(a.get("tier", 0)) > 0:
 					meta = "Tier %d · %s\n" % [int(a.tier), Magic.tier_name(int(a.tier))]
-				meta += "%s  ·  %s  ·  cooldown %s s" % [str(Icons.Classes.info(str(a["class"])).get("name", "")), cost, ("%.1f" % float(a.cd)).trim_suffix(".0")]
+				var whose: String = str(Skills.SKILLS[a.skill].name) if a.get("tree", false) else str(Icons.Classes.info(str(a["class"])).get("name", ""))
+				meta += "%s  ·  %s  ·  cooldown %s s" % [whose, cost, ("%.1f" % float(a.cd)).trim_suffix(".0")]
 				desc = str(a.get("desc", a.get("text", "")))
 		"basic":
 			title = BASICS[hover.id].name
@@ -1806,7 +1820,7 @@ func _aim_update(dt: float) -> void:
 func _aim_wanted() -> bool:
 	if not playing or ui_open() or player.dead_t >= 0.0:
 		return false
-	var key := hash([str(player.stats.cls), int(player.stats.level), int(player.tier_override)])      # the bar changes with these only
+	var key := hash([str(player.stats.cls), int(player.stats.level), int(player.tier_override), int(player.skill_rev)])      # the bar changes with these only
 	if key != aim_key:
 		aim_key = key
 		aim_has = false
@@ -1879,33 +1893,65 @@ func skill_rows(pl) -> Array:
 		var kind := ("Spell  ·  Tier %d %s" % [tier, Magic.tier_name(tier)]) if tier > 0 else "Art"
 		out.append({"id": e[0], "name": a.name, "kind": kind, "short": "%s\nCost %s  ·  cooldown %s s" % [a.desc, cost, cd],
 			"lines": [a.text, "Cost: %s" % cost, "Cooldown: %s s" % cd]})
+	var learned := false
+	for id in Skills.ORDER:
+		learned = false
+		for n in Skills.SKILLS[id].tree:
+			learned = learned or pl.skill_nodes.has(n)
+		if Skills.level(pl.skills, id) > 0 or learned:
+			out.append(_skill_row(pl, id))
+	out.append({"id": "sk_other", "name": "Other skills", "kind": "Skills", "short": "All eight skills, and the root of each tree.",
+		"lines": ["Every skill has a small tree. Its first node is open to anyone for 1 skill point."]})
 	return out
+
+# one of the eight skills as a row: the level, XP to the next, bonus and how it grows
+func _skill_row(pl, id: String) -> Dictionary:
+	var sk: Dictionary = Skills.SKILLS[id]
+	var lv := Skills.level(pl.skills, id)
+	var next := "top level" if lv >= Skills.MAX_LV else "%d / %d XP to Lv %d" % [int(Skills.xp(pl.skills, id)), Skills.xp_at(lv + 1), lv + 1]
+	return {"id": "sk_" + id, "name": sk.name, "kind": "Skill  ·  Lv %d" % lv, "skill": id,
+		"short": "%s
+Level %d (%s)
+Bonus: %s
+Grows: %s" % [sk.desc, lv, next, Skills.bonus_text(pl.skills, id), sk.grows],
+		"lines": [sk.desc, "Level %d  ·  %s" % [lv, next], "Bonus: %s" % Skills.bonus_text(pl.skills, id), "Grows: %s" % sk.grows]}
 
 # opens a skill's page ("" = back to the list)
 func open_skill(id: String) -> void:
 	skill_page = id
 	skill_hover = ""
+	learn_ask = ""
 	_update_status()
 	if id != "" and (id == str(player.cheat) or not Cheats.has(player.cheat)):
 		Quests.flag(player, "cheat_page")
 
 func _skill_tip(vs: Vector2) -> void:
-	for row in skill_rows(player):
-		if str(row.id) == skill_hover:
-			tip_name.text = str(row.name)
-			tip_meta.text = str(row.kind)
-			tip_desc.text = str(row.short)
-			tip.visible = true
-			tip.reset_size()
-			var sz := tip.get_combined_minimum_size()
-			tip.size = sz
-			var r: Rect2 = (skill_btns[skill_hover] as Button).get_global_rect()
-			var p := Vector2(r.position.x + r.size.x * 0.5 - sz.x * 0.5, r.position.y - sz.y - 8.0)
-			if p.y < 8.0:
-				p.y = r.end.y + 8.0
-			p.x = clampf(p.x, 8.0, vs.x - sz.x - 8.0)
-			tip.position = p
-			return
+	var row: Dictionary = skill_tips.get(skill_hover, {})
+	if row.is_empty():
+		return
+	tip_name.text = str(row.name)
+	tip_meta.text = str(row.kind)
+	tip_desc.text = str(row.short)
+	tip.visible = true
+	tip.reset_size()
+	var sz := tip.get_combined_minimum_size()
+	tip.size = sz
+	var r: Rect2 = (_hover_button(skill_hover)).get_global_rect()
+	var p := Vector2(r.position.x + r.size.x * 0.5 - sz.x * 0.5, r.position.y - sz.y - 8.0)
+	if p.y < 8.0:
+		p.y = r.end.y + 8.0
+	p.x = clampf(p.x, 8.0, vs.x - sz.x - 8.0)
+	tip.position = p
+
+func _hover_button(id: String) -> Button:
+	return skill_btns[id] if skill_btns.has(id) else node_btns.get(id, null)
+
+# a row or tree button reports the mouse over it
+func _hoverable(b: Button, id: String) -> void:
+	b.mouse_entered.connect(func(): skill_hover = id)
+	b.mouse_exited.connect(func():
+		if skill_hover == id:
+			skill_hover = "")
 
 func _skill_label(text: String, size: int, col: Color, f: Font = null) -> Label:
 	var l := _label(f if f else font, size, col, 3, skill_view)
@@ -1938,12 +1984,17 @@ func _skill_button(text: String, parent: Node) -> Button:
 # the right column, rebuilt only when what it shows changes
 func _update_skills() -> void:
 	var st = player.stats
-	var sig := hash([st.cls, player.cheat, player.cheat_used, st.mp_cost(), skill_page, Settings.key_name("bag")])
+	var sig := hash([st.cls, player.cheat, player.cheat_used, st.mp_cost(), skill_page, Settings.key_name("bag"), player.skill_rev, player.skill_pts, learn_ask])
 	if sig == skill_sig:
 		return
 	skill_sig = sig
 	skill_btns.clear()
+	node_btns.clear()
+	skill_tips.clear()
 	skill_back = null
+	learn_yes = null
+	learn_no = null
+	points_lbl = null
 	skill_hover = ""
 	for box in [skill_list, skill_view]:
 		for c in box.get_children():
@@ -1954,6 +2005,8 @@ func _update_skills() -> void:
 	for row in rows:
 		if str(row.id) == skill_page:
 			page = row
+	if page.is_empty() and skill_page.begins_with("sk_") and Skills.SKILLS.has(skill_page.substr(3)):
+		page = _skill_row(player, skill_page.substr(3))           # an untrained skill, opened from "Other skills"
 	if page.is_empty():
 		skill_page = ""
 	skill_list.visible = page.is_empty()
@@ -1961,23 +2014,92 @@ func _update_skills() -> void:
 	if page.is_empty():
 		var h := _label(font_money, 19, Color("bfe6ff"), 4, skill_list)
 		h.text = "SKILLS"
+		var shown_points := false
 		for row in rows:
 			var id := str(row.id)
+			if not shown_points and (row.has("skill") or id == "sk_other"):
+				shown_points = true
+				points_lbl = _label(font, 16, GOLD, 3, skill_list)
+				points_lbl.text = "Skill points: %d" % player.skill_pts
 			var short_kind := str(row.kind).get_slice("  ·", 0).get_slice(" (", 0)
-			var b := _skill_button("%s   (%s)" % [row.name, short_kind], skill_list)
+			var text := "%s   (%s)" % [row.name, short_kind]
+			if row.has("skill"):
+				text = "%s   %s" % [row.name, _skill_short(str(row.skill))]
+			elif id == "sk_other":
+				text = "Other skills..."
+			var b := _list_button(text, id, row)
 			b.pressed.connect(open_skill.bind(id))
-			b.mouse_entered.connect(func(): skill_hover = id)
-			b.mouse_exited.connect(func():
-				if skill_hover == id:
-					skill_hover = "")
-			skill_btns[id] = b
 		return
 	_skill_label(str(page.name), 22, GOLD, font_head)
 	_skill_label(str(page.kind), 14, Color(0.7, 0.86, 1.0))
 	for line in page.lines:
 		_skill_label(str(line), 16, Color(1.0, 0.7, 0.65) if str(line).begins_with("Flaw:") else Color(0.95, 0.96, 1.0))
+	if page.has("skill"):
+		_tree_page(str(page.skill))
+	elif skill_page == "sk_other":
+		for id in Skills.ORDER:
+			var row := _skill_row(player, id)
+			var b := _list_button("%s   %s" % [row.name, _skill_short(id)], str(row.id), row, skill_view)
+			b.pressed.connect(open_skill.bind(str(row.id)))
 	skill_back = _skill_button("<  Back", skill_view)
 	skill_back.pressed.connect(open_skill.bind(""))
+
+# "Lv 3   40 XP to go"
+func _skill_short(id: String) -> String:
+	var lv := Skills.level(player.skills, id)
+	if lv >= Skills.MAX_LV:
+		return "Lv %d (max)" % lv
+	return "Lv %d   %d XP to go" % [lv, maxi(ceili(Skills.xp_at(lv + 1) - Skills.xp(player.skills, id)), 0)]
+
+func _list_button(text: String, id: String, tip_row: Dictionary, parent: Node = null) -> Button:
+	var b := _skill_button(text, parent if parent != null else skill_list)
+	_hoverable(b, id)
+	skill_btns[id] = b
+	skill_tips[id] = tip_row
+	return b
+
+# the skill's tree: each node learned, available or locked (with why), and the confirm line under the one picked
+func _tree_page(skill: String) -> void:
+	_skill_label("TREE      Skill points: %d" % player.skill_pts, 15, Color("bfe6ff"))
+	for nid in Skills.SKILLS[skill].tree:
+		var n: Dictionary = Skills.NODES[nid]
+		var why := Skills.locked_reason(player.skills, player.skill_nodes, nid)
+		var have: bool = player.skill_nodes.has(nid)
+		var free: bool = why == "" and not have
+		var state := "learned" if have else (("available" if player.skill_pts > 0 else "no point") if free else "locked")
+		var b := _skill_button("%s   [%s]" % [n.name, state], skill_view)
+		b.add_theme_color_override("font_color", Color(0.65, 1.0, 0.65) if have else (Color(1.0, 0.92, 0.65) if free else Color(0.6, 0.64, 0.74)))
+		var req := "Requires: %s" % why.trim_prefix("needs ") if why != "" else ("Learned." if have else "Costs 1 skill point.")
+		var art: Dictionary = Arts.ARTS.get(str(n.get("art", "")), {})
+		var nums := ""
+		if not art.is_empty():
+			var cost := ("%d SP" % int(art.sp)) if int(art.sp) > 0 else ("%d MP" % int(round(player.art_mp(art))))
+			nums = "\nCost %s  ·  cooldown %s s" % [cost, ("%.1f" % float(art.cd)).trim_suffix(".0")]
+		skill_tips[nid] = {"name": n.name, "kind": ("Art" if not art.is_empty() else "Passive") + "  ·  " + state, "short": "%s%s\n%s" % [n.desc, nums, req]}
+		node_btns[nid] = b
+		_hoverable(b, nid)
+		if state == "locked":
+			_skill_label("      Needs %s" % why.trim_prefix("needs "), 13, Color(1.0, 0.7, 0.55))
+		if free and player.skill_pts > 0:
+			b.pressed.connect(func():
+				learn_ask = nid
+				_update_status())
+		if learn_ask == nid and free and player.skill_pts > 0:
+			_skill_label("Learn %s for 1 skill point?" % n.name, 15, Color(1.0, 0.95, 0.8))
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 8)
+			skill_view.add_child(h)
+			learn_yes = _skill_button("Yes, learn it", h)
+			learn_no = _skill_button("No", h)
+			learn_yes.custom_minimum_size.x = 160.0
+			learn_no.custom_minimum_size.x = 100.0
+			learn_yes.pressed.connect(func():
+				learn_ask = ""
+				player.learn_node(nid)
+				_update_status())
+			learn_no.pressed.connect(func():
+				learn_ask = ""
+				_update_status())
 
 # the status window (Tab): an isekai-style stat sheet; spend points with the + buttons
 func _build_status() -> void:
@@ -1990,15 +2112,20 @@ func _build_status() -> void:
 	status_box.add_child(cols)
 	var v := VBoxContainer.new()
 	cols.add_child(v)
-	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = 330.0
-	cols.add_child(right)
+	status_left = v
+	skill_scroll = ScrollContainer.new()
+	skill_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	skill_scroll.custom_minimum_size.x = 344.0                 # the column and its scroll bar
+	cols.add_child(skill_scroll)
+	skill_box = VBoxContainer.new()
+	skill_box.custom_minimum_size.x = 330.0
+	skill_scroll.add_child(skill_box)
 	skill_list = VBoxContainer.new()
 	skill_list.add_theme_constant_override("separation", 3)
-	right.add_child(skill_list)
+	skill_box.add_child(skill_list)
 	skill_view = VBoxContainer.new()
 	skill_view.add_theme_constant_override("separation", 8)
-	right.add_child(skill_view)
+	skill_box.add_child(skill_view)
 	status_title = _label(font_money, 26, Color("bfe6ff"), 6, v)
 	status_lines = _label(font, 17, Color.WHITE, 4, v)
 	for k in ["STR", "VIT", "AGI", "DEX", "INT", "MND", "LUK"]:
@@ -2053,6 +2180,9 @@ ATK %d   M.ATK %d   DEF %d   M.DEF %d   Crit %d%%
 		stat_rows[k][1].disabled = st.points <= 0
 	_update_skills()
 	var vs := root.get_viewport_rect().size
+	# the column takes what it needs, no taller than the sheet beside it (or the screen), then scrolls: the window keeps its size
+	var room := minf(maxf(status_left.get_combined_minimum_size().y, 440.0), vs.y - (58.0 * u if tut_text != "" else 8.0) - 40.0)
+	skill_scroll.custom_minimum_size.y = minf(skill_box.get_combined_minimum_size().y, room)
 	var cs := status_box.get_combined_minimum_size()
 	status_box.size = cs
 	var bottom := vs.y - (58.0 * u if tut_text != "" else 8.0)          # the tutorial banner sits under it

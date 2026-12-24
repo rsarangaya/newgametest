@@ -725,7 +725,7 @@ func _draw_equipment() -> void:
 	var eq = pl.eq
 	var xp: Vector2 = L.boxp.position
 	var info: Dictionary = st.info()
-	var cname: String = str(info.get("name", "Wanderer"))
+	var cname: String = str(info.get("name", "Adventurer"))
 	var kind_txt := str(Gear.KIND_NAMES.get(st.weapon_kind, "Fists")) if st.weapon_kind != "" else "Fists"
 	if st.weapon_kind == "dual_daggers":
 		kind_txt = "Dual daggers"
