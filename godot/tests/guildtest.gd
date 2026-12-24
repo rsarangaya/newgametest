@@ -1,11 +1,12 @@
 extends SceneTree
 # Windowed: plays the guild registration with real key presses and mouse clicks (Input.parse_input_event): walk up to the desk,
-# E to talk, Register, type a name, touch the crystal (the player has fought a lot first, so it should flare S), pick Swordsman
-# in the appraisal, confirm, read the guild card and the system messages, talk again, Esc out, and a save/load round trip
+# E to talk, Register, type a name, touch the crystal (eight skill grades, one awakened), take the card, then (level and skill set
+# by the debug actions) apply as a Swordsman, read the guild card and the system messages, talk again, Esc out, and a save/load round trip
 # (the real save file is backed up and put back). Screenshots go to <dir>.
 # Run: godot --path godot -s res://tests/guildtest.gd -- <dir>
 const Classes := preload("res://scripts/classes.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
+const Skills := preload("res://scripts/skills.gd")
 const Quests := preload("res://scripts/quests.gd")
 var out := "user://guild"
 var fails := 0
@@ -206,15 +207,23 @@ func _run() -> void:
 	check(said >= 2, "onlookers react")
 	await shot("07_onlookers")
 	await wait(1.0)
-	check(g.open and find_button("class_swordsman") != null, "the appraisal lists the classes")
+	check(g.open and g.box.find_child("grade_sword", true, false) != null and g.box.find_child("awakened", true, false) != null, "the appraisal lists the skill grades and the awakened one")
 	await shot("08_appraisal")
-	await click("class_swordsman")
-	check(g.picked == "swordsman" and g.detail.text.contains("Swordsman") and g.detail.text.contains("Knight or Guardian"), "picking Swordsman shows its details and its upgrades")
-	await shot("09_swordsman")
-	await click("Choose Swordsman")
-	await click("Yes, register")
-	check(p.stats.cls == "swordsman" and p.guild.get("rank", "") == "F" and p.guild.get("name", "") == "Aria", "registered: Swordsman, rank F, card in Aria's name")
-	check(p.eq.get_id("body") == "hide_jerkin_light" and p.eq.get_id("main") == "iron_sword" and p.inv.count("wanderer_sword") == 1, "the guild issues a full light set and the Swordsman puts his own sword on (the Wanderer sword is kept)")
+	var body0: String = p.eq.get_id("body")
+	await click("Receive guild card")
+	check(p.stats.cls == "wanderer" and p.guild.get("rank", "") == "F" and p.guild.get("name", "") == "Aria", "registered: still an Adventurer, rank F, card in Aria's name")
+	check(p.eq.get_id("body") == body0 and p.eq.get_id("main") == "wanderer_sword", "no class gear is given")
+	await shot("09_card")
+	await click("Close")
+	var dbg: Control = main.hud_node.debugview
+	dbg.act_level(5)
+	dbg.act_skill("sword", 3)
+	await tap(KEY_E)
+	await wait(0.3)
+	await click("Apply for a class")
+	await click("apply_swordsman")
+	await click("Yes, become a Swordsman")
+	check(p.stats.cls == "swordsman" and p.eq.get_id("main") == "iron_sword" and p.eq.get_id("body") == body0 and p.inv.count("wanderer_sword") == 1, "applied: Swordsman, his own sword on (the Wanderer sword is kept), no armour set")
 	await wait(0.2)
 	check(main.hud_node.feed_items.size() >= 2, "system messages in the feed (%d)" % main.hud_node.feed_items.size())
 	await shot("10_card")
@@ -416,16 +425,16 @@ func _run() -> void:
 	var path := ProjectSettings.globalize_path(SaveGame.PATH)
 	var had := FileAccess.file_exists(SaveGame.PATH)
 	var backup := FileAccess.get_file_as_bytes(SaveGame.PATH) if had else PackedByteArray()
-	var apt0: Dictionary = p.guild.get("apt", {}).duplicate()
+	var apt0: Dictionary = p.guild.get("skill_apt", {}).duplicate()
 	var seed0: int = int(p.guild.get("apt_seed", -1))
-	check(seed0 >= 0 and apt0.size() == 6 and apt0 == Classes.aptitude(seed0), "the card holds the crystal seed and its grades (no stats or play counters in them)")
+	check(seed0 >= 0 and apt0.size() == 8 and apt0 == Skills.aptitude(seed0, p.guild.get("nudges", {})), "the card holds the crystal seed and its grades (no stats or play counters in them)")
 	SaveGame.save(p)
 	p.stats.cls = "wanderer"
 	p.guild = {}
 	p.player_name = ""
 	SaveGame.load_into(p)
 	check(p.stats.cls == "knight" and p.guild.get("rank", "") == "D" and p.player_name == "Aria" and int(p.quests.done.get("trial_adv", 0)) == 1, "save and load keep the class, name, card and the rank (D after the upgrade test) and the trial done")
-	check(p.guild.get("apt", {}) == apt0 and int(p.guild.get("apt_seed", -2)) == seed0, "save and load keep the grades and the seed")
+	check(p.guild.get("skill_apt", {}) == apt0 and int(p.guild.get("apt_seed", -2)) == seed0, "save and load keep the grades and the seed")
 	g.apt = {}
 	g._touch()                                          # a second touch of the crystal (after the reload) reads the same grades
 	check(g.apt == apt0 and int(p.guild.apt_seed) == seed0, "a second crystal touch does not reroll")

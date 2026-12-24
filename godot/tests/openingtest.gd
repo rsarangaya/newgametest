@@ -6,6 +6,7 @@ const SaveGame := preload("res://scripts/savegame.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Cheats := preload("res://scripts/cheats.gd")
 const Classes := preload("res://scripts/classes.gd")
+const Skills := preload("res://scripts/skills.gd")
 var out := "user://test/opening_out"
 var fails := 0
 var checks := 0
@@ -266,7 +267,7 @@ func crystal() -> void:
 	var keep: Dictionary = p.guild.duplicate(true)
 	p.guild = {"apt_seed": seed, "nudges": {"mage": 1}}
 	main().guild_node._touch()
-	check(p.guild.apt == up, "the crystal reads the stored nudges")
+	check(p.guild.skill_apt == Skills.aptitude(seed, {"mage": 1}), "the crystal reads the stored nudges")
 	p.guild = keep
 	await frames(3)
 

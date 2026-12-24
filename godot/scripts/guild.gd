@@ -2,13 +2,15 @@ extends Node3D
 # Aldwick's Adventurer's Guild desk, inside the guild hall (interior.gd builds the hall and calls setup() with the middle of the
 # wall behind the counter and the direction from the door towards it): a counter with the receptionist, the appraisal crystal on its pedestal, a quest board, the guild sign and
 # two adventurers loitering. Talk to the receptionist (interact, E) to register:
-#   welcome -> your name for the card -> touch the crystal (it reads every base class's aptitude with classes.gd aptitude();
+#   welcome -> your name for the card -> touch the crystal (it reads a grade for each of the eight skills, skills.gd aptitude();
 #   its glow is the best grade's colour, an A makes it flare, an S makes it flare and crack, and the onlookers react) ->
-#   the appraisal: pick one of the 8 base classes (details on the right) -> confirm -> class set (S/A: +2 main stat),
-#   guild card (rank F) and system messages. Registered players get their guild card when they talk to her again.
+#   the appraisal: the grades and the skill the crystal awakens -> guild card (rank F) and system messages. No class is chosen:
+#   a registered Adventurer applies for one from the card (level and key skill, classes.gd APPLY_REQ). Registered players get
+#   their guild card when they talk to her again.
 # The world part and the window both live here; interior.gd adds it and hands it the player, HUD, sounds and the menu's theme.
 
 const Classes := preload("res://scripts/classes.gd")
+const Skills := preload("res://scripts/skills.gd")
 const GRADE_COL := {"S": Color(1.0, 0.8, 0.25), "A": Color(0.95, 0.45, 1.0), "B": Color(0.4, 0.7, 1.0), "C": Color(0.4, 0.95, 0.6),
 	"D": Color(0.75, 0.8, 0.85), "E": Color(0.6, 0.6, 0.66), "F": Color(0.8, 0.42, 0.42)}
 const LINES := {
@@ -53,9 +55,8 @@ var panel: PanelContainer
 var box: VBoxContainer
 var open := false
 var name_edit: LineEdit
-var detail: RichTextLabel
-var picked := ""
-var apt := {}
+var apt := {}                      # skill id -> grade, from the last reading
+var asking := ""                   # the class in the "Become a ...?" question ("" = none): Esc answers it first
 
 func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font, at: Vector3, towards: Vector3) -> void:
 	player = p
@@ -369,7 +370,7 @@ func _clear() -> void:
 		box.remove_child(c)
 		c.queue_free()
 	name_edit = null
-	detail = null
+	asking = ""
 
 func _title(text: String, c := Color(1.0, 0.84, 0.48)) -> void:
 	var l := Label.new()
@@ -416,6 +417,7 @@ func _place() -> void:
 	panel.position = Vector2(vs.x * 0.5 - cs.x * 0.5, vs.y * 0.5 - cs.y * 0.5)
 
 func close() -> void:
+	asking = ""
 	open = false
 	panel.visible = false
 	player.ui_lock = false
@@ -425,7 +427,10 @@ func close() -> void:
 func _input(e: InputEvent) -> void:
 	if open and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		close()
+		if asking != "":
+			_apply_window()
+		else:
+			close()
 
 func talk() -> void:
 	var to: Vector3 = receptionist.global_position - player.global_position
@@ -440,15 +445,18 @@ func talk() -> void:
 		var miss := _unmet()
 		var ready: bool = nxt.size() > 0 and miss == ""
 		var hint: String = miss if lvl_ok and not ready else ""                 # level met, something else missing: she says what
+		var hint_apply := ""
+		if player.stats.cls == "wanderer" and Skills.apply_refusal(player.stats.level, player.skills) == "":
+			hint_apply = " You're ready to apply for a class, if you wish."
 		if turned != "":
-			_card(turned + (" Also, your class level is high enough for an upgrade." if ready else (" Your class level is high enough, but " + _lower(hint) if hint != "" else "")))
+			_card(turned + (" Also, your class level is high enough for an upgrade." if ready else (" Your class level is high enough, but " + _lower(hint) if hint != "" else "")) + hint_apply)
 			return
 		_card(("Welcome back, %s! Your class level is high enough for an upgrade. Shall we look at it?" if ready
-			else "Welcome back, %s! Here's your card. Take a job from the quest board and hand it in here when it is done." + ((" Your class level is high enough, but " + _lower(hint)) if hint != "" else "")) % player.guild.name)
+			else "Welcome back, %s! Here's your card. Take a job from the quest board and hand it in here when it is done." + ((" Your class level is high enough, but " + _lower(hint)) if hint != "" else "")) % player.guild.name + hint_apply)
 		return
 	_clear()
 	_title("Receptionist")
-	_text("Welcome to the Adventurer's Guild, Aldwick branch! You're new here, aren't you? Registration is free for newcomers: you get a guild card, and the appraisal crystal will read which classes suit you.\n\nShall we make you an adventurer?")
+	_text("Welcome to the Adventurer's Guild, Aldwick branch! You're new here, aren't you? Registration is free for newcomers: you get a guild card, and the appraisal crystal will read your gift for each skill. A class can be applied for once you reach level %d.\n\nShall we make you an adventurer?" % int(Classes.APPLY_REQ.level))
 	_buttons([["Maybe later", close, true], ["Register", _ask_name]])
 	_show()
 
@@ -510,18 +518,14 @@ func _ask_crystal() -> void:
 	player.player_name = n if n != "" else "Traveller"
 	_clear()
 	_title("Receptionist")
-	_text("%s... got it. Now place your hand on the appraisal crystal. It reads your strength, your mana and the way you've moved and fought so far, and shows how well every class suits you." % player.player_name)
+	_text("%s... got it. Now place your hand on the appraisal crystal. It shows how quickly each of your skills will grow, and wakes the brightest one." % player.player_name)
 	_buttons([["Back", _ask_name, true], ["Touch the crystal", _touch]])
 	_place.call_deferred()
 
 func _touch() -> void:
 	panel.visible = false
 	open = false
-	if not player.guild.has("apt_seed"):               # one roll per character: a re-touch, a re-read or a reload gives the same grades
-		player.guild["apt_seed"] = randi()
-	if player.guild.get("apt", {}).is_empty():           # (an old card that already has its grades keeps them)
-		player.guild["apt"] = Classes.aptitude(int(player.guild.apt_seed), player.guild.get("nudges", {}))     # the goddess's questions (opening.gd)
-	apt = player.guild.apt
+	apt = player.roll_skill_grades()
 	var to: Vector3 = crystal.global_position - player.global_position
 	player.yaw = atan2(-to.x, -to.z)
 	reading = 0.0
@@ -532,75 +536,129 @@ func _touch() -> void:
 func _results() -> void:
 	_clear()
 	_title("Appraisal")
-	_text("The crystal shows your aptitude for every class. Choose freely; an S or A grade adds +2 to that class's main stat.", 17)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
-	box.add_child(row)
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 4)
-	row.add_child(list)
-	for id in Classes.base_ids():
-		var c: Dictionary = Classes.BASE[id]
-		var b := Button.new()
-		b.name = "class_" + id
-		b.text = "%s   %s" % [apt[id], c.name]
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(230, 0)
-		b.add_theme_color_override("font_color", GRADE_COL[apt[id]])
-		b.pressed.connect(func(): _pick(id))
-		b.mouse_entered.connect(func(): _snd("ui_hover", -10.0))
-		list.add_child(b)
-	detail = RichTextLabel.new()
-	detail.bbcode_enabled = true
-	detail.fit_content = true
-	detail.custom_minimum_size = Vector2(470, 330)
-	detail.add_theme_font_size_override("normal_font_size", 17)
-	detail.add_theme_font_size_override("bold_font_size", 19)
-	row.add_child(detail)
-	_buttons([["Choose", func(): _confirm()]])
-	var best := ""
-	for id in Classes.base_ids():                          # start on the best-graded class
-		if best == "" or Classes.GRADES.find(apt[id]) < Classes.GRADES.find(apt[best]):
-			best = id
-	_pick(best)
+	_text("The crystal shows how quickly each skill will grow: the higher the grade, the faster. It wakes the brightest one.", 17)
+	var wake: String = Skills.awaken_pick(apt, int(player.guild.get("apt_seed", 0)))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 40)
+	grid.add_theme_constant_override("v_separation", 8)
+	box.add_child(grid)
+	for id in Skills.ORDER:
+		var woke: bool = id == wake
+		var l := Label.new()
+		l.name = "grade_" + id
+		l.text = "%s   %s%s" % [apt[id], Skills.SKILLS[id].name, "   (awakened)" if woke else ""]
+		l.custom_minimum_size = Vector2(270, 0)
+		l.add_theme_font_size_override("font_size", 20)
+		l.add_theme_color_override("font_color", GRADE_COL[apt[id]])
+		if woke:
+			l.add_theme_color_override("font_outline_color", Color(1.0, 0.84, 0.48, 0.55))
+			l.add_theme_constant_override("outline_size", 6)
+		grid.add_child(l)
+	var w := _text("Skill awakened: %s (grade %s)" % [Skills.SKILLS[wake].name, apt[wake]], 20)
+	w.name = "awakened"
+	w.add_theme_color_override("font_color", Color(1.0, 0.84, 0.48))
+	_buttons([["Receive guild card", _register]])
 	_show()
 
-func _pick(id: String) -> void:
-	picked = id
-	var c: Dictionary = Classes.BASE[id]
-	var g: String = apt[id]
-	var growth := []
-	for k in c.growth:
-		growth.append("+%d %s" % [c.growth[k], k])
-	var br := []
-	for b in c.branches:
-		br.append(Classes.info(b).name)
-	var w := []
-	for k in c.weapons:
-		w.append(str(k).replace("_", " "))
-	detail.text = "[b][color=#%s]%s  ·  grade %s[/color][/b]\n%s.  Main stats: %s\nPer level: %s (plus 3 free points)\nHP ×%.2f   MP ×%.2f   Stamina ×%.2f\nWeapons: %s\nArmour: up to %s\n[color=#ffd47a]%s:[/color] %s\nFirst arts: %s\nUpgrades: %s (class level %d)%s" % [
-		GRADE_COL[g].to_html(false), c.name, g, c.role, ", ".join(c.main), ", ".join(growth), c.hp, c.mp, c.sp, ", ".join(w), c.armour,
-		c.passive.name, c.passive.text, ", ".join(c.arts), " or ".join(br), Classes.ADVANCED_REQ.level,
-		("\n[color=#ffd47a]Grade %s: +2 %s on registering.[/color]" % [g, c.main[0]]) if g == "S" or g == "A" else ""]
-	for b in box.find_children("btn_choose", "Button", true, false):
-		(b as Button).text = "Choose %s" % c.name
-
-func _confirm() -> void:
-	if picked == "":
-		return
-	var c: Dictionary = Classes.BASE[picked]
-	_clear()
-	_title("Receptionist")
-	_text("Register as a %s? You can change class later at any guild, for a fee." % c.name)
-	_buttons([["Back", _results, true], ["Yes, register", _register]])
-	_place.call_deferred()
-
+# the card: no class yet, the crystal's skill wakes a level
 func _register() -> void:
-	var c: Dictionary = Classes.BASE[picked]
-	var g: String = apt.get(picked, "F")
-	player.stats.set_class(picked, g)
-	player.equip_class()                                  # the class's weapons in hand
-	player.give_starter_set()                             # the guild's gift: a cloth or light set matched to the class
+	var id: String = Skills.awaken_pick(apt, int(player.guild.apt_seed))
+	Skills.set_level(player.skills, id, Skills.level(player.skills, id) + 1)
+	player.skill_rev += 1
+	player.guild["name"] = player.player_name
+	player.guild["rank"] = "F"
+	player.guild["points"] = 0
+	player.guild["grade"] = apt[id]
+	player.guild["awakened"] = id
+	player.guild["registered"] = Time.get_date_string_from_system()
+	player.guild["branch"] = "Aldwick"
+	player.system("Skill awakened: %s" % Skills.SKILLS[id].name)
+	player.system("Guild card obtained: Rank F")
+	_snd("levelup", -4.0)
+	receptionist.act("talk")
+	_card("Congratulations, %s, you're an adventurer now! Rank F to start: take quests, earn points and you'll climb. When you are level %d and a skill reaches level %d, come back and apply for a class." % [player.player_name, int(Classes.APPLY_REQ.level), int(Classes.APPLY_REQ.skill)])
+
+# ---------- applying for a first class (a registered Adventurer) ----------
+
+func _apply_window() -> void:
+	var lv: int = player.stats.level
+	var miss: String = Skills.apply_refusal(lv, player.skills)
+	_clear()
+	_title("Apply for a class")
+	var say := _text("Which path will you take? Every class you qualify for is open to you." if miss == "" else miss, 18)
+	say.name = "apply_say"
+	if miss != "":
+		say.add_theme_color_override("font_color", Color(1.0, 0.7, 0.6))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	box.add_child(grid)
+	for id in Classes.base_ids():
+		var c: Dictionary = Classes.BASE[id]
+		var card := PanelContainer.new()
+		card.name = "cls_" + id
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.09, 0.14, 0.3, 0.9)
+		sb.border_color = Color(1.0, 0.84, 0.48, 0.5)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(5)
+		sb.set_content_margin_all(8)
+		card.add_theme_stylebox_override("panel", sb)
+		grid.add_child(card)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 1)
+		card.add_child(v)
+		var head := _small(c.name, 19, Color(1.0, 0.84, 0.48), v)
+		if font_head:
+			head.add_theme_font_override("font", font_head)
+		_small(c.role, 15, Color(0.7, 0.86, 1.0), v)
+		_small("Arts: " + ", ".join(c.arts), 15, Color(0.95, 0.96, 1.0), v)
+		for r in Skills.apply_rows(id, lv, player.skills):
+			var rl := _small("%s  %s" % ["[x]" if r.ok else "[ ]", r.text], 14, Color(0.55, 0.9, 0.55) if r.ok else Color(1.0, 0.55, 0.45), v)
+			rl.name = "req_%s_%s" % [r.key, id]
+		var b := Button.new()
+		b.name = "apply_" + id
+		b.text = "Apply"
+		b.add_theme_font_size_override("font_size", 16)
+		b.disabled = not Skills.can_apply(id, lv, player.skills)
+		b.pressed.connect(_ask_apply.bind(id))
+		b.pressed.connect(func(): _snd("ui_confirm", -6.0))
+		v.add_child(b)
+	_buttons([["Back", func(): _card("Here's your card."), true]])
+	_show()
+
+func _small(text: String, size: int, col: Color, parent: Node) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(280, 0)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	parent.add_child(l)
+	return l
+
+func _a(word: String) -> String:
+	return ("an " if "AEIOU".contains(word.substr(0, 1)) else "a ") + word
+
+func _ask_apply(id: String) -> void:
+	var name_: String = Classes.BASE[id].name
+	_clear()
+	asking = id
+	_title("Receptionist")
+	_text("Become %s?" % _a(name_))
+	_buttons([["Back", _apply_window, true], ["Yes, become %s" % _a(name_), _apply.bind(id)]])
+	_show()
+
+# the class is given: grade of its key skill (S/A: +2 main stat), its weapon in hand, its arts announced, a fresh start
+func _apply(id: String) -> void:
+	if not Skills.can_apply(id, player.stats.level, player.skills):
+		return
+	var c: Dictionary = Classes.BASE[id]
+	var g: String = player.skill_grades().get(Skills.key_skill(id), "")
+	player.stats.set_class(id, g)
+	player.equip_class()
 	var learned := 0
 	for ab in player.arts_bar():                           # the system voice announces the class arts
 		if ab[0] != "" and not ab[1].get("todo", false) and not ab[1].get("tree", false):
@@ -608,20 +666,14 @@ func _register() -> void:
 			learned += 1
 	if learned == 0:
 		player.system("%s arts: they will awaken soon" % c.name)
-	player.stats.full()                                   # a fresh start: HP, MP and stamina filled to the new maximums
-	player.guild["name"] = player.player_name
-	player.guild["rank"] = "F"
-	player.guild["points"] = 0
+	player.stats.full()                                   # HP, MP and stamina filled to the new maximums
 	player.guild["grade"] = g
-	player.guild["registered"] = Time.get_date_string_from_system()
-	player.guild["branch"] = "Aldwick"
 	player.system("Class acquired: %s" % c.name)
 	if g == "S" or g == "A":
 		player.system("Aptitude bonus: +2 %s" % c.main[0])
-	player.system("Guild card obtained: Rank F")
 	_snd("levelup", -4.0)
 	receptionist.act("talk")
-	_card("Congratulations, %s, you're an adventurer now! Rank F to start: take quests, earn points and you'll climb. Take this %s gear with you." % [player.player_name, c.name])
+	_card("Congratulations, %s! From today you're %s. Train well." % [player.player_name, _a(c.name)])
 
 # "\nTitles:  Tavern Brawler" when the player has earned any (bully.gd), else nothing
 func _titles_line(gd: Dictionary) -> String:
@@ -656,11 +708,23 @@ func _card(say: String) -> void:
 	var line := []
 	for c in Classes.lineage(st.cls):
 		line.append(Classes.info(c).name)
-	var body := _text("Name:  %s\nClass:  %s (class Lv %d, aptitude %s)\nLine:  %s\nRank:  %s  %s\nLevel:  %d\nGuild points:  %d\nMonsters defeated:  %d\nRegistered:  %s" % [
-		gd.get("name", ""), ci.get("name", ""), st.class_level(), gd.get("grade", "-"), " > ".join(line), gd.rank, RANKS.get(gd.rank, ""), st.level,
+	var cls_text := "%s (class Lv %d, aptitude %s)" % [ci.get("name", ""), st.class_level(), gd.get("grade", "-")]
+	if st.cls == "wanderer":                               # no class yet: what the crystal woke instead of a class aptitude
+		var w := str(gd.get("awakened", ""))
+		cls_text = str(ci.get("name", ""))
+		if Skills.SKILLS.has(w):
+			cls_text += "\nAwakened:  %s (grade %s)" % [Skills.SKILLS[w].name, gd.get("grade", "-")]
+	var line_text := "" if line.is_empty() else "\nLine:  " + " > ".join(line)     # an Adventurer has no class line
+	var body := _text("Name:  %s\nClass:  %s%s\nRank:  %s  %s\nLevel:  %d\nGuild points:  %d\nMonsters defeated:  %d\nRegistered:  %s" % [
+		gd.get("name", ""), cls_text, line_text, gd.rank, RANKS.get(gd.rank, ""), st.level,
 		int(gd.get("points", 0)), int(player.play.kills), gd.get("registered", "")] + _titles_line(gd), 18, v)
 	body.custom_minimum_size = Vector2(440, 0)
-	_buttons([["Close", close]] + ([["Class upgrade", _upgrades]] if Classes.next_classes(st.cls).size() > 0 else []))
+	var more: Array = []
+	if st.cls == "wanderer":
+		more.append(["Apply for a class", _apply_window])
+	elif Classes.next_classes(st.cls).size() > 0:
+		more.append(["Class upgrade", _upgrades])
+	_buttons([["Close", close]] + more)
 	_show()
 
 # ---------- class upgrades (promotion): Swordsman -> Knight or Guardian at class level 15, then the master class at 30 ----------

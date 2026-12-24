@@ -96,7 +96,7 @@ var weapon_model := "sword_2"          # what character.gd puts in the hands (as
 var offhand_model := ""
 var player_name := ""                  # set at the guild registration
 var fog := PackedByteArray()          # the map fog (mapdraw.gd): one byte per 8 m cell, 255 where the player has been; empty until the HUD makes it
-var guild := {}                        # the guild card once registered: name, rank, points, grade, registered, branch; "apt" = crystal grades
+var guild := {}                        # the guild card once registered: name, rank, points, grade, registered, branch; "skill_apt"/"awakened" = the crystal's reading ("apt" = old class grades)
 var ui_lock := false                   # a window (the guild desk) has the controls: no moving, jumping or fighting
 var god := false                       # the debug panel's god mode: no damage, no MP or stamina cost (acts only while Settings.debug is on)
 var outside_spot = null                # inside a building (interior.gd): where to stand when leaving; saves use it
@@ -657,10 +657,27 @@ func add_xp(n: int) -> void:
 
 # ── skills (skills.gd: the data and rules) ──
 
-# the crystal's grade for a skill ("" until e2 reads them), which sets how fast it grows
+# the crystal's grade for a skill ("" before it was read), which sets how fast it grows
 func skill_grade(id: String) -> String:
+	return str(skill_grades().get(id, ""))
+
+# the eight grades: a card from before them gets them from its seed when first needed; a newcomer has none yet
+func skill_grades() -> Dictionary:
 	var g = guild.get("skill_apt", {})
-	return str(g.get(id, "")) if g is Dictionary else ""
+	if g is Dictionary and not g.is_empty():
+		return g
+	return roll_skill_grades() if guild.has("rank") else {}
+
+# one roll per character: the seed stays, so a re-touch, a re-read or a reload gives the same grades
+func roll_skill_grades() -> Dictionary:
+	var g = guild.get("skill_apt", {})
+	if g is Dictionary and not g.is_empty():
+		return g
+	if not guild.has("apt_seed"):
+		guild["apt_seed"] = randi()
+	guild["skill_apt"] = Skills.aptitude(int(guild.apt_seed), guild.get("nudges", {}))      # the goddess's questions (opening.gd)
+	skill_rev += 1
+	return guild.skill_apt
 
 func skill_xp(id: String, n: float) -> void:
 	var up: int = Skills.add_xp(skills, id, n * Skills.rate(skill_grade(id)))

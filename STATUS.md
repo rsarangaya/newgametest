@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.6e2 The crystal and applying for a class: in progress (builder).** Then M4.6c, d.
+**M4.6c Guild, first friends, Relationships: not started.** Next: `/milestone-start M4.6c`, then M4.6d.
 
 ## Most recent approved milestone
 
-M4.6e1 Skills, growth and skill trees (Opus QA approved 2026-12-24 first time, 7895ac1; all suites pass except the known 120 Hz whiptest check).
+M4.6e2 The crystal and applying for a class (Opus QA approved 2026-12-24 first time; all suites pass except the known whiptest pair and stucktest "backstab in the cave, bat", which fails on the base commit too).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -32,6 +32,7 @@ M4.6e1 Skills, growth and skill trees (Opus QA approved 2026-12-24 first time, 7
 - **Opening (M4.6a, 2026-12-23):** Start Game plays the bedroom and the truck, then the goddess void (`opening.gd`, own World3D in a SubViewport, tree paused under it): a cheat menu where every pick fails with a joke, a random cheat skill from `cheats.gd` (Appraisal+, Lucky Star, Second Wind, Beast Affinity, Haggler, Green Thumb, one effect each), three goddess questions nudging the crystal (`guild.nudges` -> `Classes.aptitude`); Esc asks to skip; Load, Import and old saves never play it (openingtest, cheattest, openingshots).
 - **Arrival and status (M4.6b, 2026-12-23):** after the goddess, `arrival.gd` pans over Aldwick (6 s, own Camera3D, player held, HUD off, Esc skips) and the player reacts in 3 lines; 13 townsfolk incl. elves, beastfolk (cat, wolf) and dwarves (`races.gd`, primitive ears/tails/beards on bones); tutorial quest `tut_status` "A New Life" (objective type `flag`, `Quests.flag`, `tutorial` quests off the board and not abandonable, self-completing) with a gold hint banner; the status window has a Skills column (`hud.gd skill_rows`, for M4.6e to extend) with hover tooltips and a Skill page (Back/Esc) (arrivaltest, statuspagetest, arrivalshots).
 - **Skills and trees (M4.6e1, 2026-12-24):** the Wanderer is shown as "Adventurer" (id still `wanderer`); 8 skills grow by use (`skills.gd`: XP curve, grade rates, growth events, trees); 1 skill point per character level; each tree has a root art open to anyone (Blast, Rising Cut, Aimed Shot, Minor Heal, Sneak, Calm Beast, Brace, Palm Strike) and 2 passive nodes; learned tree arts follow the class arts on the bar; the Skills column lists skills, points and "Other skills", each Skill page shows its tree with learn and confirm (skilltest, skillshots).
+- **Crystal and applying (M4.6e2, 2026-12-24):** registration no longer picks a class: the crystal reads a grade for each of the 8 skills (goddess nudges mapped to skills) and awakens the best (level 1, feed "Skill awakened"); the player stays an Adventurer, rank F, no gear; at the desk "Apply for a class" lists the 6 first classes with ticked rows (character level 5, key skill level 3), Apply -> confirm -> class (key skill's grade, S/A +2), weapon, arts, full; grades show on skill rows (applytest, applyshots).
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
 - **Appraisal (2026-12-18):** crystal grades are random per character (`classes.gd aptitude(seed, nudges)`, seed in `guild.apt_seed`), never reroll; no play counters.
 - **Platforms:** web build on GitHub Pages (Compatibility renderer, starts on Medium, or Low on integrated graphics); Windows .exe preset (`build/win/Isekai.exe`, not committed).
@@ -43,7 +44,7 @@ M4.6e1 Skills, growth and skill trees (Opus QA approved 2026-12-24 first time, 7
 - Cave: terrain has a hole at the mouth (world.gd cave_pit/cave_hole, a concave collision patch in level.gd); open state derived from quests (main.gd _sync_cave; a close waits until the player is outside). CAMPS entries: kind, centre, count, then optional floor y (null = ground), gate ("cave" / "den", main.gd `_camp_open`), spawn ring. The feed is held (hidden, timers frozen) while the guild desk is open.
 - Generated contracts: `Quests.GEN` registry rebuilt from recipes in `quests.contracts` / `quests.world` (optional keys with `serial`, `refresh_t`); ids `c_<n>` / `w_<n>`; `Quests.listing()` drives the board, `board()` still returns takeable ids. Bounty and exam monsters spawn from quest state (`main.gd _sync_bounties`, def key `spawn`).
 - M4.5b: objective types `escort` and `clue` (progress int is a bitmask: `Quests.mask`), `Quests.fail`, `Quests.live` (tracker line and mark, not saved); monster `prey` (ambushers), `qkind`, `yield_pays`, `hand`; wanted camps and culprits spawn from quest state (`main.gd _sync_foes`). A new monster kind needs a loot.gd table.
-- Save format version 8 (export/import: `savegame.gd` validate, import_text, backups; savetest is in `--all`); newer keys (`spent`, `respecs`, `quests`, `guild.titles`, `guild.bully`, `cheat`, `cheat_used`, `guild.nudges`, `skills`, `skill_nodes`, `skill_pts`) are optional; a save without `skills` gets `level - 1` skill points and its class's key skill at `2 + class_level / 5`. Skill grades come from `guild.skill_apt` (M4.6e2 sets it; none = rate 1.0). Titles carry no bonus yet.
+- Save format version 8 (export/import: `savegame.gd` validate, import_text, backups; savetest is in `--all`); newer keys (`spent`, `respecs`, `quests`, `guild.titles`, `guild.bully`, `cheat`, `cheat_used`, `guild.nudges`, `skills`, `skill_nodes`, `skill_pts`) are optional; a save without `skills` gets `level - 1` skill points and its class's key skill at `2 + class_level / 5`. Skill grades: `guild.skill_apt` (8 grades, `Skills.aptitude(seed, nudges)` via `Classes.roll_grades`; an old card rolls them from `apt_seed` on first read, `player.skill_grades()`), `guild.awakened` (skill id); old classed cards keep `guild.apt`. Apply rules: `Classes.APPLY_REQ` {level 5, skill 3}, `Skills.apply_rows/can_apply/apply_refusal`. Titles carry no bonus yet.
 
 ## Known bugs and limitations
 
@@ -60,7 +61,9 @@ M4.6e1 Skills, growth and skill trees (Opus QA approved 2026-12-24 first time, 7
 - M4.6a: web build, sounds and comedic timing not checked; the goddess is a townsperson model (folk_baker) with a primitive gown and specks at the cuffs, the dialogue box covers her lower body, the bedroom player sits off the chair back, the "Esc: skip" label looks double-outlined (visual polish); the nudges are class ids until M4.6e maps them to skills; smith upgrades are not haggled; Second Wind gives no i-frames; the status window still says Wanderer (M4.6e).
 - M4.6b: web build, the pan's feel and how the races read in play not checked; race art is rough (flat dwarf beard, slab-like wolf tail, big pinkish elf ears: visual polish); at 720p the quest tracker's lines run under the status window; arrivalshots tooltip_1080 is captured before the tooltip shows; the status window repeats the cheat and passive lines above the Skills list (cheattest reads them); the feed is now held while the status window is open; distant townsfolk are posed every 2nd/4th frame (not judged by eye); Import/old-save "no arrival" has no test of its own (load path never calls `arrived()`).
 - M4.6e1: web build and skill pacing not hand-played; Sneak only scales monster sight (there was no stealth mechanic), plain crouching only grows Stealth; Beast Heal and Barrier grow Faith, Ki Blast grows Magic; the 16 passive node numbers are first guesses; the hotbar and status window rebuild on every skill XP event (`skill_rev`), not only on learning (perf within noise); a tree node's tooltip covers the rows above it; tree-art order on the bar is fixed (Phase 5); tiertest "weapon arts have no tier" fails since the Tamer arts got tiers (not in `--all`).
-- Flaky test (passes on rerun): stucktest "backstab pack at (174.69, -31.36), 5 m" (once, 2026-12-23).
+- Flaky test (passes on rerun): stucktest "backstab pack at (174.69, -31.36), 5 m" (once, 2026-12-23); smithtest "Aldwick Goods has three tabs and no Upgrade" + "arrow keys cycle its tabs" (once, 2026-12-24).
+- stucktest "backstab in the cave, bat at 205, -24" fails every run since 2026-12-24 (also on the base commit c820e57: the player is airborne after the backstab in the cave). Not caused by M4.6e2; look at the cause.
+- M4.6e2: web build, sounds and level-5/skill-3 pacing not hand-played; applying as Tamer (partner) not exercised; the apply window covers the bottom-left player frame, onlooker bubbles show around the appraisal panel (polish); the player frame showed HP 138 / 137 right after applying (status 137 / 137, HUD rounding); the reading's grades already set XP rates if the player presses Esc before taking the card.
 - M4.5ub: F7 not tried in the web build (browsers use F7 for caret browsing; rebindable); drop-downs and number boxes not clicked or typed in by real input; god mode costs no stamina but a dodge or attack still needs stamina on the bar to start; the item list reaches the bottom edge at 1080p (it scrolls).
 - whiptest fails two checks when the screen runs at 120 Hz (lash pull 1.9 m, whip 93% of the dagger) and passes with `--max-fps 60`: attack timing depends slightly on frame rate. Give tools/test.sh `--max-fps 60` for it, and look at the cause.
 - The class trial yeti needs about 42 blows from an archer, acolyte, thief or tamer of level 15 who spent no stat points (4 to 7 with points spent).
@@ -82,7 +85,7 @@ M4.6e1 Skills, growth and skill trees (Opus QA approved 2026-12-24 first time, 7
 
 ## Outstanding tasks
 
-1. M4.6e2, then c, d (the opening and tutorial).
+1. M4.6c, then d (the opening and tutorial).
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

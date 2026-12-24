@@ -3,6 +3,11 @@ extends RefCounted
 # bonus, and a small tree each. Pure data and rules on plain dictionaries: player.gd holds `skills` {id: {lv, xp}}, `skill_nodes`
 # [node ids] and `skill_pts`. `xp` is the total ever earned (XP_AT is cumulative).
 
+const Classes := preload("res://scripts/classes.gd")
+
+# the goddess's nudges are class ids (opening.gd): the skill each one moves (defence and martial get none)
+const NUDGE := {"swordsman": "sword", "mage": "magic", "archer": "archery", "acolyte": "faith", "thief": "stealth", "tamer": "taming"}
+
 const MAX_LV := 10
 const XP_AT := [0, 10, 35, 75, 140, 230]       # total XP to reach level n; XP_STEP more for each level after the last one listed
 const XP_STEP := 120
@@ -90,6 +95,25 @@ const CAST_EVENT := {"heal": "holy", "barrier": "holy", "holy_smite": "holy", "m
 static func rate(grade: String) -> float:
 	return float(GRADE_RATE.get(grade, 1.0))
 
+# ---- the crystal (e2): a grade S..F per skill from the character's seed, the same odds as the classes; it never rerolls ----
+
+static func aptitude(seed: int, nudges := {}) -> Dictionary:
+	var by_skill := {}
+	for c in nudges:
+		if NUDGE.has(c):
+			by_skill[NUDGE[c]] = nudges[c]
+	return Classes.roll_grades(seed, ORDER, by_skill)
+
+# the skill the crystal awakens: the best grade, ties picked by the seed (a reload awakens the same one)
+static func awaken_pick(grades: Dictionary, seed: int) -> String:
+	var top := 99
+	for id in ORDER:
+		top = mini(top, Classes.GRADES.find(str(grades.get(id, "F"))))
+	var tied: Array = ORDER.filter(func(id): return Classes.GRADES.find(str(grades.get(id, "F"))) == top)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	return str(tied[rng.randi() % tied.size()])
+
 static func xp_at(n: int) -> int:
 	var last := XP_AT.size() - 1
 	return int(XP_AT[n]) if n <= last else int(XP_AT[last]) + (n - last) * XP_STEP
@@ -152,6 +176,37 @@ static func key_skill(cls: String) -> String:
 		if str(SKILLS[id].cls) == cls:
 			return id
 	return ""
+
+# ---- applying for a class: the guild's requirements (classes.gd APPLY_REQ) ----
+
+static func apply_rows(cls: String, char_level: int, skills: Dictionary) -> Array:
+	var sk := key_skill(cls)
+	var need_lv := int(Classes.APPLY_REQ.level)
+	var need_sk := int(Classes.APPLY_REQ.skill)
+	return [
+		{"key": "level", "ok": char_level >= need_lv, "text": "Character level %d (you are %d)" % [need_lv, char_level]},
+		{"key": "skill", "ok": level(skills, sk) >= need_sk, "text": "%s level %d (you are %d)" % [SKILLS[sk].name, need_sk, level(skills, sk)]},
+	]
+
+static func can_apply(cls: String, char_level: int, skills: Dictionary) -> bool:
+	return apply_rows(cls, char_level, skills).all(func(r): return r.ok)
+
+# "" when some class is open, else what is missing in one sentence
+static func apply_refusal(char_level: int, skills: Dictionary) -> String:
+	for c in Classes.base_ids():
+		if can_apply(c, char_level, skills):
+			return ""
+	var need_lv := int(Classes.APPLY_REQ.level)
+	var need_sk := int(Classes.APPLY_REQ.skill)
+	var has_skill: bool = Classes.base_ids().any(func(c): return level(skills, key_skill(c)) >= need_sk)
+	var parts: Array = []
+	if char_level < need_lv:
+		parts.append("to be level %d (you are %d)" % [need_lv, char_level])
+	if not has_skill:
+		parts.append("one of your skills at level %d for its class" % need_sk)
+	if char_level < need_lv:
+		return "You need " + ", and ".join(parts) + "."
+	return "You need " + str(parts[0]) + "."
 
 # saved data: unknown ids drop, numbers are clamped
 static func clean_skills(d) -> Dictionary:

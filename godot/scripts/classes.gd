@@ -10,7 +10,7 @@ const Quests := preload("res://scripts/quests.gd")
 # passive:   id (stats.gd implements the stat ones), name, text
 # arts:      the class's three arts; branches: what it can be promoted to; starter: the gear it carries; from: the class before
 #
-# The tree (after Ragnarok Online's jobs, PLANS.md "Classes"): Wanderer -> one of six first classes at registration -> at class
+# The tree (after Ragnarok Online's jobs, PLANS.md "Classes"): Wanderer -> one of six first classes applied for at the guild (APPLY_REQ) -> at class
 # level 15 one of two upgrades (Swordsman -> Knight or Guardian, Acolyte -> Priest or Monk...) -> at class level 30 its master
 # class. A promoted class keeps the arts and passives of the classes before it (hotbar 3 -> 6 -> 9).
 # apt:       how the appraisal crystal scores aptitude: stat weights and play counters (see aptitude())
@@ -25,7 +25,7 @@ const BASE := {
 		"hp": 1.0, "mp": 1.0, "sp": 1.0, "weapons": [], "armour": "heavy",
 		"passive": {"id": "", "name": "-", "text": "Any weapon at reduced power, no class arts. Apply for a class at the guild from level 5."},
 		"arts": [], "branches": [], "starter": {"weapon": "sword"}},
-	# ---- tier 1: the six first classes (chosen at registration) ----
+	# ---- tier 1: the six first classes (applied for at the guild) ----
 	"swordsman": {"name": "Swordsman", "tier": 1, "role": "Melee fighter", "main": ["STR", "VIT"], "growth": {"STR": 2, "VIT": 1},
 		"hp": 1.25, "mp": 0.6, "sp": 1.1, "weapons": ["sword", "greatsword", "axe", "battleaxe", "spear", "shield"], "armour": "heavy",
 		"passive": {"id": "battle_spirit", "name": "Battle Spirit", "text": "Damage rises as HP falls (up to +30%)."},
@@ -242,6 +242,9 @@ static func unmet_requirement(id: String, class_level: int, rank: String, quests
 					return "First pass the class trial on the board."
 	return ""
 
+# what the guild asks before it gives a first class: the character level and the class's key skill (skills.gd)
+const APPLY_REQ := {"level": 5, "skill": 3}
+
 static func base_ids() -> Array:
 	var a := []
 	for id in BASE:
@@ -258,10 +261,14 @@ static func heavier(a: String, b: String) -> bool:
 const APT_ODDS := [3, 14, 22, 25, 18, 11, 7]
 
 static func aptitude(seed: int, nudges := {}) -> Dictionary:
+	return roll_grades(seed, base_ids(), nudges)
+
+# the same roll over any list of ids (skills.gd reads the eight skills with it)
+static func roll_grades(seed: int, ids: Array, nudges := {}) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var idx := {}
-	for id in base_ids():
+	for id in ids:
 		var r := rng.randi_range(1, 100)
 		var g := 0
 		while g < APT_ODDS.size() - 1 and r > APT_ODDS[g]:

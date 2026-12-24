@@ -1909,11 +1909,14 @@ func _skill_row(pl, id: String) -> Dictionary:
 	var sk: Dictionary = Skills.SKILLS[id]
 	var lv := Skills.level(pl.skills, id)
 	var next := "top level" if lv >= Skills.MAX_LV else "%d / %d XP to Lv %d" % [int(Skills.xp(pl.skills, id)), Skills.xp_at(lv + 1), lv + 1]
-	return {"id": "sk_" + id, "name": sk.name, "kind": "Skill  ·  Lv %d" % lv, "skill": id,
+	var g: String = pl.skill_grade(id)                        # the crystal's grade, once read: how fast it grows
+	var rate_text := ("
+Grade %s: XP x%s" % [g, ("%.2f" % Skills.rate(g)).trim_suffix("0")]) if g != "" else ""
+	return {"id": "sk_" + id, "name": sk.name, "kind": "Skill  ·  Lv %d" % lv + ("  ·  " + g if g != "" else ""), "skill": id,
 		"short": "%s
 Level %d (%s)
 Bonus: %s
-Grows: %s" % [sk.desc, lv, next, Skills.bonus_text(pl.skills, id), sk.grows],
+Grows: %s%s" % [sk.desc, lv, next, Skills.bonus_text(pl.skills, id), sk.grows, rate_text],
 		"lines": [sk.desc, "Level %d  ·  %s" % [lv, next], "Bonus: %s" % Skills.bonus_text(pl.skills, id), "Grows: %s" % sk.grows]}
 
 # opens a skill's page ("" = back to the list)
@@ -2047,9 +2050,11 @@ func _update_skills() -> void:
 # "Lv 3   40 XP to go"
 func _skill_short(id: String) -> String:
 	var lv := Skills.level(player.skills, id)
+	var g: String = player.skill_grade(id)
+	var gt := "  ·  " + g if g != "" else ""
 	if lv >= Skills.MAX_LV:
-		return "Lv %d (max)" % lv
-	return "Lv %d   %d XP to go" % [lv, maxi(ceili(Skills.xp_at(lv + 1) - Skills.xp(player.skills, id)), 0)]
+		return "Lv %d%s (max)" % [lv, gt]
+	return "Lv %d%s   %d XP to go" % [lv, gt, maxi(ceili(Skills.xp_at(lv + 1) - Skills.xp(player.skills, id)), 0)]
 
 func _list_button(text: String, id: String, tip_row: Dictionary, parent: Node = null) -> Button:
 	var b := _skill_button(text, parent if parent != null else skill_list)

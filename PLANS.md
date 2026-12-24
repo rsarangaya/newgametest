@@ -395,7 +395,7 @@ Acceptance criteria:
 Regression risks: the landing order in openingtest/menutest; Esc routing while the arrival owns it (menu.gd pause, hud window keys); the rig camera not current after a skip; `listing`/`board` and contracttest counts if the tutorial quest leaks; questtest's quest counts; the status window's size at 720p; NPC count and draw calls; tests that open the status window by key.
 Unverified until play-test: how the races read from the game camera, the pan's feel.
 
-### M4.6e Skills and applying for a class (owner 2026-12-18)
+### M4.6e Skills and applying for a class (owner 2026-12-18): done 2026-12-24 (e1, e2)
 
 Design: DESIGN.md "Classes": "Skills, the crystal and applying for a class". Adventurer start (Wanderer renamed); skills (Swordsmanship, Archery, Magic, Faith, Stealth, Beast Taming, Defence, Martial Arts) with levels that grow by use; the crystal awakens one skill from per-skill grades; class application at the receptionist from **character level 5** (owner 2026-12-23; replaces "three beginner jobs") with the key skill at level 3; the skills on the status window and Skill page; **skill trees** with skill points (1 per character level), roots open to anyone for 1 point (Magic: Blast, usable with any weapon, so an Adventurer can grow Magic and apply to be a Mage), and two or three nodes per skill (full trees in Phase 5). Criteria include: a new Adventurer with a dagger learns Blast, casts it until Magic level 3, reaches level 5 and becomes a Mage; below level 5 the receptionist says what is missing, played with real keys in a test. Build this before M4.6c/d, which use it (order: a, b, e, c, d). Old saves keep their class. Split if too big (skills data and growth, then the crystal and application).
 
@@ -426,7 +426,7 @@ Acceptance criteria:
 7. `statuspagetest`, `arrivaltest`, `artstest`, `classtest`, `savetest`, `debugtest` and `--quick` pass; the full set has no new failures. perfprobe in a fight within noise (growth hooks only add counters).
 Regression risks: arts_bar/hotbar slot numbers for classes (artstest, hudtest), the class-weapon check skipping tree arts only, Magic tier code paths assuming a class spell, `skill_rows` order (statuspagetest), level-up feed text (tests that grep it), savetest fuzz, tests that build a player without the new keys, XP on monsters' hits (only the player's actions grow skills; the partner's do not).
 
-#### M4.6e2 The crystal and applying for a class
+#### M4.6e2 The crystal and applying for a class: done 2026-12-24, approved
 
 Size: Milestone (registration rework, a new receptionist flow; about 6 files). VERSION stays 8.
 Files: `classes.gd` (per-skill aptitude), `skills.gd` (class<->skill map, the nudge map), `guild.gd` (crystal reads skills and awakens one; no class at registration; "Apply for a class"), `hud.gd` (grades on the skill rows/page), `savegame.gd` (`guild.skill_apt`), `debugview.gd` (if needed), `guildtest.gd`, `openingtest.gd` (register path), new `tests/applytest.gd`, `tests/applyshots.gd`; `tools/test.sh` adds applytest to `--all`.

@@ -145,10 +145,18 @@ func register() -> void:
 	await click_in(g.panel, "Continue")
 	await click_in(g.panel, "Touch the crystal")
 	await wait(6.5)
-	await click_in(g.panel, "class_swordsman")
-	await click_in(g.panel, "Choose Swordsman")
-	await click_in(g.panel, "Yes, register")
-	check(g.registered() and p.stats.cls == "swordsman", "registered as a Swordsman")
+	await click_in(g.panel, "Receive guild card")
+	check(g.registered() and p.stats.cls == "wanderer", "registered, still an Adventurer")
+	await click_in(g.panel, "Close")
+	var dbg: Control = hud.debugview                    # the level and the skill the guild asks, without the grind
+	dbg.act_level(5)
+	dbg.act_skill("sword", 3)
+	await tap(KEY_E)
+	await wait(0.4)
+	await click_in(g.panel, "Apply for a class")
+	await click_in(g.panel, "apply_swordsman")
+	await click_in(g.panel, "Yes, become a Swordsman")
+	check(p.stats.cls == "swordsman", "applied: a Swordsman")
 	await click_in(g.panel, "Close")
 
 func pick_herbs(n: int) -> void:

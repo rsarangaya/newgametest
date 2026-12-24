@@ -345,7 +345,7 @@ static func _all_numbers(d: Dictionary) -> bool:
 
 # the card: the keys the game reads (guild.gd, quests.gd, bully.gd, hud.gd)
 static func _guild_ok(g: Dictionary) -> bool:
-	for k in ["name", "rank", "grade", "registered", "branch", "bully"]:
+	for k in ["name", "rank", "grade", "registered", "branch", "bully", "awakened"]:
 		if g.has(k) and not (g[k] is String):
 			return false
 	for k in ["points", "apt_seed"]:
@@ -353,12 +353,13 @@ static func _guild_ok(g: Dictionary) -> bool:
 			return false
 	if g.has("nudges") and not (g.nudges is Dictionary and _all_numbers(g.nudges)):
 		return false
-	if g.has("apt"):
-		if not (g.apt is Dictionary):
-			return false
-		for v in g.apt.values():
-			if not (v is String):
+	for k in ["apt", "skill_apt"]:
+		if g.has(k):
+			if not (g[k] is Dictionary):
 				return false
+			for v in g[k].values():
+				if not (v is String):
+					return false
 	if g.has("titles"):
 		if not (g.titles is Array):
 			return false
