@@ -403,7 +403,7 @@ func quest_part() -> void:
 			two.append(str(id))
 			add_quest(str(id))
 	await tap(KEY_F7)
-	check(dv.quest_ob.item_count == 2, "the panel lists the active quests")
+	check(p.quests.active.size() >= 2 and dv.quest_ob.item_count == p.quests.active.size(), "the panel lists the active quests (%d of %d)" % [dv.quest_ob.item_count, p.quests.active.size()])       # finishing tut_status above accepts its follow-up
 	var done0: int = Quests.times_done(p.quests, two[1])
 	dv.act_fail(two[1])
 	check(not Quests.is_active(p.quests, two[1]) and Quests.times_done(p.quests, two[1]) == done0 and Quests.is_active(p.quests, two[0]), "one fails, the other stays")

@@ -79,7 +79,8 @@ func _run() -> void:
 		var r: Dictionary = I.rooms[b.id]
 		var who = null
 		for s in r.people:
-			if s.title != "" and s.path.is_empty():
+			# someone standing alone: of two side by side (the guild's arguers) the nearer one answers
+			if s.title != "" and s.path.is_empty() and not r.people.any(func(o): return o != s and o.title != "" and o.global_position.distance_to(s.global_position) < 2.0) and not (b.id == "guild" and s.global_position.distance_to(main.guild_node.board_spot) < 2.5):
 				who = s
 				break
 		if who:

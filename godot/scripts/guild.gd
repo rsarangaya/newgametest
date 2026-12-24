@@ -22,6 +22,8 @@ const LINES := {
 const RANKS := {"F": "Novice", "E": "Apprentice", "D": "Journeyman", "C": "Veteran", "B": "Elite", "A": "Hero-class", "S": "Legend"}
 
 const Standee := preload("res://scripts/standee.gd")
+const Veteran := preload("res://scripts/veteran.gd")
+const Relations := preload("res://scripts/relations.gd")
 const Quests := preload("res://scripts/quests.gd")
 
 var player: Node3D
@@ -38,6 +40,10 @@ var board_spot := Vector3.ZERO    # where the player stands at the quest board
 var qb_pos := Vector3.ZERO        # the board itself
 var receptionist: Standee
 var onlookers: Array = []
+var shapes := {}                  # Standee -> its collider (veteran.gd turns Garrick's off while he walks)
+var veteran: Node                 # Garrick's scene (veteran.gd)
+var beside: Array = []            # people standing by the board (hall.gd): nearer one of them, E talks instead
+var marker: MeshInstance3D        # the gold pointer over the desk while the tutorial says "register"
 var crystal: Node3D
 var crystal_mat: StandardMaterial3D
 var crystal_light: OmniLight3D
@@ -154,7 +160,13 @@ func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font, at: Vector3, toward
 	for d in [["folk_hunter", _o(17.4) + side * 4.6], ["folk_ranger", _o(18.6) - side * 1.9 + out * -1.6]]:   # only two: each VRoid character costs ~60 draw calls
 		onlookers.append(_person(d[0], d[1], cp, body))
 	onlookers[0].loop_clip = "Idle_FoldArms"                   # the veteran watches with arms folded (UAL2)
+	_build_marker()
 	_build_ui()
+	veteran = Veteran.new()
+	add_child(veteran)
+	veteran.setup(self, theme_.default_font if theme_ and theme_.default_font else font_head, font_head)
+	veteran.shape = shapes[onlookers[0]]
+	veteran.door = Vector3(0, 0, -5.8)
 
 # a point `d` along the old outdoor layout (metres from the fountain, the wall behind the counter at 21.5), now measured from the anchor
 func _o(d: float) -> Vector3:
@@ -171,7 +183,34 @@ func _person(model: String, at: Vector3, look: Vector3, body: StaticBody3D) -> S
 	cs.shape = cap
 	cs.position = at + Vector3.UP * 0.88
 	body.add_child(cs)
+	shapes[s] = cs
 	return s
+
+# two unshaded cones, no light: it hangs and bobs over the receptionist
+func _build_marker() -> void:
+	marker = MeshInstance3D.new()
+	var m := CylinderMesh.new()
+	m.top_radius = 0.22
+	m.bottom_radius = 0.0
+	m.height = 0.4
+	m.radial_segments = 4
+	m.rings = 1
+	marker.mesh = m
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.8, 0.2)
+	marker.material_override = mat
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	marker.position = _o(20.2) + Vector3.UP * 2.55
+	marker.visible = false
+	add_child(marker)
+
+# Garrick's scene holds the player (pause and window keys wait)
+func scene_on() -> bool:
+	return veteran != null and veteran.scene_on()
+
+func talking() -> bool:
+	return veteran != null and veteran.talking()
 
 func _mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -235,6 +274,13 @@ func _process(dt: float) -> void:
 	if player == null:
 		return
 	t += dt
+	if Quests.tutorial_step(player.quests) == "guild_enter" and is_visible_in_tree():      # the quest came while already inside
+		Quests.flag(player, "guild_enter")
+	marker.visible = Quests.tutorial_step(player.quests) == "register"
+	if marker.visible:
+		marker.position.y = anchor.y + 2.55 + sin(t * 3.0) * 0.1
+		marker.rotation.y = t * 1.5
+	veteran.step(dt)
 	# the crystal turns and breathes; while reading it brightens and cycles colours, then settles on the best grade's colour
 	crystal.rotation.y += dt * (0.6 + 4.0 * clampf(reading, 0.0, 3.0) / 3.0 * (1.0 if reading >= 0.0 else 0.0))
 	crystal.position.y = anchor.y + 1.55 + sin(t * 1.6) * 0.03
@@ -262,6 +308,8 @@ func _process(dt: float) -> void:
 	# the prompt, and E to talk
 	var near := _near()
 	var at_board := _at_board() and not near_desk_closer()
+	if scene_on():
+		return
 	if hud:
 		if near and not at_board and not open and reading < 0.0:
 			hud.offer("%s  %s" % [_key("interact"), "Guild card" if registered() else "Talk to the receptionist"])
@@ -287,7 +335,11 @@ func _process(dt: float) -> void:
 # at the quest board (and not nearer the desk)
 func _at_board() -> bool:
 	var p: Vector3 = player.global_position
-	return Vector2(p.x - board_spot.x, p.z - board_spot.z).length() < 1.9 and absf(p.y - board_spot.y) < 3.0
+	var d := Vector2(p.x - board_spot.x, p.z - board_spot.z).length()
+	for s in beside:
+		if Vector2(p.x - s.global_position.x, p.z - s.global_position.z).length() < d:
+			return false
+	return d < 1.9 and absf(p.y - board_spot.y) < 3.0
 
 func near_desk_closer() -> bool:
 	var p: Vector3 = player.global_position
@@ -456,7 +508,7 @@ func talk() -> void:
 		return
 	_clear()
 	_title("Receptionist")
-	_text("Welcome to the Adventurer's Guild, Aldwick branch! You're new here, aren't you? Registration is free for newcomers: you get a guild card, and the appraisal crystal will read your gift for each skill. A class can be applied for once you reach level %d.\n\nShall we make you an adventurer?" % int(Classes.APPLY_REQ.level))
+	_text("Welcome to the Adventurer's Guild, Aldwick branch! I'm Elise. You're new here, aren't you? Registration is free for newcomers: you get a guild card, and the appraisal crystal will read your gift for each skill. A class can be applied for once you reach level %d.\n\nShall we make you an adventurer?" % int(Classes.APPLY_REQ.level))
 	_buttons([["Maybe later", close, true], ["Register", _ask_name]])
 	_show()
 
@@ -575,6 +627,8 @@ func _register() -> void:
 	player.guild["branch"] = "Aldwick"
 	player.system("Skill awakened: %s" % Skills.SKILLS[id].name)
 	player.system("Guild card obtained: Rank F")
+	Relations.meet(player, "elise", "registered", 1)
+	Quests.flag(player, "register")
 	_snd("levelup", -4.0)
 	receptionist.act("talk")
 	_card("Congratulations, %s, you're an adventurer now! Rank F to start: take quests, earn points and you'll climb. When you are level %d and a skill reaches level %d, come back and apply for a class." % [player.player_name, int(Classes.APPLY_REQ.level), int(Classes.APPLY_REQ.skill)])

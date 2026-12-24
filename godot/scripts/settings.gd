@@ -12,7 +12,7 @@ const ACTIONS := [
 	["interact", "Talk / use", KEY_E], ["art1", "Art 1", KEY_1], ["art2", "Art 2", KEY_2], ["art3", "Art 3", KEY_3],
 	["art4", "Art 4", KEY_4], ["art5", "Art 5", KEY_5], ["art6", "Art 6", KEY_6], ["art7", "Art 7", KEY_7], ["art8", "Art 8", KEY_8], ["art9", "Art 9", KEY_9],
 	["respawn", "Respawn", KEY_F9], ["map", "Map", KEY_M], ["bag", "Bag and Item Box", KEY_I], ["quick", "Quick-use item", KEY_H], ["quests", "Quest log", KEY_J],
-	["debug", "Debug panel", KEY_F7],
+	["friends", "Relationships", KEY_K], ["debug", "Debug panel", KEY_F7],
 ]
 const QUALITY := ["Low", "Medium", "High"]
 
@@ -58,6 +58,7 @@ static func load_file() -> void:
 	_migrate_free(cf, "quick", [KEY_Y, KEY_T, KEY_J, KEY_U, KEY_X, KEY_Z])
 	_migrate_free(cf, "quests", [KEY_O, KEY_U, KEY_N, KEY_K, KEY_L, KEY_P])
 	_migrate_free(cf, "debug", [KEY_F6, KEY_F10, KEY_F4, KEY_F3])
+	_migrate_free(cf, "friends", [KEY_O, KEY_U, KEY_N, KEY_L, KEY_P, KEY_Y, KEY_Z])
 	debug = bool(cf.get_value("game", "debug", false))
 	sens = float(cf.get_value("controls", "sens", sens))
 	master = float(cf.get_value("sound", "master", master))

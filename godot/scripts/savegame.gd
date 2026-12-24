@@ -10,6 +10,7 @@ const Items := preload("res://scripts/items.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const Stats := preload("res://scripts/stats.gd")
 const Quests := preload("res://scripts/quests.gd")
+const Relations := preload("res://scripts/relations.gd")
 const Cheats := preload("res://scripts/cheats.gd")
 const Skills := preload("res://scripts/skills.gd")
 
@@ -42,7 +43,7 @@ static func save(player) -> bool:
 		"name": player.player_name, "guild": player.guild, "fog": MapDraw.fog_pack(player.fog),
 		"bag": player.inv.to_dict(), "quick": player.quick, "equip": player.eq.to_dict(),
 		"partner": player.partner_snapshot(), "quests": player.quests,
-		"cheat": player.cheat, "cheat_used": player.cheat_used,
+		"cheat": player.cheat, "cheat_used": player.cheat_used, "relations": player.relations,
 		"skills": player.skills, "skill_nodes": player.skill_nodes, "skill_pts": player.skill_pts,
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
@@ -121,6 +122,7 @@ static func load_into(player) -> bool:
 	if player.guild.has("rank") and not player.guild.has("points"):
 		player.guild["points"] = 0                                    # the guild points came with the quests: an older card has none
 	player.quests = Quests.sanitize(d.get("quests", null))             # an older save has no quests
+	player.relations = Relations.sanitize(d.relations) if d.has("relations") else Relations.derive(player.guild)
 	player.quest_rev += 1
 	var p: Array = d.get("pos", [])
 	if p.size() == 3:
@@ -150,6 +152,7 @@ static func load_into(player) -> bool:
 	player.partner = null
 	player.partner_data = pd if pd is Dictionary and Tamer.data_ok(pd) else {}
 	player.partner_sync()
+	Quests.grant_guild_step(player)                                 # a save from before the guild step, unregistered (M4.6c)
 	return true
 
 # ---------- export and import (M4.5ua): the save on disk as a JSON file the player can keep ----------
@@ -329,7 +332,19 @@ static func _check(d: Dictionary, ver: int) -> String:
 	var q = d.get("quests", null)
 	if q != null and not _quests_ok(q):
 		return "quests"
+	if d.has("relations") and not _relations_ok(d.relations):
+		return "relations"
 	return ""
+
+static func _relations_ok(r) -> bool:
+	if not (r is Dictionary):
+		return false
+	for e in r.values():
+		if not (e is Dictionary and _whole_number(e.get("aff", 0)) and int(e.get("aff", 0)) >= -1 and int(e.get("aff", 0)) <= 3):
+			return false
+		if not (e.get("met", "") is String and e.get("note", "") is String and _number(e.get("n", 0))):
+			return false
+	return true
 
 static func _number(v) -> bool:
 	return (v is float or v is int) and is_finite(v)

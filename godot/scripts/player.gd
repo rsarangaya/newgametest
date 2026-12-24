@@ -116,6 +116,7 @@ var sneak_acc := 0.0
 var brace_t := 0.0                     # Brace
 var calm_target: Node3D = null         # Calm Beast: who the cast is on
 var quests := Quests.blank()           # the quest log (quests.gd); saved
+var relations := {}                    # the people met (relations.gd: id -> affinity, how met, note); saved
 var quest_rev := 0                     # counts changes to it (the HUD tracker and the quest window redraw on it)
 var quest_t := 0.0                     # seconds to the next check of the places and the bag
 var eq := Equipment.new()              # what is worn (equipment.gd); saved. refresh_gear() turns it into stats and the models in the hands

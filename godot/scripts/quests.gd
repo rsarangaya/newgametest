@@ -73,6 +73,15 @@ static var DEFS := {                                # a var, not a const, so a t
 		"objectives": [{"type": "flag", "key": "status_open", "text": "Open your Status window"},
 			{"type": "flag", "key": "cheat_page", "text": "Inspect your cheat skill"},
 			{"type": "flag", "key": "status_closed", "text": "Close the Status window"}],
+		"next": "tut_guild",
+		"reward": {"gold": 0, "xp": 10, "points": 0, "items": []}},
+	# M4.6c: the second step, given when the first is done. "at" points the map at the guild door while that flag step is open; "have": the step
+	# is done already when the player's card has that key (registered before the quest came)
+	"tut_guild": {"title": "The Adventurer's Guild", "giver": "Yourself", "rank": "F", "repeatable": false, "tutorial": true,
+		"desc": "A card from the guild in Aldwick would make this world a little less strange. Go there and register.",
+		"objectives": [{"type": "flag", "key": "guild_enter", "text": "Go to the Adventurer's Guild", "at": Vector2(0.0, -15.9)},
+			{"type": "flag", "key": "register", "text": "Register at the reception desk", "have": "rank"},
+			{"type": "flag", "key": "veteran", "text": "Meet the veteran"}],
 		"reward": {"gold": 0, "xp": 10, "points": 0, "items": []}},
 }
 static var GEN := {}                                # the generated contracts' defs (id -> def), from the recipes in the player's quests
@@ -291,7 +300,7 @@ static func target(q: Dictionary) -> Variant:
 			return live[id].mark
 		var os := objectives(id)
 		for i in os.size():
-			if str(os[i].type) == "reach" and progress(q, id, i) < 1:
+			if (str(os[i].type) == "reach" and progress(q, id, i) < 1) or (os[i].has("at") and _open_flag(q, id) == i):
 				return os[i].at
 		if def(id).has("mark") and not ready(q, id):
 			return def(id).mark
@@ -343,13 +352,18 @@ static func accept(pl, id: String) -> String:
 		return why
 	var p: Array = []
 	for o in objectives(id):
-		p.append(0)
+		p.append(1 if o.has("have") and pl.guild.has(o.have) else 0)
 	# a new quest is tracked unless the tracker is already full
 	pl.quests.active[id] = {"progress": p, "track": track_count(pl.quests) < TRACK_MAX}
 	_changed(pl)
 	pl.system("Quest accepted: %s" % title(id))
 	check_bag(pl, true)
 	return ""
+
+# a save that finished the first tutorial quest before the second existed, and is not registered or classed, gets it now
+static func grant_guild_step(pl) -> void:
+	if str(pl.stats.cls) == "wanderer" and not pl.guild.has("rank") and times_done(pl.quests, "tut_status") > 0:
+		accept(pl, "tut_guild")
 
 static func abandon(pl, id: String) -> bool:
 	if not is_active(pl.quests, id) or is_tutorial(id):
@@ -559,6 +573,9 @@ static func complete(pl, id: String) -> Dictionary:
 	pl.system("Quest complete: %s  (%s)" % [title(id), reward_text(id, pts)])
 	if int(rw.get("xp", 0)) > 0:
 		pl.add_xp(int(rw.xp))
+	var next := str(def(id).get("next", ""))                   # a story quest may hand over to the next one
+	if next != "":
+		accept(pl, next)
 	return {"ok": true, "msg": reward_text(id, pts)}
 
 # ---------- the live board (M4.5a) ----------

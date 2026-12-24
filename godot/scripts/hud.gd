@@ -22,6 +22,7 @@ const ChurchView := preload("res://scripts/churchview.gd")
 const QuestView := preload("res://scripts/questview.gd")
 const BoardView := preload("res://scripts/boardview.gd")
 const DebugView := preload("res://scripts/debugview.gd")
+const FriendView := preload("res://scripts/friendview.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Skills := preload("res://scripts/skills.gd")
 const Arts := preload("res://scripts/arts.gd")
@@ -147,6 +148,8 @@ var prompt_next := ""                    # offered this frame by guild.gd / inte
 var chain_lbl: Label                      # "7 HITS": blows landed in a row
 var hurt_vig: TextureRect               # red at the screen edges when hit (and a slow pulse at low health)
 var chain_last := 0
+var friendview: Control                   # the Relationships window (K: friendview.gd)
+var friends_open := false
 var modal = null                          # a window that has the mouse (guild.gd), besides the status window
 var feed: VBoxContainer                   # system messages: blue isekai text boxes, top centre
 var feed_items: Array = []                # [panel, seconds left, quest key or ""]
@@ -312,6 +315,9 @@ func _ready() -> void:
 	debugview = DebugView.new()
 	debugview.hud = self
 	root.add_child(debugview)
+	friendview = FriendView.new()
+	friendview.hud = self
+	root.add_child(friendview)
 	service = shopview
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -433,7 +439,7 @@ func _process(dt: float) -> void:
 	_set_scale(clampf(vs.y / 800.0, 0.9, 1.5))
 	lock_ui.queue_redraw()
 	_aim_update(dt)
-	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not bag_open and not map_open and not shop_open and not quest_open and not debug_open:
+	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not _scene() and not friends_open and not bag_open and not map_open and not shop_open and not quest_open and not debug_open:
 		toggle_status()
 	if status_box.visible:
 		_update_status()
@@ -446,6 +452,8 @@ func _process(dt: float) -> void:
 		toggle_bag()
 	if shop_open and player.dead_t >= 0.0:
 		close_shop()
+	if friends_open and player.dead_t >= 0.0:
+		toggle_friends()
 	_update_map(dt, vs)
 	_debug_tick(dt, vs)
 	# hint, ready flashes, the mouse
@@ -517,6 +525,8 @@ func _process(dt: float) -> void:
 	_refresh(vs, bar, dt)
 
 func _input(e: InputEvent) -> void:
+	if _scene():                                                        # Garrick's scene: no window keys or menu buttons
+		return
 	if e is InputEventKey and e.pressed and not e.echo and playing and visible:
 		if debug_open:                                                  # the debug panel: Esc or its key closes it, no other window key works
 			if e.physical_keycode == KEY_ESCAPE or e.physical_keycode == Settings.keys.get("debug", KEY_F7):
@@ -561,6 +571,14 @@ func _input(e: InputEvent) -> void:
 			if not questview.cancel_confirm():
 				toggle_quests()
 			return
+		if friends_open and e.physical_keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			toggle_friends()
+			return
+		if e.physical_keycode == Settings.keys.get("friends", KEY_K) and (friends_open or (not bag_open and not map_open and _can_open_map())):
+			get_viewport().set_input_as_handled()
+			toggle_friends()
+			return
 		if e.physical_keycode == Settings.keys.get("quests", KEY_J) and (quest_open or (not bag_open and not map_open and _can_open_map())):
 			get_viewport().set_input_as_handled()
 			toggle_quests()
@@ -579,8 +597,9 @@ func _input(e: InputEvent) -> void:
 			hint_t = 0.0
 			get_viewport().set_input_as_handled()
 			return
-		if bag_open or shop_open or quest_open or debug_open:
-			return
+		if bag_open or shop_open or quest_open or debug_open or friends_open:
+			if not (friends_open and hover.get("kind", "") == "menu" and hover.get("id", "") == "friends"):
+				return
 		if hover.get("kind", "") == "quick":
 			get_viewport().set_input_as_handled()
 			player.use_quick()
@@ -594,6 +613,8 @@ func _input(e: InputEvent) -> void:
 				toggle_bag()
 			elif hover.id == "quests" and (quest_open or (_can_open_map() and not map_open)):
 				toggle_quests()
+			elif hover.id == "friends" and (friends_open or (_can_open_map() and not map_open)):
+				toggle_friends()
 
 func toggle_status() -> void:
 	status_box.visible = not status_box.visible
@@ -610,7 +631,28 @@ func toggle_status() -> void:
 		Quests.flag(player, "status_closed")
 
 func _can_open_map() -> bool:
-	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open or shop_open or quest_open or debug_open) and player.dead_t < 0.0
+	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open or shop_open or quest_open or debug_open or friends_open) and player.dead_t < 0.0
+
+# the Relationships window: the same freeze and keys as the quest log (K or Esc closes it)
+func toggle_friends() -> void:
+	friends_open = not friends_open
+	if friends_open:
+		friendview.open_window()
+		player.ui_lock = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		friendview.close_window()
+		player.ui_lock = false
+		if playing and not Engine.has_meta("no_capture"):
+			player.click_grace = 0.3
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# the veteran has the player (veteran.gd), or his words are up
+func _scene() -> bool:
+	return modal != null and modal.has_method("scene_on") and modal.scene_on()
+
+func _talking() -> bool:
+	return modal != null and modal.has_method("talking") and modal.talking()
 
 # the bag and Item Box window: like the map, the mouse is freed and the player stops; I or Esc closes it
 # the quest log: the same freeze and keys as the bag (J or Esc closes it)
@@ -828,7 +870,7 @@ func offer(text: String, d := 0.0) -> void:
 		prompt_d = d
 
 func ui_open() -> bool:
-	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open or quest_open or debug_open
+	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open or quest_open or debug_open or friends_open
 
 # ── drawing helpers ────────────────────────────────────────────────────────
 
@@ -910,19 +952,21 @@ func _draw_ui() -> void:
 	hits_ui = []
 	var vs := ui.size
 	_draw_gold(vs)
-	_draw_frame(vs)
-	_draw_partner(vs)
+	if not _talking():                               # the dialogue box has the bottom of the screen
+		_draw_frame(vs)
+		_draw_partner(vs)
 	_draw_target(vs)
 	_draw_tame(vs)
-	_draw_menu_buttons(vs)
-	if not ui_open():
+	if not _talking():
+		_draw_menu_buttons(vs)
+	if not ui_open() and not _talking():
 		_draw_prompt(vs)
 		if tut_text == "":
 			_draw_hint(vs)
 		else:
 			hint_rect = Rect2()
 	banner_rect = Rect2()
-	if tut_text != "" and (not ui_open() or (status_box != null and status_box.visible)):
+	if tut_text != "" and not _talking() and (not ui_open() or (status_box != null and status_box.visible)):
 		_draw_banner(vs)
 	hits = hits_ui + hits_act
 
@@ -930,13 +974,15 @@ func _draw_ui() -> void:
 func _draw_act() -> void:
 	cv = ui_act
 	hits_act = []
-	if not ui_open():
+	if not ui_open() and not _talking():
 		_draw_actions(ui_act.size)
 	hits = hits_ui + hits_act
 
 # the bars: the player's, and the target's
 func _draw_bars() -> void:
 	cv = ui_bars
+	if _talking():
+		return
 	var vs := ui_bars.size
 	var g := _frame_geo(vs)
 	var st = player.stats
@@ -999,7 +1045,7 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 	if not pv.is_empty():
 		psig = [str(pv.kind), int(pv.level), pv.fainted]
 	var s1 := hash([base, int(player.money), st.cls, st.level, st.points, str(player.player_name), st.hp > 0.0, tsig, aim_shown, prompt, tame_pct,
-			str(hover.get("kind", "")), str(hover.get("id", "")), player.skill_rev, tut_text, status_box.visible, map_open, bag_open, quest_open, map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
+			str(hover.get("kind", "")), str(hover.get("id", "")), player.skill_rev, tut_text, status_box.visible, map_open, bag_open, quest_open, friends_open, _talking(), map.visible, md != null and md.done, hash(Settings.keys), q, qn, qok, qany, psig])
 	var force: bool = player.cash_t > 0.0 or (hint_t > 0.0 and tut_text == "")
 	if force:
 		s1 = hash([s1, Engine.get_process_frames()])
@@ -1013,7 +1059,7 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 	var mpm: float = maxf(st.max_mp(), 1.0)
 	var spm: float = maxf(st.max_sp(), 1.0)
 	var s2 := hash([base, int(ceilf(st.hp)), int(hpm), int(st.hp / hpm * 400.0), int(st.mp), int(mpm), int(st.mp / mpm * 400.0), int(st.sp), int(spm), int(st.sp / spm * 400.0),
-			int(st.xp), int(st.xp_next())])
+			int(st.xp), int(st.xp_next()), _talking()])
 	if t != null:
 		s2 = hash([s2, t.get_instance_id(), int(ceilf(t.stats.hp)), int(t.stats.hp / maxf(t.stats.max_hp(), 1.0) * 400.0)])
 	if not pv.is_empty():
@@ -1024,7 +1070,7 @@ func _refresh(vs: Vector2, bar: Array, dt: float) -> void:
 		bars_age = 0.0
 		ui_bars.queue_redraw()
 	# the circles: their discrete states; a running cooldown or pulse is the cd layer's business
-	var s3 := hash([base, st.cls, str(st.weapon_kind), hash(Settings.keys), player.atk_t >= 0.0, str(player.atk_kind), player.blocking, player.roll_t > 0.0, st.sp < 20.0])
+	var s3 := hash([base, st.cls, str(st.weapon_kind), hash(Settings.keys), player.atk_t >= 0.0, str(player.atk_kind), player.blocking, player.roll_t > 0.0, st.sp < 20.0, _talking()])
 	var running := not pulses.is_empty()
 	for e in bar:
 		var id: String = e[0]
@@ -1401,14 +1447,14 @@ func _draw_cd() -> void:
 func _draw_menu_buttons(vs: Vector2) -> void:
 	var r := 20.0 * u
 	var cy := vs.y - 24.0 * u - 28.0 * u
-	var defs := [["status", "Status", "status", true], ["map", "Map", "map", true], ["bag", "Bag", "bag", true], ["quests", "Quests", "quest", true]]
+	var defs := [["status", "Status", "status", true], ["map", "Map", "map", true], ["bag", "Bag", "bag", true], ["quests", "Quests", "quest", true], ["friends", "Relationships", "friends", true]]
 	var x := vs.x - 24.0 * u - r
 	for d in defs:
 		var c := Vector2(x, cy)
 		x -= r * 2.0 + 14.0 * u
 		var on: bool = d[3]
 		var hov: bool = hover.get("kind", "") == "menu" and hover.get("id", "") == d[0]
-		var open: bool = (d[0] == "status" and status_box != null and status_box.visible) or (d[0] == "map" and map_open) or (d[0] == "bag" and bag_open) or (d[0] == "quests" and quest_open)
+		var open: bool = (d[0] == "status" and status_box != null and status_box.visible) or (d[0] == "map" and map_open) or (d[0] == "bag" and bag_open) or (d[0] == "quests" and quest_open) or (d[0] == "friends" and friends_open)
 		var base := Color(0.1, 0.16, 0.32) if on else Color(0.14, 0.15, 0.2)
 		var ring := Color(GOLD.r, GOLD.g, GOLD.b, 0.95) if (hov or open) else (Color(0.6, 0.78, 1.0, 0.7) if on else Color(0.5, 0.52, 0.58, 0.4))
 		_disc(c, r, base.lightened(0.15 if hov else 0.0), ring, 2.0 * u, 1.0 if on else 0.6)
@@ -1416,12 +1462,26 @@ func _draw_menu_buttons(vs: Vector2) -> void:
 			if md != null and md.atlas != null:
 				var cr := MapDraw.cell_rect("map" if d[0] == "map" else "quest")
 				cv.draw_texture_rect_region(md.atlas, Rect2(c - Vector2(r, r) * 0.95, Vector2(r, r) * 1.9), cr)
+		elif d[0] == "friends":
+			_friends_glyph(c, r)
 		else:
 			_icon(c, d[0], r * 1.15, 1.0 if on else 0.3)
 		var key: String = _key(str(d[0]))
 		_tc(c.x, c.y + r + 13.0 * u, key, 11.0 * u, Color(0.85, 0.92, 1.0) if on else Color(0.55, 0.58, 0.66))
 		hits_ui.append({"kind": "menu", "id": d[0], "c": c, "r": r, "on": on, "name": d[1], "key": key})
 	_draw_quick(Vector2(x - 2.0 * u, cy))
+
+# two little people (the icon set has none): heads and shoulders, one behind the other
+func _friends_glyph(c: Vector2, r: float) -> void:
+	for p in [[Vector2(0.26, -0.08), 0.8, Color(0.62, 0.72, 0.95)], [Vector2(-0.14, 0.06), 1.0, Color(0.96, 0.97, 1.0)]]:
+		var at: Vector2 = c + (p[0] as Vector2) * r
+		var s: float = r * float(p[1])
+		cv.draw_circle(at + Vector2(0, -0.26) * s, 0.22 * s, p[2])
+		var pts := PackedVector2Array()
+		for i in 13:
+			var a := PI + PI * i / 12.0
+			pts.append(at + Vector2(cos(a) * 0.42, sin(a) * 0.4 + 0.46) * s)
+		cv.draw_colored_polygon(pts, p[2])
 
 # the quick-use slot, left of the menu buttons: the consumable on its key with the count (bag and Item Box together). Faint while nothing is set.
 func _draw_quick(c: Vector2) -> void:
@@ -1505,7 +1565,14 @@ func _tutorial_text() -> String:
 		return ""
 	var k: String = "[%s]" % Settings.key_name("status")
 	var shown: bool = status_box != null and status_box.visible
+	var hall: bool = modal != null and modal.is_visible_in_tree()
 	match step:
+		"guild_enter":
+			return "Go to the Adventurer's Guild (marked on your map [%s])" % Settings.key_name("map")
+		"register":
+			return "Talk to the receptionist at the desk" if hall else "Go back to the Adventurer's Guild and register"
+		"veteran":
+			return "Someone wants a word with you" if hall else "Someone at the Adventurer's Guild wants a word with you"
 		"status_open":
 			return "Press %s to open your Status" % k
 		"cheat_page":
@@ -1560,7 +1627,7 @@ func _update_tip(vs: Vector2) -> void:
 		"menu":
 			title = str(hover.name)
 			meta = "Key %s" % str(hover.key)
-			desc = {"status": "Your stats, class and guild card.", "map": "The Meadowlands, as far as you have walked."}.get(hover.id, "Your bag (20 slots) and the Item Box, which holds anything without limit.")
+			desc = {"status": "Your stats, class and guild card.", "map": "The Meadowlands, as far as you have walked.", "friends": "The people you know."}.get(hover.id, "Your bag (20 slots) and the Item Box, which holds anything without limit.")
 		"quick":
 			title = str(hover.name)
 			meta = "Key %s  ·  you have %d" % [str(hover.key), int(hover.n)]
@@ -1583,8 +1650,8 @@ func _update_tip(vs: Vector2) -> void:
 func _feed(dt: float, vs: Vector2) -> void:
 	# the guild desk and the status window are centred and reach into the strip the boxes use: the messages are taken in but kept out of sight, timers still, and show when it closes
 	var held: bool = (modal != null and modal.is_open()) or (status_box != null and status_box.visible)
-	feed.visible = not shop_open and not quest_open and not debug_open and not held  # the shop, quest and debug windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
-	if shop_open or quest_open or debug_open:
+	feed.visible = not shop_open and not quest_open and not debug_open and not friends_open and not held  # the shop, quest and debug windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
+	if shop_open or quest_open or debug_open or friends_open:
 		return
 	while player.sys_queue.size() > 0:
 		var text: String = player.sys_queue.pop_front()

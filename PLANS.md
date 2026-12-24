@@ -394,7 +394,7 @@ Acceptance criteria:
 Regression risks: the landing order in openingtest/menutest; Esc routing while the arrival owns it (menu.gd pause, hud window keys); the rig camera not current after a skip; `listing`/`board` and contracttest counts if the tutorial quest leaks; questtest's quest counts; the status window's size at 720p; NPC count and draw calls; tests that open the status window by key.
 Unverified until play-test: how the races read from the game camera, the pan's feel.
 
-#### M4.6c Guild, first friends, Relationships: in progress (builder)
+#### M4.6c Guild, first friends, Relationships: done 2026-12-24, approved
 
 Size: Milestone (a second tutorial quest, a scripted scene, a new window, new save keys; about 12 files). VERSION stays 8 (optional keys only).
 Already true since M4.6e2 (keep it, test it): registration awakens a skill, no class, no gear given at the desk or at apply.

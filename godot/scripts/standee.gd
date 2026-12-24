@@ -5,6 +5,7 @@ extends Node3D
 # offers the same fields the player does. No physics: the owner adds a collider for the ones that stand still.
 
 const Character := preload("res://scripts/character.gd")
+const Races := preload("res://scripts/races.gd")
 
 var st := 0                       # always GROUND
 var crouch_amt := 0.0
@@ -26,13 +27,17 @@ var lines = []                    # Array of lines, or (M4.4a) a Dictionary keye
 var line_i := 0
 var path: Array = []              # walk between these points (global), waiting a little at each
 var path_i := 0
+var once := false                 # walk the path once and stop (go), no waiting at the points
+var race := ""                    # "" = human, else races.gd's look (as npc.gd)
+var face_dir := Vector3.ZERO      # turn (standing) towards this: character.gd ignores a changed `yaw` at rest
 var wait := 0.0
 var speed := 1.15
 var body: Node3D
 var say: Label3D
 var say_t := 0.0
 
-func setup(model: String, at: Vector3, look: Vector3, height := 0.93) -> void:      # folk models are ~1.8 m tall
+func setup(model: String, at: Vector3, look: Vector3, height := 0.93, kind := "") -> void:      # folk models are ~1.8 m tall
+	race = kind
 	global_position = at
 	var to := look - at
 	yaw = atan2(-to.x, -to.z)
@@ -40,6 +45,9 @@ func setup(model: String, at: Vector3, look: Vector3, height := 0.93) -> void:  
 	add_child(body)
 	body.setup(load("res://models/" + model + ".glb"), height)
 	body.driver = self
+	if race != "":                                  # an elf, beastfolk or dwarf: the same model, another shape and extras
+		(body.get_child(0) as Node3D).scale *= Races.scale_of(race)
+		Races.dress(body, race)
 	for mi in body.find_children("*", "GeometryInstance3D", true, false):   # no shadows (2 splits), hidden past 40 m: characters are costly
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		(mi as GeometryInstance3D).visibility_range_end = 40.0
@@ -51,9 +59,17 @@ func setup(model: String, at: Vector3, look: Vector3, height := 0.93) -> void:  
 	say.outline_size = 12
 	say.no_depth_test = true
 	say.render_priority = 10
-	say.position = Vector3.UP * 2.15
+	say.position = Vector3.UP * (2.15 * Races.scale_of(race).y)
 	say.visible = false
 	add_child(say)
+
+# walk these points (global) once, then stand
+func go(points: Array) -> void:
+	path = points
+	path_i = 0
+	wait = 0.0
+	say_t = 0.0
+	once = true
 
 func vis_pos() -> Vector3:
 	return global_position
@@ -95,9 +111,16 @@ func _process(dt: float) -> void:
 	var to: Vector3 = path[path_i] - global_position
 	to.y = 0
 	if to.length() < 0.15:
+		velocity = Vector3.ZERO
+		if once:
+			path_i += 1
+			if path_i >= path.size():
+				path = []
+				path_i = 0
+				once = false
+			return
 		path_i = (path_i + 1) % path.size()
 		wait = randf_range(1.5, 4.0)
-		velocity = Vector3.ZERO
 		return
 	velocity = to.normalized() * speed
 	global_position += velocity * dt

@@ -15,6 +15,7 @@ const Bully := preload("res://scripts/bully.gd")
 const Church := preload("res://scripts/church.gd")
 const Quests := preload("res://scripts/quests.gd")
 const World := preload("res://scripts/world.gd")
+const Hall := preload("res://scripts/hall.gd")
 const TEX := "res://assets/village/tex/"
 const Level := preload("res://scripts/level.gd")           # where each building stands (Level.SPOTS) and its size (Level.HOUSES)
 const BUILDINGS := [
@@ -233,10 +234,10 @@ func _light(r: Dictionary, at: Vector3, col: Color, energy: float, rng: float, f
 	r.node.add_child(o)
 	r.lights.append([o, energy, flicker])
 
-func _person(r: Dictionary, model: String, at: Vector3, look: Vector3, clip := "", title := "", lines = [], solid := true, height := 0.93) -> Node3D:
+func _person(r: Dictionary, model: String, at: Vector3, look: Vector3, clip := "", title := "", lines = [], solid := true, height := 0.93, race := "") -> Node3D:
 	var s := Standee.new()
 	r.node.add_child(s)
-	s.setup(model, r.node.to_global(at), r.node.to_global(look), height)
+	s.setup(model, r.node.to_global(at), r.node.to_global(look), height, race)
 	s.loop_clip = clip
 	s.title = title
 	s.lines = lines
@@ -398,6 +399,8 @@ func _guild_hall(r: Dictionary, W: float, H: float, D: float) -> void:
 	n.add_child(guild)
 	guild.setup(player, hud, sfx, main.menu.theme_, main.menu.font_head, n.to_global(Vector3(0, 0, hd)), Vector3(0, 0, 1))
 	hud.modal = guild
+	r.people.append(guild.onlookers[0])                        # Garrick: talkable once you have met him (veteran.gd)
+	Hall.build(self, r)
 
 # lines by guild rank (M4.4a): F teases the novice, E respects the apprentice, `default` is for everyone else (and the unregistered)
 func _ranked(default: Array, f: Array, e: Array) -> Dictionary:
@@ -698,6 +701,8 @@ func _process(dt: float) -> void:
 	for l in r.lights:                                                # fires flicker
 		if l[2]:
 			(l[0] as OmniLight3D).light_energy = l[1] * (0.85 + 0.15 * sin(t * 13.0) * sin(t * 7.3 + 1.0))
+	if r.has("chatter"):                                              # the hall talks among itself
+		Hall.tick(r, player, dt)
 	if r.has("smith"):                                                # the smith hammers away
 		hammer_t -= dt
 		if hammer_t <= 0.0 and r.smith.say_t <= 0.0:
@@ -706,7 +711,7 @@ func _process(dt: float) -> void:
 				if inside == "smithy":
 					(r.sparks as CPUParticles3D).restart()
 					_snd("clang", -10.0, randf_range(0.9, 1.1)))
-	if busy or hud.ui_open() or (guild and guild._near()) or hud.shop_closed_at == Engine.get_process_frames():
+	if busy or hud.ui_open() or (guild and (guild._near() or guild.scene_on() or (inside == "guild" and guild._at_board()))) or hud.shop_closed_at == Engine.get_process_frames():
 		return
 	var lp: Vector3 = r.node.to_local(player.global_position)
 	if Vector2(lp.x - r.exit.x, lp.z - r.exit.z).length() < 1.3:
@@ -810,6 +815,8 @@ func enter(id: String) -> void:
 		_place(r.node.to_global(r.entry), PI)                        # facing into the room (+Z)
 		hud.map.visible = false
 		player.system(b.name)
+		if id == "guild":
+			Quests.flag(player, "guild_enter")
 		if id == "inn":
 			main.bully_node.visit())                                 # Brann calls out to a rank F newcomer
 	tw.tween_property(fade, "color:a", 0.0, 0.3)
@@ -854,6 +861,8 @@ func _close_room() -> void:
 	var r: Dictionary = rooms[inside]
 	if guild and guild.is_open():
 		guild.close()
+	if guild and inside == "guild":
+		guild.veteran.reset()
 	if hud.shop_open:
 		hud.close_shop()
 	r.node.visible = false

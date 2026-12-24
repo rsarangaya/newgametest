@@ -289,7 +289,7 @@ func tutorial() -> void:
 	check(not hn.status_box.visible and Quests.times_done(p.quests, "tut_status") == 1 and not Quests.is_active(p.quests, "tut_status"), "Tab closes: step 3, the quest completes")
 	check(p.stats.xp == xp0 + 10, "10 XP (%d -> %d)" % [xp0, p.stats.xp])
 	await frames(5)
-	check(hn.tut_text == "" and not hn.banner_rect.has_area(), "the banner is gone")
+	check(Quests.is_active(p.quests, "tut_guild") and step() == "guild_enter" and hn.tut_text.begins_with("Go to the Adventurer's Guild") and hn.banner_rect.has_area(), "the guild quest follows, with its banner '%s'" % hn.tut_text)
 	var feed := ""
 	for it in hn.feed_items:
 		if is_instance_valid(it[0]):
@@ -302,6 +302,7 @@ func tutorial() -> void:
 	Quests.accept(p, "tut_status")
 	check(not Quests.is_active(p.quests, "tut_status"), "a done quest is not given again")
 	p.quests.done.erase("tut_status")
+	p.quests.active.erase("tut_guild")           # the guild step the first run handed over
 	var keep: String = p.cheat
 	p.cheat = ""
 	check(Quests.accept(p, "tut_status") == "", "given without a cheat")

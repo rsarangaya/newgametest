@@ -7,6 +7,7 @@ extends Node
 # lost or saved, he mocks you and challenges again at the next visit. At rank E or above he only grumbles; the unregistered are nobody to him.
 # Not saved: the brawl (a load has none). Only `guild.bully` and `guild.titles` ride in the guild dict. Nothing runs per frame outside a brawl (process is off).
 
+const Relations := preload("res://scripts/relations.gd")
 const Monster := preload("res://scripts/monster.gd")
 const Standee := preload("res://scripts/standee.gd")
 const FX := preload("res://scripts/fx.gd")
@@ -84,6 +85,7 @@ func visit() -> void:
 	get_tree().create_timer(CALL_DELAY).timeout.connect(func():
 		if id == visit_id and interior.inside == "inn" and challengeable() and state == "":
 			calls += 1
+			Relations.meet(player, "brann", "callout", -1)
 			var line := CALL_AGAIN if lost else CALL
 			s.speak(line, 5.0)
 			player.system("%s (Rank D): %s" % [NAME, line]))
@@ -102,6 +104,7 @@ func talk(s: Node3D) -> void:
 			_start(s)
 		return
 	offer_until = now + OFFER_MS
+	Relations.meet(player, "brann", "callout", -1)
 	s.speak(MOCK if lost else TAUNT, 5.0)
 
 # ---------- the brawl ----------
@@ -190,6 +193,8 @@ func _end(kind: String) -> void:
 			(t as Array).append(TITLE)
 		g["titles"] = t
 		g["bully"] = "won"
+		Relations.meet(player, "brann", "callout", -1)
+		Relations.set_aff(player, "brann", 2, "beaten")
 		player.add_xp(WIN_XP)                  # not gain_xp: a brawl is no kill
 		player.system("Title earned: %s" % TITLE)
 		player.system("%s: %s" % [NAME, WIN_LINE])
