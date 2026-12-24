@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.6e Skills and applying for a class: not started.** Next: `/milestone-start M4.6e` (order b, e, c, d; split if too big).
+**M4.6e1 Skills, growth and skill trees: in progress (builder).** Then M4.6e2 (the crystal and applying for a class), then M4.6c, d.
 
 ## Most recent approved milestone
 
