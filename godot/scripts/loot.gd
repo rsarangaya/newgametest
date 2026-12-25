@@ -272,14 +272,17 @@ func _collect(p: Dictionary, asked: bool) -> bool:
 	p.warned = true
 	return false
 
+func _pop(text: String, col: Color) -> void:
+	FX.popup(get_parent(), player.global_position + Vector3.UP * 2.1, text, col, 0.85)
+
 func _got(id: String, n: int) -> void:
 	var col := Items.rarity_col(id)
-	FX.popup(get_parent(), player.global_position + Vector3.UP * 2.1, "+%d %s" % [n, Items.item_name(id)], col, 0.85)
 	if player.has_method("_snd"):
 		player._snd("cash", -9.0, 1.6)
 	if Gear.has(id):
 		player.system("Found: %s (%s %s)" % [Items.item_name(id), Items.RARITY_NAMES[Items.rarity(id)].to_lower(), Gear.type_text(id).split("  ·  ")[0].to_lower()])
 	elif Items.rarity(id) >= 2:
 		player.system("Obtained: %s x%d" % [Items.item_name(id), n])
+	_pop.call_deferred("+%d %s" % [n, Items.item_name(id)], col)        # after the quest messages this pickup queues, so it keeps off them
 	if player.quick == "" and Items.usable(id):                    # the first potion you find is ready on the quick-use key
 		player.quick = id

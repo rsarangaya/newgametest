@@ -38,8 +38,10 @@ func make(d: Dictionary, at: Vector3, look: Vector3) -> void:
 	plate.render_priority = 15
 	plate.visibility_range_end = 60.0
 	plate.position = Vector3(0.0, 2.5, 0.0)
+	plate.add_to_group("plate")
 	add_child(plate)
 	bar = Node3D.new()
+	bar.add_to_group("bars")                              # the bar, not the client: nothing may target it by group
 	bar.position = Vector3(0.0, 2.25, 0.0)
 	add_child(bar)
 	for i in 3:                                                         # back, chip-less: back, red-ish green fill
@@ -59,6 +61,10 @@ func make(d: Dictionary, at: Vector3, look: Vector3) -> void:
 		if i == 2:
 			bar_fg = q
 	_bar_set()
+
+func bar_rect(cam: Camera3D) -> Rect2:
+	var k := Screen.factor(cam) / maxf(Screen.depth(cam, bar.global_position), 0.05)
+	return Screen.world_rect(cam, bar.global_position, Vector2(BAR_W + 0.04, 0.13) * k)
 
 func hp() -> int:
 	return int(ceil(stats.hp))

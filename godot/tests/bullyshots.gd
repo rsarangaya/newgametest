@@ -79,16 +79,6 @@ func leave() -> void:
 	await tap(KEY_E)
 	await wait(1.2)
 
-func stand_by_brann() -> void:
-	var r: Dictionary = I.rooms["inn"]
-	var s: Node3D = r.bully
-	var at: Vector3 = r.node.to_global(Vector3(2.6, 0.05, -1.2))
-	p.global_position = at
-	p.velocity = Vector3.ZERO
-	p.yaw = atan2(-(s.global_position.x - at.x), -(s.global_position.z - at.z)) - 0.55
-	p.pitch = -0.08
-	await wait(0.5)
-
 func shots(tag: String) -> void:
 	hud.hint_t = 0.0
 	p.stats.set_class("swordsman")
@@ -103,11 +93,11 @@ func shots(tag: String) -> void:
 	await wait(1.2)
 	var s: Node3D = I.rooms["inn"].bully
 	check(B.calls >= 1 and str(s.say.text).begins_with("Oi, Novice"), "%s: Brann called out" % tag)
-	await stand_by_brann()
 	s.speak(B.CALL, 6.0)
-	await snap(tag + "_1_callout")
+	await snap(tag + "_1_callout")                                        # as you come in: he has stepped out where you see him
 	var rr: Dictionary = I.rooms["inn"]
-	p.global_position = rr.node.to_global(Vector3(2.9, 0.05, -3.5))        # within talking reach
+	var lp: Vector3 = rr.node.to_local(s.global_position)
+	p.global_position = rr.node.to_global(Vector3(lp.x + (-1.3 if lp.x > 0.0 else 1.3), 0.05, lp.z))        # within talking reach
 	p.yaw = atan2(-(s.global_position.x - p.global_position.x), -(s.global_position.z - p.global_position.z))
 	await wait(0.4)
 	await tap(KEY_E)

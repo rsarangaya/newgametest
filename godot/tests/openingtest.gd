@@ -3,6 +3,7 @@ extends SceneTree
 # Windowed: the opening (M4.6a) with real clicks and keys (Input.parse_input_event): Start Game plays the bedroom, the truck and the goddess;
 # every cheat option is refused; three tries and she rolls one; the questions nudge the crystal; the landing; skipping from every beat; and
 # never on Load Game or an old save. Run: godot --path godot -s res://tests/openingtest.gd -- <dir>
+const Screen := preload("res://scripts/screen.gd")
 const SaveGame := preload("res://scripts/savegame.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Cheats := preload("res://scripts/cheats.gd")
@@ -139,6 +140,25 @@ func esc_no(label: String) -> void:
 	await tap(KEY_ESCAPE)
 	check(asked and still and not o.asking_skip() and o.beat == b and not o.done, "Esc on %s asks, the story waits, Esc again is No" % label)
 
+# M4.6f A1: head to feet above the dialogue box (and left of the menu when it is up), at both sizes
+func check_goddess(label: String) -> void:
+	for sz in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		root.size = sz
+		await frames(60)                                           # the camera's side slide settles
+		var o = op()
+		var vs: Vector2 = root.get_visible_rect().size
+		var h: float = o.halo.global_position.y - o.goddess.global_position.y + 0.1
+		var r: Rect2 = Screen.body_rect(o.cam, o.goddess, h)
+		var k: Vector2 = vs / Vector2(o.sv.size)
+		r = Rect2(r.position * k, r.size * k)
+		var d: Rect2 = o.dialog.get_global_rect()
+		check(r.has_area() and o.dialog.visible and r.position.y > 4.0 and r.end.y < d.position.y, "%s at %d: the goddess whole above the dialogue box (%d..%d, box from %d)" % [label, sz.y, r.position.y, r.end.y, d.position.y])
+		if o.menu_box.visible:
+			var m: Rect2 = o.menu_box.get_global_rect()
+			check(not r.intersects(m), "%s at %d: and clear of the menu" % [label, sz.y])
+	root.size = Vector2i(1280, 720)
+	await frames(3)
+
 func _run() -> void:
 	await frames(20)
 	check(main().menu.current == "title" and main().opening == null, "boots to the title, no story yet")
@@ -170,12 +190,14 @@ func _run() -> void:
 	check(not op().typing() and op().text_lbl.text == line0, "a click completes the line")
 	await click_at(Vector2(200, 200))
 	check(op().text_lbl.text != line0, "a second click advances")
+	await check_goddess("a line")
 	await tap(KEY_E)
 	await tap(KEY_ENTER)
 	check(await through(["menu"]), "Space, Enter, E and click go through to the cheat menu")
 	var box: Button = op().menu_btns[0]
 	check(box.is_visible_in_tree() and op().menu_btns.size() == Cheats.GRAND.size() + 1 and Cheats.GRAND.size() >= 5, "a menu of %d grand skills and give-me-anything" % Cheats.GRAND.size())
 	await esc_no("the menu")
+	await check_goddess("the cheat menu")
 	await click(op().menu_btns[0])
 	check(op().beat == "excuse" and op().text_lbl.text == Cheats.GRAND[0].excuse and op().menu_btns[0].disabled and op().cheat == "" and p.cheat == "", "a click: excuse, greyed, nothing granted")
 	await esc_no("an excuse")

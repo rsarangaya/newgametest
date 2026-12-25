@@ -6,6 +6,7 @@ extends Node3D
 
 const Character := preload("res://scripts/character.gd")
 const Races := preload("res://scripts/races.gd")
+const Screen := preload("res://scripts/screen.gd")
 
 var st := 0                       # always GROUND
 var crouch_amt := 0.0
@@ -57,10 +58,13 @@ func setup(model: String, at: Vector3, look: Vector3, height := 0.93, kind := ""
 	say.fixed_size = true                                   # same size on screen near or far
 	say.pixel_size = 0.0011
 	say.outline_size = 12
+	say.width = 560.0                                        # about 28 characters a line
+	say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	say.no_depth_test = true
 	say.render_priority = 10
 	say.position = Vector3.UP * (2.15 * Races.scale_of(race).y)
 	say.visible = false
+	say.add_to_group("bubble")                              # popups keep off it (screen.gd)
 	add_child(say)
 
 # walk these points (global) once, then stand
@@ -102,6 +106,8 @@ func _process(dt: float) -> void:
 	say_t -= dt
 	say.visible = say_t > 0.0
 	say.modulate.a = clampf(say_t * 2.0, 0.0, 1.0)
+	if say.visible and Screen.under_window(say):            # not round the desk or appraisal panel
+		say.visible = false
 	if path.is_empty():
 		return
 	if wait > 0.0 or say_t > 0.0:                       # stops to talk

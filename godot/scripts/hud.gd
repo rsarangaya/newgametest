@@ -34,6 +34,7 @@ const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
 const Settings := preload("res://scripts/settings.gd")
 const Pointer := preload("res://scripts/pointer.gd")
+const Screen := preload("res://scripts/screen.gd")
 
 const GOLD := Color(1.0, 0.84, 0.48)
 const RIM := Color(0.62, 0.8, 1.0)
@@ -54,7 +55,7 @@ var ui: Control                           # the HUD's still parts: frames, gold,
 var ui_bars: Control                      # the HP / MP / stamina / XP bars and the target's bar: redrawn when a bar moves by a pixel or a number changes
 var ui_act: Control                       # the skill circles and the basic actions: redrawn when one is spent, dimmed or its state changes
 var ui_cd: Control                        # what runs on top of the circles: cooldown sweeps and numbers, the ready pulse. The only canvas redrawn every frame
-var cv: Control                           # the canvas the drawing helpers write to (the one whose draw callback is running)
+var cv: CanvasItem                         # the canvas the drawing helpers write to (the one whose draw callback is running)
 var hits_ui: Array = []
 var hits_act: Array = []
 var ui_sig := 0                           # what each canvas showed when it was last drawn
@@ -124,6 +125,7 @@ var skill_back: Button                    # the page's Back button (null on the 
 var skill_scroll: ScrollContainer         # the column scrolls when it is taller than the window
 var skill_box: VBoxContainer              # ...what it scrolls
 var status_left: VBoxContainer            # the sheet (the left column)
+var left_scroll: ScrollContainer          # ...which scrolls only when the window has less room than it needs
 var learn_ask := ""                       # the tree node a confirm line is open for
 var learn_yes: Button                     # (tests)
 var learn_no: Button
@@ -138,6 +140,12 @@ var end_t := 0.0                          # the tutorial's closing message: seco
 var end_rect := Rect2()                   # where it was drawn (empty when not)
 var banner_rect := Rect2()                # where the banner was drawn (tests read it)
 var prompt_rect := Rect2()                # and the interact prompt
+var prompt_node: Node2D                   # the prompt's own canvas: moved to follow the player, redrawn only when its words change
+var prompt_shown := ""                    # what that canvas was drawn with
+var tip_key := 0                          # the tooltip's last search (hud.gd _beside) and its answer
+var tip_at := Vector2.ZERO
+var gold_rect := Rect2()                  # the purse under the minimap (or top right indoors)
+var act_rect := Rect2()                   # the skill circles and the basic actions (empty while a window is open)
 var lock_ui: Control
 var aim_root: Node2D                      # the aiming reticle: a Node2D that is moved and turned (a Control redraws when moved or turned), its child drawn only when `on` changes
 var aim_ui: Node2D
@@ -198,6 +206,11 @@ const BASICS := {
 }
 
 func _ready() -> void:
+	add_to_group("hud")                                              # popups and bubbles look the HUD up (screen.gd)
+	var late := Late.new()                                           # after the camera and the speakers have moved
+	late.process_priority = 1000
+	late.run = _keep_text_clear
+	add_child(late)
 	layer = 2
 	font = FontVariation.new()
 	font.base_font = ThemeDB.fallback_font
@@ -264,6 +277,10 @@ func _ready() -> void:
 	ui_cd.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_cd.draw.connect(_draw_cd)
 	root.add_child(ui_cd)
+	prompt_node = Node2D.new()
+	prompt_node.visible = false
+	prompt_node.draw.connect(_draw_prompt)
+	root.add_child(prompt_node)
 	lock_ui = Control.new()
 	lock_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	lock_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -451,7 +468,7 @@ func _process(dt: float) -> void:
 		_update_status()
 	_quest_tracker()
 	_tame_update(dt)
-	quest_box.visible = quest_box.get_child_count() > 0 and not quest_open
+	quest_box.visible = quest_box.get_child_count() > 0 and not ui_open()          # no window is cut by the tracker
 	if quest_open and player.dead_t >= 0.0:
 		toggle_quests()
 	if bag_open and player.dead_t >= 0.0:
@@ -514,6 +531,7 @@ func _process(dt: float) -> void:
 		var ss := sub_lbl.get_minimum_size()
 		sub_lbl.position = Vector2(vs.x * 0.5 - ss.x * 0.5, vs.y - 150.0 * u - ss.y)
 	_feed(dt, vs)
+	_update_prompt(vs)
 	var low: float = clampf(1.0 - player.stats.hp / maxf(player.stats.max_hp() * 0.25, 1.0), 0.0, 1.0) if player.stats.hp > 0.0 else 0.0
 	hurt_vig.modulate.a = maxf(float(player.hurt_flash) * 0.9, low * (0.25 + 0.15 * sin(Time.get_ticks_msec() * 0.006)))
 	# the hit counter, right of centre; it pops on every hit
@@ -885,6 +903,182 @@ func offer(text: String, d := 0.0) -> void:
 func ui_open() -> bool:
 	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open or quest_open or debug_open or friends_open
 
+# ── what is on screen (windows, popups and bubbles keep off it; tests check it) ──
+
+# every HUD rect drawn this frame, by name
+func ui_rects() -> Dictionary:
+	var out := {}
+	var vs := root.get_viewport_rect().size
+	if not _talking():
+		out["player_frame"] = _player_frame_rect(vs)
+		if partner_shown:
+			out["partner_frame"] = partner_rect
+		var mb := Rect2()
+		for h in hits_ui:
+			var cr := Rect2(h.c - Vector2.ONE * float(h.r), Vector2.ONE * float(h.r) * 2.0).grow_side(SIDE_BOTTOM, 16.0 * u)
+			mb = cr if not mb.has_area() else mb.merge(cr)
+		if mb.has_area():
+			out["menu_buttons"] = mb
+	if target_shown:
+		out["target_frame"] = target_rect
+	if map.visible:
+		out["minimap"] = map.get_global_rect()
+	out["gold"] = gold_rect
+	if act_rect.has_area() and not ui_open() and not _talking():
+		out["skills"] = act_rect
+	if feed.is_visible_in_tree():
+		for i in feed.get_child_count():
+			var c := feed.get_child(i) as Control
+			if c != null and not c.is_queued_for_deletion():
+				out["feed_%d" % i] = c.get_global_rect()
+	if quest_box.visible:
+		out["tracker"] = quest_box.get_global_rect()
+	if prompt_rect.has_area():
+		out["prompt"] = prompt_rect
+	if banner_rect.has_area():
+		out["banner"] = banner_rect
+	if end_rect.has_area():
+		out["end"] = end_rect
+	if tip.visible:
+		out["tooltip"] = tip.get_global_rect()
+	var w := window_rect()
+	if w.has_area():
+		out["window"] = w
+	return out
+
+func _player_frame_rect(vs: Vector2) -> Rect2:
+	var g := _frame_geo(vs)
+	var pc: Vector2 = g.o + Vector2(40.0, 52.0) * u                         # the portrait disc overhangs the panel
+	return (g.pr as Rect2).merge(Rect2(pc - Vector2.ONE * 40.0 * u, Vector2.ONE * 80.0 * u))
+
+# the open window's panel (empty when none)
+func window_rect() -> Rect2:
+	if status_box != null and status_box.visible:
+		return status_box.get_global_rect()
+	var d := desk_rect()
+	if d.has_area():
+		return d
+	if map_open:
+		return mapview.panel
+	if bag_open:
+		return bagview.win
+	if shop_open:
+		return service.window_rect()
+	if quest_open:
+		return questview.window_rect()
+	if friends_open:
+		return friendview.window_rect()
+	return Rect2()
+
+# the guild desk or appraisal panel
+func desk_rect() -> Rect2:
+	if modal != null and modal.has_method("panel_rect"):
+		return modal.panel_rect()
+	return Rect2()
+
+class Late extends Node:
+	var run: Callable
+	func _process(_dt: float) -> void:
+		run.call()
+
+# every frame, for the few bubbles and popups alive: the camera and the player move after they appear
+func _keep_text_clear() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or not visible:
+		return
+	var bubbles := get_tree().get_nodes_in_group("bubble").filter(func(b): return b.is_visible_in_tree() and b.get_viewport() == get_viewport())
+	var popups := get_tree().get_nodes_in_group("popup")
+	if bubbles.is_empty() and popups.is_empty():
+		return
+	var body := Screen.body_rect(cam, player, 1.9)                   # a little over the townsman's height: hair
+	var boxes: Array = []
+	if feed.is_visible_in_tree():
+		for c in feed.get_children():
+			if not c.is_queued_for_deletion():
+				boxes.append((c as Control).get_global_rect())
+	var taken: Array = boxes + [body]
+	var under: Array = [body]                                        # what a bubble is lifted over
+	for n in get_tree().get_nodes_in_group("plate"):
+		var pl := n as Label3D
+		if Screen.shown(pl) and pl.get_viewport() == get_viewport():
+			under.append(Screen.label_rect(cam, pl))
+	for b in bubbles:
+		var l := b as Label3D
+		Screen.place_bubble(cam, l, under, boxes)
+		if l.layers != 0:
+			taken.append(Screen.label_rect(cam, l))
+	for p in popups:
+		var t := p as Label3D
+		if t.is_visible_in_tree() and t.get_viewport() == get_viewport():
+			# its box and a few pixels of rise: the tween moves it after this pass
+			t.layers = 1 if Screen.clear(Screen.label_rect(cam, t).grow(3.0).grow_side(SIDE_TOP, 12.0), taken) else 0
+
+# what a world popup keeps off (screen.gd): the player, speech bubbles, and where the message boxes are or are about to be
+func world_obstacles() -> Array:
+	var cam := get_viewport().get_camera_3d()
+	var out: Array = []
+	if cam == null or not visible:
+		return out
+	out.append(Screen.body_rect(cam, player))
+	for b in get_tree().get_nodes_in_group("bubble"):
+		var l := b as Label3D
+		if Screen.shown(l) and l.get_viewport() == get_viewport():
+			out.append(Screen.label_rect(cam, l))
+	for n in get_tree().get_nodes_in_group("plate"):                    # name plates and HP bars over heads
+		var pl := n as Label3D
+		if Screen.shown(pl) and pl.get_viewport() == get_viewport():
+			out.append(Screen.label_rect(cam, pl))
+	var owners := get_tree().get_nodes_in_group("monsters") + get_tree().get_nodes_in_group("bars").map(func(b): return b.get_parent())
+	for n in owners:
+		if n.bar != null and n.bar.is_visible_in_tree() and n.get_viewport() == get_viewport():
+			out.append(n.bar_rect(cam))
+	for p in get_tree().get_nodes_in_group("popup"):                    # numbers still rising: text keeps off text
+		var t := p as Label3D
+		if t.is_visible_in_tree() and t.modulate.a > 0.3 and t.get_viewport() == get_viewport():
+			out.append(Screen.label_rect(cam, t))
+	var held: bool = (modal != null and modal.is_open()) or (status_box != null and status_box.visible) or ui_open()
+	if not held and (not feed_items.is_empty() or not player.sys_queue.is_empty()):
+		var top := feed.position.y
+		var bottom := top + (feed.size.y if not feed_items.is_empty() else 0.0) + (mini(player.sys_queue.size(), FEED_MAX) + 1) * 52.0 * u
+		var w := maxf(feed.size.x, 460.0 * u)
+		out.append(Rect2(root.get_viewport_rect().size.x * 0.5 - w * 0.5, top, w, bottom - top))
+	return out
+
+# the room a window may use: under the target frame, left of the minimap and above the player's (and partner's) frame
+# (w > 0: a centred window that narrow may reach the bottom of the screen if nothing down there is under it)
+func free_area(w := 0.0) -> Rect2:
+	var vs := root.get_viewport_rect().size
+	var x0 := 8.0
+	var x1: float = map.position.x - 8.0 if map.position.x > vs.x * 0.5 else vs.x - 8.0
+	var y0: float = target_rect.end.y + 8.0 if target_shown else 8.0
+	var y1 := _player_frame_rect(vs).position.y - 8.0
+	var pv: Dictionary = player.partner_view()
+	if not pv.is_empty():
+		y1 = minf(y1, _partner_geo(vs).position.y - 8.0)
+	if w > 0.0:
+		var span := Rect2((vs.x - w) * 0.5, y1, w, vs.y - y1)
+		var low: Array = [_player_frame_rect(vs)]
+		for h in hits_ui:                                                # the round buttons, bottom right
+			low.append(Rect2(h.c - Vector2.ONE * float(h.r), Vector2.ONE * float(h.r) * 2.0))
+		if not pv.is_empty():
+			low.append(_partner_geo(vs))
+		if Screen.clear(span, low):
+			y1 = vs.y - 8.0
+	return Rect2(x0, y0, x1 - x0, y1 - y0)
+
+# a window of w x h (at k = 1) in the free room: its scale and top left corner, as near the screen's centre as it can be
+func fit_window(w: float, h: float) -> Dictionary:
+	var vs := root.get_viewport_rect().size
+	var a := free_area()
+	var k := minf(minf(vs.x * 0.96 / w, vs.y * 0.94 / h), minf(a.size.x / w, a.size.y / h))
+	k = clampf(k, 0.7, 1.5)
+	return {"k": k, "o": place_in(a, Vector2(w, h) * k, vs).floor()}
+
+# centred on the screen, pushed just far enough to stay inside the area
+func place_in(a: Rect2, sz: Vector2, vs: Vector2) -> Vector2:
+	return Vector2(clampf((vs.x - sz.x) * 0.5, a.position.x, maxf(a.end.x - sz.x, a.position.x)),
+		clampf((vs.y - sz.y) * 0.5, a.position.y, maxf(a.end.y - sz.y, a.position.y)))
+
 # ── drawing helpers ────────────────────────────────────────────────────────
 
 func _t(pos: Vector2, s: String, size: float, col: Color, f: Font = null, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
@@ -972,9 +1166,7 @@ func _draw_ui() -> void:
 	_draw_tame(vs)
 	if not _talking():
 		_draw_menu_buttons(vs)
-	prompt_rect = Rect2()
 	if not ui_open() and not _talking():
-		_draw_prompt(vs)
 		if tut_text == "":
 			_draw_hint(vs)
 		else:
@@ -1124,6 +1316,7 @@ func _draw_gold(vs: Vector2) -> void:
 	var tw := font_money.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var w := tw + 44.0 * u
 	var r := Rect2(cx - w * 0.5, y, w, 30.0 * u)
+	gold_rect = r
 	if map.visible:
 		_panel(r)
 		var coin := Vector2(r.position.x + 15.0 * u, y + 15.0 * u)
@@ -1136,6 +1329,7 @@ func _draw_gold(vs: Vector2) -> void:
 			_t(Vector2(r.position.x + 28.0 * u, y + 52.0 * u), "+%d G" % int(player.cash_add), 17.0 * u, Color(1.0, 0.93, 0.6, clampf(ct / 0.5, 0.0, 1.0)), font_money)
 	else:
 		var r2 := Rect2(vs.x - 24.0 * u - w, 18.0 * u, w, 30.0 * u)           # indoors (no map): the gold sits top right on its own
+		gold_rect = r2
 		_panel(r2)
 		var coin := Vector2(r2.position.x + 15.0 * u, r2.position.y + 15.0 * u)
 		cv.draw_circle(coin, 7.5 * u, Color(0.55, 0.38, 0.05))
@@ -1325,6 +1519,7 @@ func _slot_c(g: Dictionary, i: int) -> Vector2:
 # bottom centre: round skill buttons (the arts of the class line, three per class), then the basic actions
 func _draw_actions(vs: Vector2) -> void:
 	slot_info = []
+	act_rect = Rect2()
 	var bar := _art_bar()
 	var g := _act_geo(vs, bar)
 	var n: int = g.n
@@ -1368,6 +1563,9 @@ func _draw_actions(vs: Vector2) -> void:
 		_icon(c, {"shoot": "charged_shot", "strike": "attack"}.get(id, id), rb * 1.15, 0.55 if dim else 1.0)
 		_tc(c.x, c.y + rb + 13.0 * u, key, 11.0 * u, Color(0.85, 0.92, 1.0) if not dim else Color(1.0, 0.5, 0.45))
 		hits_act.append({"kind": "basic", "id": id, "c": c, "r": rb})
+	for hh in hits_act:                                                    # the circles with their caps above and costs under them
+		var cr := Rect2(hh.c - Vector2.ONE * (float(hh.r) + 8.0 * u), Vector2.ONE * (float(hh.r) + 8.0 * u) * 2.0).grow_side(SIDE_BOTTOM, 8.0 * u)
+		act_rect = cr if not act_rect.has_area() else act_rect.merge(cr)
 
 # a circle with its cooldown or ready pulse running is finished on ui_cd, over this one: its cap, tier pip and cost go there too, on top of the sweep
 func _slot_over(id: String, a: Dictionary) -> bool:
@@ -1532,24 +1730,72 @@ func _draw_quick(c: Vector2) -> void:
 	_tc(c.x, c.y + r + 13.0 * u, _key("quick"), 11.0 * u, Color(0.85, 0.92, 1.0))
 	hits_ui.append({"kind": "quick", "id": q, "c": c, "r": r, "name": Items.item_name(q), "key": _key("quick"), "n": n})
 
-# above the skill bar: "E  Talk to the receptionist" as a key cap and text
-func _draw_prompt(vs: Vector2) -> void:
-	if prompt == "":
+# "E  Talk to the receptionist" as a key cap and text: just under the player's feet, above the banner and the skill circles,
+# else beside the player (never over them). Its canvas is moved every frame and redrawn only when the words change.
+func _update_prompt(vs: Vector2) -> void:
+	prompt_rect = Rect2()
+	if prompt != "" and not ui_open() and not _talking():
+		prompt_rect = _place_prompt(vs, _prompt_size())
+	prompt_node.visible = prompt_rect.has_area()
+	if not prompt_node.visible:
 		return
+	prompt_node.position = prompt_rect.position
+	var sig := "%s|%.2f" % [prompt, u]
+	if sig != prompt_shown:
+		prompt_shown = sig
+		prompt_node.queue_redraw()
+
+func _prompt_parts() -> Array:                          # [key, words, key cap width]
 	var i := prompt.find("  ")
 	var key := prompt.substr(0, i) if i > 0 and i <= 6 else ""
-	var txt := prompt.substr(i + 2) if key != "" else prompt
-	var fs := int(round(19.0 * u))
-	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var capw := (font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(15.0 * u))).x + 14.0 * u) if key != "" else 0.0
-	capw = maxf(capw, 26.0 * u) if key != "" else 0.0
-	var w := tw + capw + 36.0 * u
-	var r := Rect2(vs.x * 0.5 - w * 0.5, vs.y - 190.0 * u, w, 36.0 * u)
-	prompt_rect = r
+	var capw := 0.0
+	if key != "":
+		capw = maxf(font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(15.0 * u))).x + 14.0 * u, 26.0 * u)
+	return [key, prompt.substr(i + 2) if key != "" else prompt, capw]
+
+func _prompt_size() -> Vector2:
+	var pp := _prompt_parts()
+	var tw := font.get_string_size(pp[1], HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(19.0 * u))).x
+	return Vector2(tw + float(pp[2]) + 36.0 * u, 36.0 * u)
+
+func _place_prompt(vs: Vector2, sz: Vector2) -> Rect2:
+	var r := Rect2(Vector2(vs.x * 0.5 - sz.x * 0.5, vs.y - 190.0 * u), sz)
+	var body := Screen.body_rect(get_viewport().get_camera_3d(), player)
+	if not body.has_area():
+		return r
+	var gap := 8.0 * u
+	var g := _act_geo(vs, _art_bar())
+	var top: float = float(g.cy) - float(g.r)                              # the circles, with their key caps
+	var limit: float = (top - 46.0 * u if tut_text != "" else top - 10.0 * u) - gap
+	var y := body.end.y + gap
+	var taken: Array = [hint_rect]
+	if sub_lbl.visible:
+		taken.append(sub_lbl.get_global_rect())
+	for t in taken:
+		if (t as Rect2).has_area() and Rect2(r.position.x, y, sz.x, sz.y).intersects(t):
+			y = (t as Rect2).end.y + gap
+	if y + sz.y <= limit:
+		r.position.y = maxf(y, 8.0)
+		return r
+	# no room underneath: beside the player
+	r.position.y = clampf(body.get_center().y - sz.y * 0.5, 8.0, limit - sz.y)
+	r.position.x = body.end.x + gap
+	if r.end.x > vs.x - 8.0:
+		r.position.x = body.position.x - gap - sz.x
+	return r
+
+func _draw_prompt() -> void:
+	if prompt == "":
+		return
+	cv = prompt_node
+	var pp := _prompt_parts()
+	var key: String = pp[0]
+	var capw: float = pp[2]
+	var r := Rect2(Vector2.ZERO, _prompt_size())
 	_panel(r)
 	if key != "":
-		_cap(r.position.x + 16.0 * u + capw * 0.5, r.position.y + 18.0 * u, key, 15.0 * u)
-	_t(Vector2(r.position.x + 22.0 * u + capw, r.position.y + 25.0 * u), txt, 19.0 * u, Color(1.0, 0.96, 0.85))
+		_cap(16.0 * u + capw * 0.5, 18.0 * u, key, 15.0 * u)
+	_t(Vector2(22.0 * u + capw, 25.0 * u), pp[1], 19.0 * u, Color(1.0, 0.96, 0.85))
 
 # the first-run hint: dismissed by a click while the mouse is free, or it fades after about 12 s
 func _draw_hint(vs: Vector2) -> void:
@@ -2078,11 +2324,64 @@ func _skill_tip(vs: Vector2) -> void:
 	var sz := tip.get_combined_minimum_size()
 	tip.size = sz
 	var r: Rect2 = (_hover_button(skill_hover)).get_global_rect()
-	var p := Vector2(r.position.x + r.size.x * 0.5 - sz.x * 0.5, r.position.y - sz.y - 8.0)
-	if p.y < 8.0:
-		p.y = r.end.y + 8.0
-	p.x = clampf(p.x, 8.0, vs.x - sz.x - 8.0)
-	tip.position = p
+	tip.position = _beside(r, sz, vs)
+
+# what a tooltip must not hide: the status window's buttons and the words of its labels (not their whole boxes), as far as they show
+func status_texts() -> Array:
+	var out: Array = []
+	for n in status_box.find_children("*", "Control", true, false):
+		var c := n as Control
+		if not (c is Label or c is Button) or not c.is_visible_in_tree() or c.is_queued_for_deletion():
+			continue
+		var r := c.get_global_rect()
+		if c is Label:
+			var l := c as Label
+			if l.text == "":
+				continue
+			var wrap := r.size.x if l.autowrap_mode != TextServer.AUTOWRAP_OFF else -1.0
+			var s := l.get_theme_font("font").get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, wrap, l.get_theme_font_size("font_size"))
+			if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+				r.position.x += maxf(r.size.x - s.x, 0.0) * 0.5
+			elif l.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+				r.position.x += maxf(r.size.x - s.x, 0.0)
+			r.size.x = minf(s.x, r.size.x) if r.size.x > 0.0 else s.x
+		var up := c.get_parent()
+		while up != status_box:                                        # scrolled out of sight
+			if up is ScrollContainer:
+				r = r.intersection((up as Control).get_global_rect())
+			up = up.get_parent()
+		if r.has_area():
+			out.append(r)
+	return out
+
+# the free place nearest the row or tree node: inside the window where there is no text, or outside it, off the HUD either way
+func _beside(r: Rect2, sz: Vector2, vs: Vector2) -> Vector2:
+	var texts := status_texts()
+	var key := hash([r, sz, vs, texts])
+	if key == tip_key:
+		return tip_at
+	var win := status_box.get_global_rect()
+	var hud_rects: Array = [_player_frame_rect(vs), gold_rect]
+	if map.visible:
+		hud_rects.append(map.get_global_rect())
+	for h in hits_ui:
+		hud_rects.append(Rect2(h.c - Vector2.ONE * float(h.r), Vector2.ONE * float(h.r) * 2.0))
+	var best := Vector2(clampf(r.position.x, 8.0, vs.x - sz.x - 8.0), clampf(r.end.y + 8.0, 8.0, vs.y - sz.y - 8.0))
+	var best_d := INF
+	var y := 8.0
+	while y <= vs.y - sz.y - 8.0:
+		var x := 8.0
+		while x <= vs.x - sz.x - 8.0:
+			var at := Rect2(Vector2(x, y), sz)
+			var d := Vector2(x + sz.x * 0.5 - r.get_center().x, (y - r.position.y) * 3.0).length()      # level with the row counts most
+			if d < best_d and (win.encloses(at) or not win.intersects(at)) and Screen.clear(at, texts) and Screen.clear(at, hud_rects):
+				best = at.position
+				best_d = d
+			x += 8.0
+		y += 8.0
+	tip_key = key
+	tip_at = best
+	return best
 
 func _hover_button(id: String) -> Button:
 	return skill_btns[id] if skill_btns.has(id) else node_btns.get(id, null)
@@ -2253,8 +2552,11 @@ func _build_status() -> void:
 	var cols := HBoxContainer.new()                  # the sheet on the left, the skills on the right
 	cols.add_theme_constant_override("separation", 26)
 	status_box.add_child(cols)
+	left_scroll = ScrollContainer.new()
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(left_scroll)
 	var v := VBoxContainer.new()
-	cols.add_child(v)
+	left_scroll.add_child(v)
 	status_left = v
 	skill_scroll = ScrollContainer.new()
 	skill_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -2323,10 +2625,33 @@ ATK %d   M.ATK %d   DEF %d   M.DEF %d   Crit %d%%
 		stat_rows[k][1].disabled = st.points <= 0
 	_update_skills()
 	var vs := root.get_viewport_rect().size
-	# the column takes what it needs, no taller than the sheet beside it (or the screen), then scrolls: the window keeps its size
+	# the columns take what they need, no taller than the sheet (or the room), then scroll: the window keeps its size
 	var room := minf(maxf(status_left.get_combined_minimum_size().y, 440.0), vs.y - (58.0 * u if tut_text != "" else 8.0) - 40.0)
+	left_scroll.custom_minimum_size.y = status_left.get_combined_minimum_size().y
 	skill_scroll.custom_minimum_size.y = minf(skill_box.get_combined_minimum_size().y, room)
 	var cs := status_box.get_combined_minimum_size()
-	status_box.size = cs
+	# beside the player's frame if it can be, and in the free height between the HUD rects its width crosses
+	var frame := _player_frame_rect(vs)
+	if not player.partner_view().is_empty():
+		frame = frame.merge(_partner_geo(vs))
+	var x := vs.x * 0.5 - cs.x * 0.5
+	var right: float = map.position.x - 4.0 if map.position.x > vs.x * 0.5 else vs.x - 4.0
+	if x < frame.end.x + 4.0 and frame.end.x + 4.0 + cs.x <= right:
+		x = frame.end.x + 4.0
+	x = maxf(minf(x, minf(right, gold_rect.position.x - 4.0 if gold_rect.has_area() else right) - cs.x), 8.0)   # left of the minimap, so it may use the full height
+	var top := 8.0
 	var bottom := vs.y - (58.0 * u if tut_text != "" else 8.0)          # the tutorial banner sits under it
-	status_box.position = Vector2(vs.x * 0.5 - cs.x * 0.5, clampf(vs.y * 0.45 - cs.y * 0.5, 8.0, maxf(bottom - cs.y, 8.0)))
+	var menu_top := vs.y - 76.0 * u                                     # the round buttons, bottom right
+	for r in [frame, Rect2(vs.x - 400.0 * u, menu_top, 400.0 * u, vs.y - menu_top)]:
+		if x < (r as Rect2).end.x and x + cs.x > (r as Rect2).position.x:
+			bottom = minf(bottom, (r as Rect2).position.y - 4.0)
+	for r in [target_rect, map.get_global_rect().merge(gold_rect)]:
+		if (r as Rect2).has_area() and x < (r as Rect2).end.x and x + cs.x > (r as Rect2).position.x:
+			top = maxf(top, (r as Rect2).end.y + 4.0)
+	var over := cs.y - (bottom - top)
+	if over > 0.0:
+		left_scroll.custom_minimum_size.y -= over
+		skill_scroll.custom_minimum_size.y = minf(skill_scroll.custom_minimum_size.y, left_scroll.custom_minimum_size.y)
+		cs = status_box.get_combined_minimum_size()
+	status_box.size = cs
+	status_box.position = Vector2(x, clampf(vs.y * 0.45 - cs.y * 0.5, top, maxf(bottom - cs.y, top)))

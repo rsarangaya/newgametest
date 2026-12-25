@@ -322,8 +322,9 @@ func _layout() -> void:
 	var vs := get_viewport_rect().size
 	position = Vector2.ZERO
 	size = vs
-	k = clampf(minf(vs.x * 0.96 / W, vs.y * 0.94 / H), 0.7, 1.5)
-	var o := ((vs - Vector2(W, H) * k) * 0.5).floor()
+	var fit: Dictionary = hud.fit_window(W, H)          # clear of the player frame and the minimap
+	k = fit.k
+	var o: Vector2 = fit.o
 	win = Rect2(o, Vector2(W, H) * k)
 	L.title = Rect2(o, Vector2(W * k, 46.0 * k))
 	L.close = Rect2(o + Vector2(W - 44.0, 8.0) * k, Vector2(30.0, 30.0) * k)

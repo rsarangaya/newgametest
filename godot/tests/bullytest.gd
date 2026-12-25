@@ -70,7 +70,8 @@ func go_inn(wait_s := 1.4) -> void:
 
 func stand_by_brann() -> void:
 	var r: Dictionary = I.rooms["inn"]
-	var at: Vector3 = r.node.to_global(Vector3(2.9, 0.05, -3.5))
+	var lp: Vector3 = r.node.to_local(brann_s().global_position)         # he may have stepped out to call you (bully.gd _step_out)
+	var at: Vector3 = r.node.to_global(Vector3(lp.x + (-1.3 if lp.x > 0.0 else 1.3), 0.05, lp.z))
 	p.global_position = at
 	p.velocity = Vector3.ZERO
 	p.yaw = atan2(-(brann_s().global_position.x - at.x), -(brann_s().global_position.z - at.z))

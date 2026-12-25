@@ -11,6 +11,7 @@ const Relations := preload("res://scripts/relations.gd")
 const Monster := preload("res://scripts/monster.gd")
 const Standee := preload("res://scripts/standee.gd")
 const FX := preload("res://scripts/fx.gd")
+const Screen := preload("res://scripts/screen.gd")
 
 const NAME := "Brann the Boulder"
 const SIZE := 1.1                         # he is bigger than the townsfolk
@@ -22,6 +23,9 @@ const RING_SECS := 3.0                    # beyond it for this long = forfeit
 const GAP := 5.0                          # how far in front of the player he stands
 const BEAT := 2.0                         # seconds between the end of the brawl and the fade
 const CALL_DELAY := 1.0                   # the call-out comes this long after you walk in
+const TALL := 1.95                        # his height on screen
+# where he steps out to call you out when the bar end shows him badly (inn floor, from its middle; you come in at z -4)
+const CALL_SPOTS := [Vector3(1.8, 0.0, -1.9), Vector3(2.6, 0.0, -0.9), Vector3(-1.7, 0.0, -2.0), Vector3(1.0, 0.0, -0.4)]
 
 const TAUNT := "A Novice playing at adventurer? Step outside. Talk to me again if you've got the guts."
 const MOCK := "Back for more, Novice? Step outside. Talk to me again if you've got the guts this time."
@@ -52,6 +56,8 @@ var watchers: Array = []                  # the spectators (Standees)
 var centre := Vector3.ZERO
 var ring_t := 0.0
 var visit_id := 0
+var home_at := Vector3.INF               # his spot at the bar (inn floor) and how he stands there
+var home_yaw := 0.0
 
 func _ready() -> void:
 	set_process(false)
@@ -77,6 +83,7 @@ func _standee() -> Node3D:
 # called when the player walks into The Sleeping Slime: a challengeable newcomer is called out once per visit
 func visit() -> void:
 	var s: Node3D = _standee()
+	_go_home(s)
 	s.lines = WON_LINES if won() else LINES
 	if not challengeable():
 		return
@@ -86,9 +93,50 @@ func visit() -> void:
 		if id == visit_id and interior.inside == "inn" and challengeable() and state == "":
 			calls += 1
 			Relations.meet(player, "brann", "callout", -1)
+			_step_out(s)
 			var line := CALL_AGAIN if lost else CALL
 			s.speak(line, 5.0)
 			player.system("%s (Rank D): %s" % [NAME, line]))
+
+# for the call-out he stands where you can see him, not behind you (your box covers under 20% of his)
+func _step_out(s: Node3D) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or _in_view(cam, s):
+		return
+	var room: Node3D = interior.rooms["inn"].node
+	for spot in CALL_SPOTS:
+		_stand(s, spot)
+		var to: Vector3 = player.global_position - s.global_position
+		_turn(s, atan2(-to.x, -to.z))
+		if Vector2(to.x, to.z).length() > 1.2 and _in_view(cam, s):
+			return
+	_go_home(s)
+
+func _in_view(cam: Camera3D, s: Node3D) -> bool:
+	var his := Screen.body_rect(cam, s, TALL)
+	if not his.has_area() or not Rect2(Vector2.ZERO, cam.get_viewport().get_visible_rect().size).encloses(his):
+		return false
+	return his.intersection(Screen.body_rect(cam, player)).get_area() < his.get_area() * 0.2
+
+func _stand(s: Node3D, at: Vector3) -> void:
+	s.global_position = interior.rooms["inn"].node.to_global(at)
+	if s.has_meta("shape"):
+		(s.get_meta("shape") as Node3D).position = at + Vector3.UP * 0.8
+
+func _turn(s: Node3D, yaw: float) -> void:                 # at once (character.gd ignores a changed yaw at rest)
+	s.yaw = yaw
+	s.body.face = yaw
+	s.body.face_goal = yaw
+	s.body.face_vel = 0.0
+
+# back to the bar (also remembers where that is, the first time)
+func _go_home(s: Node3D) -> void:
+	if home_at == Vector3.INF:
+		home_at = interior.rooms["inn"].node.to_local(s.global_position)
+		home_yaw = s.yaw
+		return
+	_stand(s, home_at)
+	_turn(s, home_yaw)
 
 # the talk key next to him (interior.gd _talk)
 func talk(s: Node3D) -> void:
@@ -228,6 +276,7 @@ func _cleanup() -> void:
 	offer_until = 0
 	set_process(false)
 	if interior != null and interior.rooms.has("inn"):
+		_go_home(_standee())
 		_standee().lines = WON_LINES if won() else LINES
 
 func _exit_tree() -> void:

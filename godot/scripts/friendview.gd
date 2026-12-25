@@ -103,6 +103,10 @@ func _disc(parent: Node, d: float, col: Color, initial := "") -> Control:
 	parent.add_child(c)
 	return c
 
+# the panel on screen (empty when closed)
+func window_rect() -> Rect2:
+	return (win as Control).get_global_rect() if is_open and is_instance_valid(win) else Rect2()
+
 func _rebuild() -> void:
 	sized = get_viewport_rect().size
 	k = clampf(minf(sized.x / 1280.0, sized.y / 720.0), 0.9, 1.5)

@@ -53,6 +53,7 @@ func _ready() -> void:
 	say.render_priority = 10
 	say.modulate = Color(1.0, 0.96, 0.8)
 	say.visible = false
+	say.add_to_group("bubble")
 	add_child(say)
 
 # the spots still unread of every taken investigation

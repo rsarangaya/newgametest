@@ -23,6 +23,7 @@ var is_open := false
 var age_open := 0.0                       # seconds since it opened (the press of the talk key that opened it must not close it)
 var sel := ""
 var msg := ""                             # the last answer to Accept
+var frame: PanelContainer                  # the panel built by _rebuild
 var k := 1.0
 var win: Control
 var sig := 0
@@ -168,6 +169,10 @@ func _btn(parent: Node, text: String, fs: float, cb: Callable, lit := false, ena
 	parent.add_child(b)
 	return b
 
+# the panel on screen (empty when closed)
+func window_rect() -> Rect2:
+	return frame.get_global_rect() if is_open and is_instance_valid(frame) else Rect2()
+
 func _rebuild() -> void:
 	if not is_open:
 		return
@@ -177,7 +182,8 @@ func _rebuild() -> void:
 	position = Vector2.ZERO
 	size = vs
 	sig = hash([_pl().quest_rev, sel, msg, rank(), vs])
-	k = clampf(minf(vs.x * 0.96 / W, vs.y * 0.94 / H), 0.7, 1.5)
+	var fit: Dictionary = hud.fit_window(W, H)          # clear of the player frame and the minimap
+	k = fit.k
 	if win != null:
 		remove_child(win)
 		win.queue_free()
@@ -193,7 +199,8 @@ func _rebuild() -> void:
 	dim.add_child(back)
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", _style(Color(0.04, 0.06, 0.13, 0.98), BRASS, 3, 6))
-	panel.position = ((vs - Vector2(W, H) * k) * 0.5).floor()
+	panel.position = fit.o
+	frame = panel
 	panel.size = Vector2(W, H) * k
 	panel.custom_minimum_size = panel.size
 	dim.add_child(panel)

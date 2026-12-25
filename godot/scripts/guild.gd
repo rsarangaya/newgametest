@@ -60,6 +60,7 @@ var t := 0.0
 var ui: CanvasLayer
 var panel: PanelContainer
 var box: VBoxContainer
+var scroll: ScrollContainer        # holds the box: a window taller than the free room scrolls
 var open := false
 var name_edit: LineEdit
 var apt := {}                      # skill id -> grade, from the last reading
@@ -410,9 +411,16 @@ func _build_ui() -> void:
 	sb.shadow_size = 12
 	panel.add_theme_stylebox_override("panel", sb)
 	root.add_child(panel)
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
 	box = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
-	panel.add_child(box)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	box.minimum_size_changed.connect(func() -> void:      # wrapped text finds its height late: fit the window again
+		if open:
+			_place.call_deferred())
 	panel.visible = false
 
 func is_open() -> bool:                 # the window, or the crystal reading (the mouse stays free throughout)
@@ -422,6 +430,7 @@ func _clear() -> void:
 	for c in box.get_children():
 		box.remove_child(c)
 		c.queue_free()
+	scroll.scroll_vertical = 0
 	name_edit = null
 	asking = ""
 
@@ -462,12 +471,23 @@ func _show() -> void:
 	player.ui_lock = true
 	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
 	_place.call_deferred()
+	get_tree().process_frame.connect(_place, CONNECT_ONE_SHOT)     # again once the wrapped text has its width
 
+# centred, but clear of the player's frame and the minimap (the content scrolls when it is taller than that room)
 func _place() -> void:
-	panel.reset_size()
 	var vs := panel.get_viewport_rect().size
+	var chrome := panel.get_theme_stylebox("panel").get_minimum_size().y
+	var a: Rect2 = hud.free_area() if hud else Rect2(Vector2(8, 8), vs - Vector2(16, 16))
+	if hud and box.get_combined_minimum_size().y + chrome > a.size.y:     # a long page: the room under it too
+		a = hud.free_area(panel.get_combined_minimum_size().x)
+	scroll.custom_minimum_size.y = minf(box.get_combined_minimum_size().y, a.size.y - chrome)
+	panel.reset_size()
 	var cs := panel.get_combined_minimum_size()
-	panel.position = Vector2(vs.x * 0.5 - cs.x * 0.5, vs.y * 0.5 - cs.y * 0.5)
+	panel.position = hud.place_in(a, cs, vs) if hud else (vs - cs) * 0.5
+
+# the desk or appraisal panel on screen (empty when not up): speech bubbles keep off it
+func panel_rect() -> Rect2:
+	return panel.get_global_rect() if open and panel.visible else Rect2()
 
 func close() -> void:
 	asking = ""

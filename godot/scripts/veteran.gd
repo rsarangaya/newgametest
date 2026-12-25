@@ -11,11 +11,13 @@ const Relations := preload("res://scripts/relations.gd")
 const Dialogue := preload("res://scripts/dialogue.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Pointer := preload("res://scripts/pointer.gd")
+const Screen := preload("res://scripts/screen.gd")
 
 const STOP_AT := 1.6                # how close he stops
 const AISLE_Z := 1.5                # a clear lane across the hall (hall-local), between the tables and the crystal
 const WAIT := 0.6                   # a breath after the card is closed
 const SPEED := 1.6
+const KEEP := 1.5                   # on the way out he stays this far from you (and his feet out of your box on screen)
 # hall-local circles (x, z, radius) he must not walk into: the crystal, the counter, the board, the two tables with their seats, the
 # arguing pair and the dwarf's barrel
 const BLOCKS := [[-2.6, 3.5, 0.7], [-0.9, 4.5, 0.9], [0.9, 4.5, 0.9], [3.4, 4.9, 1.0], [-3.6, -2.2, 1.45], [3.8, -2.6, 1.45], [-4.9, 0.3, 1.0], [6.7, 1.4, 0.8]]
@@ -81,6 +83,7 @@ func step(dt: float) -> void:
 		"talk":
 			player.ui_lock = true
 			box.tick(dt)
+			_frame_above_box()
 		"leaving":
 			if man.path.is_empty():
 				man.visible = false
@@ -152,12 +155,26 @@ func _talk() -> void:
 	man.yaw = atan2(-to.x, -to.z)
 	man.face_dir = Vector3(to.x, 0, to.z)
 	man.loop_clip = "Idle_Talking"
-	player.yaw = atan2(to.x, to.z) + 0.9                  # face him, a little aside so the camera sees him past the player's shoulder
+	var face := atan2(to.x, to.z)                        # face him, a little aside so the camera sees him past the player's shoulder
+	var out: Vector3 = _world(door) - player.global_position   # ...turned to the side that leaves the door behind the camera (his way out)
+	var turn := 0.9 if Vector3(-sin(face + 0.9), 0.0, -cos(face + 0.9)).dot(out) <= Vector3(-sin(face - 0.9), 0.0, -cos(face - 0.9)).dot(out) else -0.9
+	player.yaw = face + turn
 	player.pitch = -0.12
 	_say()
 
 func _say() -> void:
 	box.say("Garrick", Relations.GARRICK_LINES[line])
+
+# the dialogue box sits over the bottom of the screen: the lens is slid down until you stand whole above it (Garrick, farther off,
+# stands higher anyway)
+func _frame_above_box() -> void:
+	var cam := guild.get_viewport().get_camera_3d()
+	if cam == null or not box.visible:
+		return
+	var low := Screen.body_rect(cam, player).end.y
+	var over: float = low - (box.get_global_rect().position.y - 14.0)
+	if over > 0.5:
+		cam.v_offset -= over * Screen.depth(cam, player.global_position) / Screen.factor(cam)
 
 func advance() -> void:
 	if state != "talk":
@@ -188,6 +205,9 @@ func skip() -> void:
 
 func _release(skipped: bool) -> void:
 	box.visible = false
+	var cam := guild.get_viewport().get_camera_3d()
+	if cam != null:
+		cam.v_offset = 0.0
 	state = "release"
 	ticks = 2
 	man.path = []
@@ -206,10 +226,45 @@ func _physics_process(_dt: float) -> void:
 	_free_player()
 	if man.visible:
 		state = "leaving"
-		var lp := _local(man.global_position)
-		man.go([_world(Vector3(lp.x, 0, AISLE_Z)), _world(Vector3(0.6, 0, AISLE_Z)), _world(door)])
+		man.go(_way_out())
 	else:
 		state = "gone"
+
+# the way to the door: straight, by the aisle, or after stepping aside first, whichever keeps clear of you (KEEP, and his feet never
+# in your box as the camera sees it now; _talk turns you so that the door is behind the camera). The shortest clear one.
+func _way_out() -> Array:
+	var from := _local(man.global_position)
+	var starts: Array = [from]
+	for rad in [1.0, 2.2]:
+		for i in 8:
+			var w: Vector3 = from + Vector3(sin(i * PI / 4.0), 0.0, cos(i * PI / 4.0)) * rad
+			if _free(w) and _clear_line(from, w):
+				starts.append(w)
+	var cam := get_viewport().get_camera_3d()
+	var body := Screen.body_rect(cam, player)
+	var best: Array = []
+	var best_score := INF
+	for w in starts:
+		var routes: Array = [[w, Vector3(w.x, 0, AISLE_Z), Vector3(0.6, 0, AISLE_Z), door]]
+		if _clear_line(w, Vector3(door.x, 0, -5.5)):
+			routes.append([w, door])
+		for route in routes:
+			var bad := 0                                 # steps too close or behind you on screen
+			var length := 0.0
+			var at := from
+			for to in route:
+				var seg: float = at.distance_to(to)
+				for i in range(1, int(seg / 0.15) + 2):
+					var p := _world(at.lerp(to, minf(i * 0.15 / maxf(seg, 0.001), 1.0)))
+					if Vector2(p.x - player.global_position.x, p.z - player.global_position.z).length() < KEEP + 0.05 \
+							or (cam != null and not cam.is_position_behind(p) and body.has_point(cam.unproject_position(p))):
+						bad += 1
+				length += seg
+				at = to
+			if bad * 100.0 + length < best_score:
+				best_score = bad * 100.0 + length
+				best = route
+	return best.map(func(q): return _world(q))
 
 func _free_player() -> void:
 	player.ui_lock = false
@@ -221,6 +276,9 @@ func _free_player() -> void:
 func reset() -> void:
 	if scene_on():
 		box.visible = false
+		var cam := guild.get_viewport().get_camera_3d()
+		if cam != null:
+			cam.v_offset = 0.0
 		set_physics_process(false)
 		_free_player()
 	state = ""

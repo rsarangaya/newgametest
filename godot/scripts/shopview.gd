@@ -613,6 +613,10 @@ func confirm_no() -> void:
 	confirm = {}
 	_layout()
 
+# the panel on screen (empty when closed)
+func window_rect() -> Rect2:
+	return win if is_open else Rect2()
+
 # ---------- layout (rects and hit areas) ----------
 
 func _layout() -> void:
@@ -621,9 +625,10 @@ func _layout() -> void:
 	var vs := get_viewport_rect().size
 	position = Vector2.ZERO
 	size = vs
-	k = clampf(minf(vs.x * 0.96 / W, vs.y * 0.94 / H), 0.7, 1.5)
+	var fit: Dictionary = hud.fit_window(W, H)          # clear of the player frame and the minimap
+	k = fit.k
 	hud.bagview.k = k                                      # its slot drawing is used here; the bag sets its own scale again when it opens
-	var o := ((vs - Vector2(W, H) * k) * 0.5).floor()
+	var o: Vector2 = fit.o
 	win = Rect2(o, Vector2(W, H) * k)
 	L.close = Rect2(o + Vector2(W - 44.0, 8.0) * k, Vector2(30.0, 30.0) * k)
 	L.say = Rect2(o + Vector2(16.0, 54.0) * k, Vector2(W - 32.0, 34.0) * k)

@@ -1,4 +1,6 @@
 extends RefCounted
+const Screen := preload("res://scripts/screen.gd")
+
 # Small effects: floating damage numbers and popups (billboarded text that rises and fades).
 
 static func popup(parent: Node, at: Vector3, text: String, col: Color, size := 1.0) -> void:
@@ -17,7 +19,12 @@ static func popup(parent: Node, at: Vector3, text: String, col: Color, size := 1
 	l.render_priority = 20
 	l.outline_render_priority = 19
 	parent.add_child(l)
-	l.global_position = at + Vector3(randf_range(-0.25, 0.25), 0, randf_range(-0.25, 0.25))
+	var p := at + Vector3(randf_range(-0.25, 0.25), 0, randf_range(-0.25, 0.25))
+	var cam := l.get_viewport().get_camera_3d()
+	if cam != null:                                          # off the player, speech bubbles and message boxes (spawn time only)
+		p = Screen.nudge(cam, p, Screen.label_size(cam, l), 0.9, Screen.obstacles(l.get_tree()))
+	l.global_position = p
+	l.add_to_group("popup")                                  # later popups keep off it (hud.world_obstacles)
 	var tw := l.create_tween()
 	tw.tween_property(l, "global_position", l.global_position + Vector3.UP * 0.9, 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.35)

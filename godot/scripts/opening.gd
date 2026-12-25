@@ -328,8 +328,8 @@ func _to_void() -> void:
 	sun.light_color = Color(1.0, 0.95, 0.85)
 	sun.light_energy = 0.52
 	sun.shadow_enabled = false
-	cam.position = Vector3(0, 1.45, 3.3)
-	cam.look_at(Vector3(0, 1.12, 0))
+	cam.position = Vector3(0, 1.25, 3.65)               # back and low: she stands whole above the dialogue box
+	cam.look_at(Vector3(0, 0.85, 0))
 	cam.fov = 45.0
 
 func _exposition(i: int) -> void:

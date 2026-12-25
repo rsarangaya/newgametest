@@ -250,6 +250,7 @@ func _person(r: Dictionary, model: String, at: Vector3, look: Vector3, clip := "
 		cs.shape = cap
 		cs.position = at + Vector3.UP * 0.8
 		r.body.add_child(cs)
+		s.set_meta("shape", cs)
 	return s
 
 func _walker(r: Dictionary, model: String, pts: Array, title := "", lines: Array = []) -> Node3D:

@@ -11,6 +11,9 @@ const Character := preload("res://scripts/character.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const Icons := preload("res://scripts/icons.gd")
 const World := preload("res://scripts/world.gd")
+const Screen := preload("res://scripts/screen.gd")
+const BAR_PX := 80.0                 # the HP bar's width on screen at 720p (times the UI scale); bosses
+const BAR_PX_BIG := 110.0
 const UAL := preload("res://assets/anim/ual_standard.glb")
 const UAL2 := preload("res://assets/anim/ual2_standard.glb")
 
@@ -785,9 +788,12 @@ func _say(text: String, secs: float) -> void:
 	l.pixel_size = 0.0011
 	l.font_size = 40
 	l.outline_size = 12
+	l.width = 560.0
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.no_depth_test = true
 	l.render_priority = 12
 	l.position = Vector3(0.0, float(spec.h) + 1.0, 0.0)
+	l.add_to_group("bubble")
 	add_child(l)
 	get_tree().create_timer(secs).timeout.connect(func():
 		if is_instance_valid(l):
@@ -808,6 +814,7 @@ func _name_plate() -> void:
 	name_lbl.render_priority = 15
 	name_lbl.position = Vector3(0.0, float(spec.h) + 0.62, 0.0)
 	name_lbl.visibility_range_end = 60.0               # not through the hills from across the map (it is drawn on top of everything)
+	name_lbl.add_to_group("plate")                     # popups keep off it (hud.gd world_obstacles)
 	add_child(name_lbl)
 
 func _die() -> void:
@@ -1070,13 +1077,14 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 		name_lbl.visible = player == null or player.lock_target != self
 	if tamed:                                            # the HUD frame has its HP: the bar only in a fight or just after a hurt or a heal
 		showbar = not leaving and not fainted and (bar_t > 0.0 or (Tamer.valid(foe) and foe.alive()))
-	bar.visible = showbar and (vcam == null or vcam.global_position.distance_to(bar.global_position) > 2.0)   # not in your face when knocked at the camera
+	bar.visible = showbar and (vcam == null or Screen.depth(vcam, bar.global_position) > 0.5)   # not behind or at the camera
+	var bk := _bar_scale(vcam)
 	if tamed:
-		_label_pose(vcam, bar.visible)
+		_label_pose(vcam, bar.visible, bk)
 	if bar.visible:
 		var f := clampf(stats.hp / stats.max_hp(), 0.0, 1.0)
 		if vcam:
-			bar.global_basis = vcam.global_basis           # face the screen (a billboard material would ignore the scaling below)
+			bar.global_basis = vcam.global_basis.scaled(Vector3.ONE * bk)   # face the screen (a billboard material would ignore the scaling below)
 		bar_fg.scale.x = maxf(f, 0.001)
 		bar_fg.position.x = -(1.0 - f) * bar_w * 0.5     # drains from the right
 		if chip < f:
@@ -1089,6 +1097,34 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 			chip_wait = 0.45
 		bar_chip.scale.x = maxf(chip, 0.001)
 		bar_chip.position.x = -(1.0 - chip) * bar_w * 0.5
+	_keep_off_player(vcam)
+
+# the world scale that keeps the bar BAR_PX wide on screen at any distance (no slab near the camera)
+func _bar_scale(vcam: Camera3D) -> float:
+	if vcam == null:
+		return 1.0
+	var u := Screen.ui_scale(vcam.get_viewport().get_visible_rect().size)
+	var px := (BAR_PX_BIG if spec.get("big", false) else BAR_PX) * u
+	return px * maxf(Screen.depth(vcam, bar.global_position), 0.05) / Screen.factor(vcam) / (bar_w + 0.04)
+
+# the bar (and a named monster's plate) is not drawn over the player; a locked target still shows in the HUD's target frame
+func _keep_off_player(vcam: Camera3D) -> void:
+	if vcam == null or player == null or not (bar.visible or (name_lbl != null and name_lbl.visible)):
+		return
+	var body := Screen.body_rect(vcam, player)
+	if not body.has_area():
+		return
+	if bar.visible and bar_rect(vcam).intersects(body):
+		bar.visible = false
+	if name_lbl != null and name_lbl.visible and not tamed and Screen.label_rect(vcam, name_lbl).intersects(body):
+		name_lbl.visible = false
+
+# the bar's box on screen
+func bar_rect(vcam: Camera3D) -> Rect2:
+	if bar == null:
+		return Rect2()
+	var k := bar.global_basis.get_scale().x * Screen.factor(vcam) / maxf(Screen.depth(vcam, bar.global_position), 0.05)
+	return Screen.world_rect(vcam, bar.global_position, Vector2(bar_w + 0.04, 0.12) * k)
 
 # ---------- the partner (tamer.gd) ----------
 
@@ -1156,22 +1192,18 @@ func become_partner(plr: Node3D, d: Dictionary) -> void:
 		name_lbl.render_priority = 15
 		name_lbl.outline_render_priority = 14
 		name_lbl.position.y = float(spec.h) + 0.72
+		name_lbl.add_to_group("plate")
 		add_child(name_lbl)
 	_label()
 	if float(d.get("faint", -1.0)) >= 0.0:
 		_faint(false)
 		faint_t = float(d.faint)
 
-# the name and the bar of a partner stay together at every distance: the bar is a world-size quad, so it is scaled with the distance to keep
-# its size on the screen; the name sits just over it (or, with no bar, small, a little over the head)
-func _label_pose(vcam: Camera3D, with_bar: bool) -> void:
+# the name and the bar of a partner stay together at every distance: the bar keeps its size on screen (bar_k is its world scale); the name sits just over it (or, with no bar, small, a little over the head)
+func _label_pose(vcam: Camera3D, with_bar: bool, bar_k: float) -> void:
 	if name_lbl == null or fainted:
 		return
-	var d := 6.0
-	if vcam:
-		d = vcam.global_position.distance_to(bar.global_position)
-	var k := clampf(d / 6.0, 0.55, 1.6)
-	bar.scale = Vector3.ONE * k
+	var k := clampf(bar_k, 0.55, 1.6) if vcam else 1.0
 	name_lbl.position.y = float(spec.h) + (0.35 + 0.27 * k if with_bar else 0.25)
 	var fs := 34 if with_bar else 26
 	if name_lbl.font_size != fs:
