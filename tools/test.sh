@@ -25,7 +25,7 @@ QA="${QUIT_AFTER:-36000}"
 RUN="${G%_console.exe}.exe"; [ -f "$RUN" ] || RUN="$G"
 OUT="$ROOT/godot/build/testlogs"
 QUICK="class hud menu guild quest bag"
-ALL="class hud menu guild quest bag map shop church smith equip armour interior tamer whip roll roll2 bugfixes bully contract escort stuck save debug opening cheat arrival statuspage skill apply friend tutend overlap"
+ALL="class hud menu guild quest bag map shop church smith equip armour interior tamer whip roll roll2 bugfixes bully contract escort stuck save debug opening cheat arrival statuspage skill apply friend tutend overlap side"
 
 case "${1:-}" in
 	--godot) echo "$G"; exit 0 ;;

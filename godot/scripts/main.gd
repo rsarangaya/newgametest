@@ -31,6 +31,7 @@ const Interior := preload("res://scripts/interior.gd")
 const World := preload("res://scripts/world.gd")
 const Loot := preload("res://scripts/loot.gd")
 const Farm := preload("res://scripts/farm.gd")
+const SideFolk := preload("res://scripts/sidefolk.gd")
 const Examiner := preload("res://scripts/examiner.gd")
 const Bully := preload("res://scripts/bully.gd")
 const Escort := preload("res://scripts/escort.gd")
@@ -51,6 +52,7 @@ var sfx_node: Node
 var menu: CanvasLayer
 var guild_node: Node3D                 # the guild desk (inside the guild hall, made by interior.gd)
 var interior_node: Node3D
+var side_node: Node3D                  # sidefolk.gd
 var started := false               # gameplay has begun in this scene (a new game or load after that reloads the scene)
 var res_cap := 1.0
 
@@ -149,6 +151,13 @@ func _ready() -> void:
 	clues_node.loot = loot
 	add_child(clues_node)
 	loot.also.append(clues_node)
+	var sidefolk: Node3D = SideFolk.new()           # the side quests' people and rats (M4.7a)
+	sidefolk.player = player
+	sidefolk.hud = hud
+	sidefolk.loot = loot
+	add_child(sidefolk)
+	loot.also.append(sidefolk)
+	side_node = sidefolk
 	bully_node = Bully.new()                        # made before the interior, which asks it about Brann (M4.4b)
 	bully_node.player = player
 	bully_node.hud = hud

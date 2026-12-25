@@ -342,7 +342,7 @@ func part_immune() -> void:
 	for i in 4:
 		await tap(KEY_F)
 		await wait(0.5)
-	check(esc.cl.hp() == hp0 and esc.cl.get_groups().is_empty(), "(6) four sword swings at it: no damage, no group (%d/%d)" % [esc.cl.hp(), hp0])
+	check(esc.cl.hp() == hp0 and not esc.cl.is_in_group("monsters") and not esc.cl.is_in_group("allies"), "(6) four sword swings at it: no damage, in no targeting group (%d/%d)" % [esc.cl.hp(), hp0])
 	# a whirlwind with a decoy next to it
 	var decoy := Monster.new()
 	main.add_child(decoy)

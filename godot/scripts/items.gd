@@ -37,6 +37,11 @@ const DB := {
 		"use": {"hp_pct": 0.1}, "effect": "Restores 10% of your max HP."},
 	"jerky": {"name": "Dried meat", "desc": "Salted, chewy and filling. A good snack on the road.", "kind": "consumable", "rar": 0, "stack": 20, "value": 6, "glyph": "meat", "col": Color("c0603c"),
 		"use": {"hp_pct": 0.15, "sp": 40.0}, "effect": "Restores 15% of your max HP and 40 stamina."},
+	# M4.7a: Lina's letter. A key item (not sold or thrown away); "read": the words the bag's Read button shows
+	"love_letter": {"name": "Sealed letter", "desc": "Lina's letter, for Tomas at Ironhand Smithy. The wax seal is a little loose.", "kind": "key", "rar": 0, "stack": 1, "value": 0,
+		"glyph": "letter", "col": Color("efe3c4"), "read": [
+			"Tomas, meet me at The Sleeping Slime on the eighth evening, for the cook's new dish, the one he calls hamburg.",
+			"He says a traveller from very far away taught it to him. Don't let your master keep you late. - L."]},
 }
 
 static func has(id: String) -> bool:
@@ -67,6 +72,9 @@ static func rarity(id: String) -> int:
 
 static func rarity_col(id: String) -> Color:
 	return RARITY_COL[rarity(id)]
+
+static func readable(id: String) -> bool:
+	return DB.get(id, {}).has("read")
 
 static func usable(id: String) -> bool:
 	return DB.get(id, {}).has("use")
@@ -162,6 +170,12 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, size: float, alpha
 	lite.a = alpha
 	dark.a = alpha
 	match str(d.glyph):
+		"letter":
+			var env := [Vector2(-0.95, -0.6), Vector2(0.95, -0.6), Vector2(0.95, 0.65), Vector2(-0.95, 0.65)]
+			_poly(c, env, at, h, col)
+			c.draw_line(at + Vector2(-0.95, -0.6) * h, at + Vector2(0.0, 0.12) * h, dark, maxf(h * 0.08, 1.0), true)
+			c.draw_line(at + Vector2(0.95, -0.6) * h, at + Vector2(0.0, 0.12) * h, dark, maxf(h * 0.08, 1.0), true)
+			c.draw_circle(at + Vector2(0.0, 0.14) * h, h * 0.2, Color(0.78, 0.18, 0.2, alpha))
 		"blob":
 			_poly(c, [Vector2(0, -1), Vector2(0.3, -0.5), Vector2(0.78, -0.05), Vector2(0.85, 0.45), Vector2(0.5, 0.88), Vector2(-0.5, 0.88), Vector2(-0.85, 0.45), Vector2(-0.78, -0.05), Vector2(-0.3, -0.5)], at, h, col)
 			c.draw_circle(at + Vector2(-0.3, 0.1) * h, h * 0.16, lite)

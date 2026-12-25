@@ -7,6 +7,7 @@ extends Node3D
 const Character := preload("res://scripts/character.gd")
 const Races := preload("res://scripts/races.gd")
 const Screen := preload("res://scripts/screen.gd")
+const Quests := preload("res://scripts/quests.gd")
 
 var st := 0                       # always GROUND
 var crouch_amt := 0.0
@@ -40,6 +41,7 @@ var say_t := 0.0
 func setup(model: String, at: Vector3, look: Vector3, height := 0.93, kind := "") -> void:      # folk models are ~1.8 m tall
 	race = kind
 	global_position = at
+	add_to_group("standee")                         # the talk camera keeps them out of the way (hud.gd)
 	var to := look - at
 	yaw = atan2(-to.x, -to.z)
 	body = Character.new()
@@ -86,15 +88,40 @@ func speak(text: String, secs := 3.5) -> void:
 	say.text = text
 	say_t = secs
 
-# the line set for a player of this guild rank ("" = not registered): an Array as it is, a Dictionary by rank with "default" as the fallback
-func lines_for(rank: String) -> Array:
+# the line set for a player of this guild rank ("" = not registered): an Array as it is, a Dictionary by rank with "default" as the fallback.
+# A dictionary may also be keyed by quest state, the most specific first: a choice "flour.kobold=feed", "done:flour", "active:flour"; then the rank.
+func lines_for(rank: String, quests := {}) -> Array:
 	if lines is Dictionary:
+		var by_state := _state_key(quests)
+		if by_state != "":
+			return lines[by_state]
 		return lines.get(rank, lines.get("default", []))
 	return lines
 
+func _state_key(quests: Dictionary) -> String:
+	if quests.is_empty():
+		return ""
+	var best := ""
+	var score := 0
+	for k in lines:
+		var key := str(k)
+		var s := 0
+		if key.contains("="):
+			if Quests.choice(quests, key.get_slice("=", 0)) == key.get_slice("=", 1):
+				s = 3
+		elif key.begins_with("done:"):
+			if Quests.times_done(quests, key.trim_prefix("done:")) > 0:
+				s = 2
+		elif key.begins_with("active:") and Quests.is_active(quests, key.trim_prefix("active:")):
+			s = 1
+		if s > score:
+			score = s
+			best = key
+	return best
+
 # the next of its own lines, in order
-func talk(rank := "") -> void:
-	var ls: Array = lines_for(rank)
+func talk(rank := "", quests := {}) -> void:
+	var ls: Array = lines_for(rank, quests)
 	if ls.is_empty():
 		return
 	speak(ls[line_i % ls.size()], 4.5)

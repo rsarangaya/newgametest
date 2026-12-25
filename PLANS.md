@@ -550,7 +550,7 @@ Design: DESIGN.md "Side quests". The quest engine gains branching (choices store
 
 Split (too big for one brief): **M4.7a** the side-quest engine (talk-to-take, choices, outcomes), the talk window and the two one-offs; then **M4.7b** The Weeping Well chain and the statue. b builds on a. Clue objectives already exist (M4.5b, `clues.gd`: they work for any quest def). VERSION stays 8 (optional keys only).
 
-#### M4.7a Side-quest engine and two one-offs
+#### M4.7a Side-quest engine and two one-offs: done 2026-12-25, approved
 
 Size: Milestone (engine, a new window, NPCs, two quests; about 12 files).
 Files: `quests.gd` (side quests, `choice` objectives, `if`, outcomes, `choices` in the state and `sanitize`), new `sidequests.gd` (data: the side quests' defs, merged into `Quests.DEFS` at load like the tutorial ones, and the people's conditional lines), new `talkview.gd` (the talk window), `relations.gd` (Marta, Pip, Lina, Tomas), `standee.gd` (lines chosen by quest state), `main.gd` (spawning side-quest NPCs and the rats from quest state, like `_sync_foes`), `town.gd` or `props.gd` (the kobold's hideout: crates/barrels), `interior.gd` (Tomas in the smithy; the inn's menu board), `items.gd` (`love_letter`, readable), `player.gd`/`bagview.gd` (reading an item), `hud.gd` (window rules, `ui_rects`), `questview.gd` (Side tag, choices shown), `boardview.gd` untouched; new `tests/sidetest.gd`, `tests/sideshots.gd`; `tools/test.sh` adds sidetest to `--all`.

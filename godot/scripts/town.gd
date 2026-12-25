@@ -4,6 +4,7 @@ extends RefCounted
 # with fenced gardens, barrels, crates, washing lines and lamp posts. Built by level.gd with its merged-box and kit helpers.
 
 const World := preload("res://scripts/world.gd")
+const Sides := preload("res://scripts/sidequests.gd")
 const CARVED := Color("fff4e4")
 const WOOD := Color("7b4a33")
 const WOOD2 := Color("5a3826")
@@ -158,6 +159,8 @@ func _notice_board(c: Vector3, yaw: float) -> void:
 
 # yards of the four enterable buildings: barrels, crates, a cart
 func _civic_yards() -> void:
+	_flour_store()
+	_hideout()
 	_barrel(Vector3(-5.6, 0, -15.0))
 	_barrel(Vector3(-6.3, 0, -15.5))
 	_crate(Vector3(5.8, 0, -15.2), 0.4, 0.8)
@@ -178,6 +181,26 @@ func _wagon(p: Vector3, yaw: float) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, lv.height_at(p.x, p.z), p.z))
 	lv.kit_add("res://assets/village/prop_wagon.glb", xf)
 	lv.collider(p, Vector3(2.2, 1.5, 3.6), yaw)
+
+# M4.7a, "The Vanishing Flour": the gnawed sack and the footprints behind the bread stall (the clue spots, sidequests.gd)
+func _flour_store() -> void:
+	var sack := Sides.stall_at(-1.1, -1.9)
+	lv.box(sack + Vector3(0, 0.28, 0), Vector3(0.5, 0.56, 0.42), Color("c8b48a"), Basis(Vector3.UP, 0.4), false)
+	lv.box(sack + Vector3(0, 0.6, 0), Vector3(0.3, 0.12, 0.26), Color("b39c72"), Basis(Vector3.UP, 0.4), false)
+	lv.box(sack + Vector3(0.26, 0.012, 0.14), Vector3(0.55, 0.02, 0.45), Color("f2ead8"), Basis(Vector3.UP, 0.8), false, {"outline": false})    # spilt flour
+	var prints := Sides.stall_at(1.2, -2.5)
+	lv.box(prints + Vector3(0, 0.01, 0), Vector3(0.9, 0.016, 0.7), Color("efe6d2"), Basis(Vector3.UP, Sides.STALL_YAW), false, {"outline": false})
+	for k in 6:
+		var at := prints + Basis(Vector3.UP, Sides.STALL_YAW) * Vector3(-0.3 + 0.12 * k, 0.03, (0.12 if k % 2 == 0 else -0.08) - 0.04 * k)
+		lv.box(at, Vector3(0.1, 0.012, 0.15), Color("6a5848"), Basis(Vector3.UP, Sides.STALL_YAW + 0.5), false, {"outline": false})
+
+# Pip's hideout: crates and a barrel by the west wall, open to the wall side
+func _hideout() -> void:
+	var h := Sides.HIDEOUT
+	_crate(Vector3(h.x + 1.3, 0, h.y - 0.7), 0.3, 0.9)
+	_crate(Vector3(h.x + 1.4, 0, h.y + 0.35), -0.2, 0.75)
+	_crate(Vector3(h.x + 1.35, 0, h.y - 0.2), 0.8, 0.5)
+	_barrel(Vector3(h.x + 0.2, 0, h.y - 1.4))
 
 # ---------------- the church ----------------
 

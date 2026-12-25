@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.7a Side-quest engine and two one-offs: in progress (builder).** Then M4.7b The Weeping Well (PLANS.md).
+**M4.7b The Weeping Well: not started.** Next: `/milestone-start M4.7b` (PLANS.md).
 
 ## Most recent approved milestone
 
-M4.6f Overlap pass (Opus QA approved 2026-12-24 after one round: tooltip off the stat text, popups hidden over the feed, bubbles wrapped and lifted off the player, onlooker bubbles only whole on screen, Garrick's talk framed above the box; all suites pass).
+M4.7a Side-quest engine and two one-offs (Opus QA approved 2026-12-25 after two rounds: menu board text fit and framed, feed held while the bag is open, talk view avoids townsfolk, escorttest check narrowed; all 34 suites pass).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -36,6 +36,7 @@ M4.6f Overlap pass (Opus QA approved 2026-12-24 after one round: tooltip off the
 - **Guild and Relationships (M4.6c, 2026-12-24):** tutorial quest 2 `tut_guild` "The Adventurer's Guild" (flags guild_enter, register, veteran; map mark, banner, gold marker over the desk) follows `tut_status` (def key `next`); the hall has 4 more people (`hall.gd`: arguers, a board reader, a dwarf drinker; elf, cat and dwarf races on `Standee`) and ambient lines; the receptionist is Elise; Garrick (`veteran.gd`, dialogue box `dialogue.gd`) walks up after registration and gives 260 gold (Esc skips, money once, replays after leaving early); Relationships window on K and a 5th round button (`friendview.gd`, `relations.gd`: Elise, Garrick, Brann Rival/Friend) (friendtest, friendshots).
 - **Shopping, board, ambush, end (M4.6d, 2026-12-24):** tutorial quests 3 `tut_shop` "Gearing Up" (buy a dagger, equip it, buy a potion) and 4 `tut_job` "Your First Job" (open the board, take Healing Herbs, the slime ambush, drink a potion), then a closing message "That's the tutorial..." at the top centre; new level 1 `hunting_knife` (21 G) and Garrick's money 260 -> 70 (knife + hide piece + potion); guided shops list only the wanted item with other tabs shut, a short purse pays what it has; the board's only takeable job is Herbs (TUTORIAL tag); at the 2nd herb a slime comes from behind and its first blow leaves 40% HP; combat and potion hints in the banner (now just above the skill circles); a second board reader (wolf courier) (tutendtest, tutendshots).
 - **Overlap pass (M4.6f, 2026-12-24):** `screen.gd` (body, label and world boxes; popup nudge; bubble placement) and `hud.gd ui_rects()`; the quest tracker hides while any window is open; windows (status, shops, board, quest log, bag, guild desk) fit the free area clear of the HUD frames and scroll; popups move off the player, bubbles, plates and the feed at spawn and hide while covering them; monster HP bars keep a fixed screen size and hide over the player; bubbles wrap (~28 chars) and lift over the player and plates; the interact prompt sits under the player's feet; skill tooltips go beside, over no text; goddess and Garrick framed above the dialogue box; Brann steps into view for the call-out; Garrick walks out clear of the player (overlaptest, 160 checks)
+- **Side quests (M4.7a, 2026-12-25):** `sidequests.gd` (data, merged into `Quests.DEFS`), `sidefolk.gd` (Marta, Pip, Lina, the flour rats), `talkview.gd` (talk window with numbered options, `hud.open_talk/say_note/read_letter`); objective `choice`, `if` branches, `outcomes`, `give`, `self_done`; `quests.choices` saved (optional key); The Vanishing Flour (chase or feed Pip, who then helps at the stall) and A Letter for Tomas (readable `love_letter` key item, confess choice); the inn's menu board (hamburg hint); Marta, Pip, Lina, Tomas in Relationships (sidetest, sideshots).
 - **Tests never disturb the PC (2026-12-24, owner):** `tools/test.sh` runs suites `--headless` unless line 2 is exactly "# Needs a window" (23 suites); those open a 1x1 borderless no_focus window moved off screen (`tests/offscreen.gd`, temporary `godot/override.cfg`) with `TEST_BACKGROUND=1`, so `pointer.gd` never captures or moves the mouse; `--window <script>` for shots and probes; the plain (non-console) exe. Measured: no foreground, cursor or clip change over 30 min of idle runs.
 - **No sun shadows (2026-12-24, owner: "just have no sunlight"):** the sun casts no shadow at any quality (`main.gd`, `settings.gd apply_graphics`; Options note updated). The Compatibility renderer drops the sun's extra pass with it: draws in town 1268 -> about 730, frame 6.5 -> 5.5 ms on the desktop probe (web not measured); the scene is a little darker and warmer (the old Low look), and characters have no ground-contact cue. An invisible-shadow variant (`shadow_opacity 0`) would keep the old colours at about 5.9 ms.
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
@@ -83,6 +84,8 @@ M4.6f Overlap pass (Opus QA approved 2026-12-24 after one round: tooltip off the
 - Cave mouth reads as a stone gatehouse, crystals are flat blue slabs, rats are the shrunken wolf (visual polish phase).
 - Brann's balance against a real level 5-8 player is not play-tested (460 HP, punches 25-50).
 - Godot prints a harmless "Attempt to disconnect a nonexistent connection ... skeleton_updated" on quit.
+
+- M4.7a: web build, walking the routes and sounds not checked; in the talk view a passer-by can sit at the frame edge or walk in mid-talk (minor); headless logs carry many dummy-renderer "m is null" lines (not compared with before); town +18-34 draws for the new people.
 
 ## Performance considerations
 

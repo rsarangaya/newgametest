@@ -24,6 +24,7 @@ const BoardView := preload("res://scripts/boardview.gd")
 const DebugView := preload("res://scripts/debugview.gd")
 const FriendView := preload("res://scripts/friendview.gd")
 const Quests := preload("res://scripts/quests.gd")
+const TalkView := preload("res://scripts/talkview.gd")
 const Skills := preload("res://scripts/skills.gd")
 const Arts := preload("res://scripts/arts.gd")
 const Items := preload("res://scripts/items.gd")
@@ -33,6 +34,8 @@ const Loot := preload("res://scripts/loot.gd")
 const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
 const Settings := preload("res://scripts/settings.gd")
+const Sides := preload("res://scripts/sidequests.gd")
+const TALK_TURN := 0.9                      # the talk window turns you this far aside of the talker
 const Pointer := preload("res://scripts/pointer.gd")
 const Screen := preload("res://scripts/screen.gd")
 
@@ -164,6 +167,10 @@ var hurt_vig: TextureRect               # red at the screen edges when hit (and 
 var chain_last := 0
 var friendview: Control                   # the Relationships window (K: friendview.gd)
 var friends_open := false
+var talkview: Control                       # the talk window (M4.7a, talkview.gd): side-quest people and letters
+var talk_open := false
+var talk_release := 0                       # physics ticks until the player is let go (the closing key must do nothing else)
+var talk_hp := 0.0                          # HP when it opened: a hit closes it
 var modal = null                          # a window that has the mouse (guild.gd), besides the status window
 var feed: VBoxContainer                   # system messages: blue isekai text boxes, top centre
 var feed_items: Array = []                # [panel, seconds left, quest key or ""]
@@ -341,6 +348,9 @@ func _ready() -> void:
 	friendview = FriendView.new()
 	friendview.hud = self
 	root.add_child(friendview)
+	talkview = TalkView.new()
+	talkview.hud = self
+	root.add_child(talkview)
 	service = shopview
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -462,7 +472,9 @@ func _process(dt: float) -> void:
 	_set_scale(clampf(vs.y / 800.0, 0.9, 1.5))
 	lock_ui.queue_redraw()
 	_aim_update(dt)
-	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not _scene() and not friends_open and not bag_open and not map_open and not shop_open and not quest_open and not debug_open:
+	if talk_open and (player.dead_t >= 0.0 or player.stats.hp < talk_hp - 0.5):       # hurt or died: it closes cleanly
+		close_talk()
+	if Input.is_action_just_pressed("status") and not (modal and modal.is_open()) and not _scene() and not talk_open and not friends_open and not bag_open and not map_open and not shop_open and not quest_open and not debug_open:
 		toggle_status()
 	if status_box.visible:
 		_update_status()
@@ -555,6 +567,16 @@ func _process(dt: float) -> void:
 
 func _input(e: InputEvent) -> void:
 	if _scene():                                                        # Garrick's scene: no window keys or menu buttons
+		return
+	if talk_open:                                                       # the talk window has the keys; a click outside its rows goes on
+		if e is InputEventKey:
+			get_viewport().set_input_as_handled()
+			if e.pressed and not e.echo:
+				talkview.key(e.physical_keycode if e.physical_keycode != 0 else e.keycode)
+		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			if not (talkview.panel.visible and talkview.panel.get_global_rect().has_point(e.position)):
+				get_viewport().set_input_as_handled()
+				talkview.advance()
 		return
 	if end_t > 0.0 and end_t < END_SECONDS - 0.5 and not ui_open() and ((e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed)):
 		end_t = 0.0                                                     # any key or click puts the closing message away (it keeps its effect)
@@ -662,7 +684,7 @@ func toggle_status() -> void:
 		Quests.flag(player, "status_closed")
 
 func _can_open_map() -> bool:
-	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open or shop_open or quest_open or debug_open or friends_open) and player.dead_t < 0.0
+	return not ((status_box != null and status_box.visible) or (modal != null and modal.is_open()) or bag_open or shop_open or quest_open or debug_open or friends_open or talk_open) and player.dead_t < 0.0
 
 # the Relationships window: the same freeze and keys as the quest log (K or Esc closes it)
 func toggle_friends() -> void:
@@ -678,12 +700,153 @@ func toggle_friends() -> void:
 			player.click_grace = 0.3
 			Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
 
+# the talk window: never over another window; the player is held and the mouse freed, the talker turned to you and you a little aside of them
+func open_talk(id: String, who: Node3D) -> void:
+	if talk_open or ui_open() or player.ui_lock or player.dead_t >= 0.0:
+		return
+	var h := float(Sides.PEOPLE[id].h)
+	_hold_talk()
+	_face_talker(id, who)
+	talkview.open_page(TalkView.talk_page(player, id), id, who, h)
+
+# one line in the talk box, where a bubble would cover what is being read; the camera turns so you hide neither it nor who speaks
+func say_note(who: String, line: String, read: Vector3, speaker: Node3D) -> void:
+	if talk_open or ui_open() or player.ui_lock or player.dead_t >= 0.0:
+		return
+	_hold_talk()
+	_face_note(read, speaker)
+	talkview.open_page(TalkView.note_page(who, line))
+
+# a letter read from the bag (bagview.gd): the bag closes, the words show in the same box
+func read_letter(item: String) -> void:
+	if talk_open or not Items.readable(item):
+		return
+	if bag_open:
+		toggle_bag()
+	if ui_open() or player.dead_t >= 0.0 or not player.read_item(item):
+		return
+	_hold_talk()
+	player.pitch = -0.12
+	talkview.open_page(TalkView.letter_page(item))
+
+func _hold_talk() -> void:
+	talk_open = true
+	talk_release = 0
+	talk_hp = player.stats.hp
+	player.ui_lock = true
+	player.velocity = Vector3.ZERO
+	player.lock_target = null
+	Pointer.set_mode(Input.MOUSE_MODE_VISIBLE)
+
+# the camera looks past your shoulder: they stand left of you on screen (right when a wall or another person is in that view)
+func _face_talker(id: String, who: Node3D) -> void:
+	var to: Vector3 = who.global_position - player.global_position
+	var face := atan2(-to.x, -to.z)
+	var turn := -TALK_TURN
+	var worst := INF
+	for t in [-TALK_TURN, TALK_TURN, -1.35, 1.35, -0.5, 0.5]:
+		var cost := _view_cost(face + t, who)
+		if cost < worst:
+			worst = cost
+			turn = t
+		if cost <= 0.0:
+			break
+	player.yaw = face + turn
+	player.pitch = -0.12
+	if who.has_method("act"):
+		who.face_dir = Vector3(-to.x, 0.0, -to.z)
+		who.act("talk")
+		if not who.has_meta("home_face"):
+			who.set_meta("home_face", Basis(Vector3.UP, who.yaw) * Vector3.FORWARD)
+	elif who.get_parent().has_method("face"):
+		who.get_parent().face(id, player.global_position)
+
+# the thing read and the speaker both beside you on screen, not behind you and not off the edge
+func _face_note(read: Vector3, speaker: Node3D) -> void:
+	var to: Vector3 = read - player.global_position
+	var face := atan2(-to.x, -to.z)
+	var turn := 0.0
+	var worst := INF
+	for t in [-TALK_TURN, TALK_TURN, -1.05, 1.05, -1.2, 1.2, -0.75, 0.75]:
+		var yaw: float = face + t
+		var back := Basis(Vector3.UP, yaw) * Vector3.BACK
+		var cam: Vector3 = player.global_position + back * _camera_room(yaw)
+		var at_read := _bearing(cam, -back, read)
+		var at_who := _bearing(cam, -back, speaker.global_position)
+		var cost := _view_cost(yaw, speaker) + maxf(0.24 - absf(at_read), 0.0) * 20.0 + maxf(0.14 - absf(at_who), 0.0) * 10.0 \
+				+ maxf(absf(at_read) - 0.6, 0.0) * 10.0 + maxf(absf(at_who) - 0.85, 0.0) * 10.0
+		if cost < worst:
+			worst = cost
+			turn = t
+	player.yaw = face + turn
+	player.pitch = -0.12
+
+# the angle on screen (radians, sideways) of a point from a lens looking along `fwd`
+func _bearing(cam: Vector3, fwd: Vector3, at: Vector3) -> float:
+	var d := at - cam
+	return Vector2(fwd.x, fwd.z).angle_to(Vector2(d.x, d.z))
+
+# how bad a talk view is: a wall close behind, or someone else near the lens or between it and the two of you
+func _view_cost(yaw: float, who: Node3D) -> float:
+	var room := _camera_room(yaw)
+	var cost := maxf(2.5 - room, 0.0)
+	var cam: Vector3 = player.global_position + Basis(Vector3.UP, yaw) * Vector3.BACK * room
+	var at := Vector2(cam.x, cam.z)
+	for s in get_tree().get_nodes_in_group("standee"):
+		var n := s as Node3D
+		if n == who or not n.is_visible_in_tree():
+			continue
+		var p := Vector2(n.global_position.x, n.global_position.z)
+		cost += maxf(1.8 - p.distance_to(at), 0.0) * 2.0
+		for to in [who.global_position, player.global_position]:
+			var near := Geometry2D.get_closest_point_to_segment(p, at, Vector2(to.x, to.z))
+			cost += maxf(0.7 - p.distance_to(near), 0.0)
+	for s in get_tree().get_nodes_in_group("townsfolk"):             # passers-by: where they are and where their next steps take them
+		var n := s as CharacterBody3D
+		if not n.is_visible_in_tree():
+			continue
+		var p := Vector2(n.global_position.x, n.global_position.z)
+		var ahead := p + Vector2(n.velocity.x, n.velocity.z) * 3.0
+		cost += maxf(3.0 - Geometry2D.get_closest_point_to_segment(at, p, ahead).distance_to(at), 0.0) * 2.0
+	return cost
+
+# free metres from the player's head back along a camera yaw
+func _camera_room(yaw: float) -> float:
+	var from: Vector3 = player.global_position + Vector3.UP * 1.7
+	var back := Basis(Vector3.UP, yaw) * Vector3.BACK
+	var q := PhysicsRayQueryParameters3D.create(from, from + back * 3.6, 1, [player.get_rid()])
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+	return from.distance_to(hit.position) if not hit.is_empty() else 3.6
+
+func close_talk() -> void:
+	if not talk_open:
+		return
+	var who: Node3D = talkview.node
+	talkview.close_window()
+	talk_open = false
+	shop_closed_at = Engine.get_process_frames()
+	talk_release = 2
+	if who != null and is_instance_valid(who) and who.has_method("act"):
+		who.face_dir = who.get_meta("home_face", Vector3.ZERO)
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		cam.v_offset = 0.0
+	if playing and not Engine.has_meta("no_capture") and player.dead_t < 0.0:
+		player.click_grace = 0.3
+		Pointer.set_mode(Input.MOUSE_MODE_CAPTURED)
+
+func _physics_process(_dt: float) -> void:
+	if talk_release > 0:
+		talk_release -= 1
+		if talk_release == 0 and not ui_open():
+			player.ui_lock = false
+
 # the veteran has the player (veteran.gd), or his words are up
 func _scene() -> bool:
 	return modal != null and modal.has_method("scene_on") and modal.scene_on()
 
 func _talking() -> bool:
-	return modal != null and modal.has_method("talking") and modal.talking()
+	return talk_open or (modal != null and modal.has_method("talking") and modal.talking())
 
 # the bag and Item Box window: like the map, the mouse is freed and the player stops; I or Esc closes it
 # the quest log: the same freeze and keys as the bag (J or Esc closes it)
@@ -716,7 +879,7 @@ func _quest_tracker() -> void:
 		var tl := _label(font_head, int(round(17.0 * u)), GOLD if done else Color(1.0, 0.95, 0.8), 4, quest_box)
 		tl.text = Quests.title(id) + ("  (ready)" if done else "")
 		var os := Quests.objectives(id)
-		for i in os.size():
+		for i in Quests.shown(q, id):
 			var o: Dictionary = os[i]
 			var have := Quests.progress(q, id, i)
 			var g := Quests.goal(o)
@@ -901,7 +1064,7 @@ func offer(text: String, d := 0.0) -> void:
 		prompt_d = d
 
 func ui_open() -> bool:
-	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open or quest_open or debug_open or friends_open
+	return (status_box != null and status_box.visible) or (modal != null and modal.is_open()) or map_open or bag_open or shop_open or quest_open or debug_open or friends_open or talk_open
 
 # ── what is on screen (windows, popups and bubbles keep off it; tests check it) ──
 
@@ -944,6 +1107,8 @@ func ui_rects() -> Dictionary:
 	var w := window_rect()
 	if w.has_area():
 		out["window"] = w
+	if talk_open and talkview.panel.visible:
+		out["talk_options"] = talkview.panel.get_global_rect()
 	return out
 
 func _player_frame_rect(vs: Vector2) -> Rect2:
@@ -968,6 +1133,8 @@ func window_rect() -> Rect2:
 		return questview.window_rect()
 	if friends_open:
 		return friendview.window_rect()
+	if talk_open:
+		return talkview.box.get_global_rect()
 	return Rect2()
 
 # the guild desk or appraisal panel
@@ -1967,8 +2134,8 @@ func _update_tip(vs: Vector2) -> void:
 func _feed(dt: float, vs: Vector2) -> void:
 	# the guild desk and the status window are centred and reach into the strip the boxes use: the messages are taken in but kept out of sight, timers still, and show when it closes
 	var held: bool = (modal != null and modal.is_open()) or (status_box != null and status_box.visible) or (end_t > 0.0 and not ui_open() and not _talking())
-	feed.visible = not shop_open and not quest_open and not debug_open and not friends_open and not held  # the shop, quest and debug windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
-	if shop_open or quest_open or debug_open or friends_open:
+	feed.visible = not shop_open and not quest_open and not debug_open and not friends_open and not talk_open and not bag_open and not held  # the shop, quest, bag and debug windows own the top of the screen: messages wait (queue and timers stay) and show after it closes
+	if shop_open or quest_open or debug_open or friends_open or talk_open or bag_open:
 		return
 	while player.sys_queue.size() > 0:
 		var text: String = player.sys_queue.pop_front()

@@ -320,6 +320,8 @@ func data() -> void:
 	var all_ok := true
 	var n_items := 0
 	for id in Items.DB.keys() + Gear.all_ids():
+		if Items.has(id) and Items.kind(id) == "key":          # quest keepsakes (M4.7a) are never bought or sold
+			continue
 		n_items += 1
 		var s := Shops.sell_price(id)
 		var b := Shops.buy_price(id)

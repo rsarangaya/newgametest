@@ -241,7 +241,7 @@ func _rebuild() -> void:
 		_lbl(list, "No quests taken.\nThe guild board has work." if tab == 0 else "Nothing finished yet.", 14.0, Color(0.7, 0.74, 0.85), null, true)
 	for id in l:
 		var tracked: bool = tab == 0 and bool(q.active[id].track)
-		var txt: String = ("* " if tracked else "") + Quests.title(id) + ("   [ready]" if tab == 0 and Quests.ready(q, id) else "")
+		var txt: String = ("* " if tracked else "") + ("[SIDE] " if Quests.is_side(id) else "") + Quests.title(id) + ("   [ready]" if tab == 0 and Quests.ready(q, id) else "")
 		var b := _btn(list, txt, 14.0, select.bind(id), id == sel)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size.y = 34.0 * k
@@ -262,20 +262,26 @@ func _rebuild() -> void:
 func _page(page: Control, q: Dictionary) -> void:
 	var d := Quests.def(sel)
 	_lbl(page, Quests.title(sel).to_upper(), 20.0, GOLD, hud.font_head, true)
-	_lbl(page, "Rank %s     Given by: %s%s" % [d.get("rank", "F"), d.get("giver", "?"), "     Repeatable" if bool(d.get("repeatable", false)) else ""], 13.0, Color(0.7, 0.78, 0.95), null, true)
+	var kind := "SIDE QUEST     " if Quests.is_side(sel) else "Rank %s     " % d.get("rank", "F")
+	_lbl(page, "%sGiven by: %s%s" % [kind, d.get("giver", "?"), "     Repeatable" if bool(d.get("repeatable", false)) else ""], 13.0, Color(0.7, 0.78, 0.95), null, true)
 	_lbl(page, str(d.get("desc", "")), 15.0, Color(0.95, 0.93, 0.85), null, true)
 	if tab == 1:
 		_lbl(page, "Completed %d time%s." % [Quests.times_done(q, sel), "" if Quests.times_done(q, sel) == 1 else "s"], 14.0, Color(0.6, 0.9, 0.6))
 	else:
 		_lbl(page, "OBJECTIVES", 13.0, GOLD, hud.font_head)
 		var os := Quests.objectives(sel)
-		for i in os.size():
+		for i in Quests.shown(q, sel):
 			var have := Quests.progress(q, sel, i)
 			var g := Quests.goal(os[i])
 			var fin := have >= g
 			_lbl(page, "%s %s%s" % ["[x]" if fin else "[ ]", Quests.line_text(sel, i, fin), ("   %d/%d" % [have, g]) if g > 1 else ""], 15.0, Color(1.0, 0.85, 0.4) if fin else Color(0.9, 0.94, 1.0), null, true)
+	var picks := Quests.choice_lines(q, sel)
+	if not picks.is_empty():
+		_lbl(page, "CHOICES", 13.0, GOLD, hud.font_head)
+		for line in picks:
+			_lbl(page, line, 15.0, Color(0.75, 0.92, 1.0), null, true)
 	_lbl(page, "REWARD", 13.0, GOLD, hud.font_head)
-	_lbl(page, Quests.reward_text(sel), 15.0, Color(1.0, 0.9, 0.55), null, true)
+	_lbl(page, Quests.reward_text(sel, -1, q), 15.0, Color(1.0, 0.9, 0.55), null, true)
 	if tab != 0:
 		return
 	var row := HBoxContainer.new()

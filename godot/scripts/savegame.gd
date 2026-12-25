@@ -400,7 +400,7 @@ static func _quests_ok(q) -> bool:
 	for k in ["serial", "refresh_t"]:
 		if q.has(k) and not _number(q[k]):
 			return false
-	for k in ["contracts", "world", "active", "done"]:
+	for k in ["contracts", "world", "active", "done", "choices"]:
 		if q.has(k) and not (q[k] is Dictionary):
 			return false
 	if not _all_numbers(q.get("done", {})):

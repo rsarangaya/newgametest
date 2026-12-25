@@ -895,6 +895,13 @@ func use_item(id: String, from_box := false) -> String:
 		quick = ""
 	return ""
 
+# reading a letter: a quest that gave it notes it (M4.7a); the HUD shows the words
+func read_item(id: String) -> bool:
+	if not Items.readable(id) or inv.count_all(id) <= 0 or dead_t >= 0.0:
+		return false
+	Quests.read_item(self, id)
+	return true
+
 func use_quick() -> String:
 	if quick == "":
 		return "No item on the quick-use key."

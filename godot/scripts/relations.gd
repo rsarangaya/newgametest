@@ -17,6 +17,18 @@ const PEOPLE := {
 		"met": {"callout": "Called you out in The Sleeping Slime."},
 		"notes": {"rival": "Says a Novice is nobody and wants you to step outside.",
 			"beaten": "Yielded in the brawl. Says to call him if a dungeon ever needs clearing."}},
+	"marta": {"name": "Marta", "where": "The square, Aldwick", "tag": "Baker", "col": Color(0.82, 0.62, 0.35),
+		"met": {"bread": "Asked you where her flour keeps going."},
+		"notes": {"chase": "Thinks the town is safer with you around.", "feed": "Gave a kobold a job on your word."}},
+	"pip": {"name": "Pip", "where": "Marta's stall, Aldwick", "tag": "Kobold helper", "col": Color(0.72, 0.45, 0.3),
+		"met": {"hideout": "Found hiding behind crates by the west wall."},
+		"notes": {"helper": "Carries Marta's sacks and remembers who fed him."}},
+	"lina": {"name": "Lina", "where": "By the fountain, Aldwick", "tag": "Townswoman", "col": Color(0.55, 0.7, 0.85),
+		"met": {"fountain": "Asked you to carry a letter to Tomas."},
+		"notes": {"courier": "You carried her letter and asked nothing about it.", "teased": "Calls you the town's best reader. Not entirely annoyed."}},
+	"tomas": {"name": "Tomas", "where": "Ironhand Smithy, Aldwick", "tag": "Smith's apprentice", "col": Color(0.5, 0.5, 0.58),
+		"met": {"smithy": "You brought him a letter from Lina."},
+		"notes": {"letter": "Keeps Lina's letter in his apron pocket.", "laughed": "Laughed when you admitted reading it. Shares the secret."}},
 }
 
 # Garrick's words and the pocket money: the cheapest dagger a level 1 can wear (hunting knife, 21) and light armour piece (hide, 21) at
@@ -34,6 +46,10 @@ const GARRICK_AFTER := {
 	"F": ["Mind the slimes. Even they can knock you flat.", "Armour first, pride second."],
 	"E": ["Rank E already. You've used that money better than I did.", "Keep a potion in your belt, always."],
 }
+
+# the key of how this person is met (the first one listed)
+static func first_met(id: String) -> String:
+	return str((info(id).get("met", {"": ""}) as Dictionary).keys()[0])
 
 static func has(id: String) -> bool:
 	return PEOPLE.has(id)

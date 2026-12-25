@@ -128,6 +128,10 @@ func _process(dt: float) -> void:
 		return
 	if loot != null and loot.farm != null and float(loot.farm.prompt_d) <= best_d:
 		return
+	if loot != null:
+		for o in loot.also:                                        # a person nearer than the spot (sidefolk.gd)
+			if o != self and float(o.prompt_d) < best_d:
+				return
 	if hud != null:
 		hud.offer("%s  Search the ground" % Settings.key_name("interact").to_upper(), best_d)
 	if Input.is_action_just_pressed("interact") and not (hud != null and (hud.ui_open() or hud.shop_closed_at == Engine.get_process_frames())):

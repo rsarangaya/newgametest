@@ -167,6 +167,9 @@ func act_use() -> void:
 	if Items.is_gear(s.id):                                       # gear is worn (or taken off), not used
 		act_equip()
 		return
+	if Items.readable(s.id):                                      # a letter: the bag closes and the talk box shows it
+		hud.read_letter.call_deferred(s.id)
+		return
 	if not Items.usable(s.id):
 		say("The %s cannot be used." % Items.item_name(s.id).to_lower())
 		return
@@ -241,6 +244,9 @@ func act_discard(s := {}) -> void:
 	if s.is_empty():
 		s = selected()
 	if s.id == "":
+		return
+	if Items.kind(s.id) == "key":                                 # a letter or a key is not thrown away
+		say("You cannot throw that away.")
 		return
 	var n: int = s.n if s.src == "bag" else mini(s.n, Items.stack(s.id))
 	confirm = {"src": s.src, "idx": s.idx, "id": s.id, "n": n}
@@ -431,7 +437,7 @@ func _btn_enabled(id: String) -> bool:
 	var s := selected()
 	match id:
 		"b_use":
-			return s.id != "" and (Items.usable(s.id) or Items.is_gear(s.id))
+			return s.id != "" and (Items.usable(s.id) or Items.is_gear(s.id) or Items.readable(s.id))
 		"b_quick":
 			return s.id != "" and Items.usable(s.id)
 		"b_move", "b_discard":
@@ -851,7 +857,7 @@ func _draw_detail() -> void:
 				_t(self, d.position + Vector2(104.0, 143.0) * k, eff, 14.0, Color(0.55, 0.95, 0.6), hud.font)
 			_t(self, d.position + Vector2(104.0, 143.0) * k, Shops.sell_text(id, true, hud.player.cheat), 14.0, Color(1.0, 0.86, 0.4), hud.font, HORIZONTAL_ALIGNMENT_RIGHT, 460.0 * k)
 	var moving := "To the bag" if s.src == "box" else "To the Item Box"
-	var use_txt := "Use"
+	var use_txt := "Read" if s.id != "" and Items.readable(s.id) else "Use"
 	if s.id != "" and Items.is_gear(s.id):
 		use_txt = "Unequip" if s.src == "eq" else "Equip"
 	_button(self, "b_use", use_txt)

@@ -547,7 +547,7 @@ func _turn_in() -> String:
 	var done_ids: Array = []
 	var why := ""
 	for id in (player.quests.active as Dictionary).keys():
-		if Quests.ready(player.quests, str(id)):
+		if Quests.ready(player.quests, str(id)) and not Quests.is_side(str(id)):      # a side quest is handed in to its giver
 			var r: Dictionary = Quests.complete(player, str(id))
 			if bool(r.ok):
 				paid.append(Quests.title(str(id)))

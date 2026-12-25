@@ -30,6 +30,7 @@ var rng := RandomNumberGenerator.new()
 var lap_a := 0.0
 
 func setup(model: PackedScene, role_name: String, height: float, g: String, speed: float, seed: int, look := "") -> void:
+	add_to_group("townsfolk")                       # the talk camera keeps them away from the lens (hud.gd)
 	role = role_name
 	race = look
 	gait = g

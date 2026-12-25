@@ -14,6 +14,7 @@ const Shops := preload("res://scripts/shops.gd")
 const Bully := preload("res://scripts/bully.gd")
 const Church := preload("res://scripts/church.gd")
 const Quests := preload("res://scripts/quests.gd")
+const Sides := preload("res://scripts/sidequests.gd")
 const World := preload("res://scripts/world.gd")
 const Hall := preload("res://scripts/hall.gd")
 const TEX := "res://assets/village/tex/"
@@ -26,6 +27,8 @@ const BUILDINGS := [
 	{"id": "church", "name": "Church of the Dawn", "kit": "", "room": Vector3(12, 7.2, 16), "nave": true},      # not a kit house: its door is on the tower (_church_spot)
 ]
 const REST_COST := 5
+const MENU_LINE := "The hamburg steak? Our cook learned it from a strange traveller, years back."
+const MENU := "TODAY\n\nRabbit stew\nBlack bread\nApple tart\nSmall ale\n\nHamburg steak (new!)"
 
 var main: Node
 var player: Node3D
@@ -452,8 +455,9 @@ func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
 	_shelf(r, Vector3(hw - 0.3, 0, 0.5), -PI * 0.5, D - 5.0, ["glass_g", "glass_y", "barrel", "glass_r", "glass_b"])
 	for k in 3:
 		_stool(r, Vector3(hw - 3.0, 0, -1.2 + k * 1.3))
-	var inn_sign := _label(n, "THE SLEEPING SLIME", Vector3(hw - 0.1, H - 0.7, 0.5), 60, Color(1.0, 0.86, 0.5))
+	var inn_sign := _label(n, "THE SLEEPING SLIME", Vector3(hw - 0.1, H - 0.7, 3.2), 60, Color(1.0, 0.86, 0.5))
 	inn_sign.basis = Basis(Vector3.UP, -PI * 0.5)
+	r["inn_sign"] = inn_sign
 	# fireplace
 	_box(n, Vector3(-1.0, 1.1, hd - 0.5), Vector3(2.6, 2.2, 0.9), I, _mat("stone"), r.body)
 	_box(n, Vector3(-1.0, 0.55, hd - 0.96), Vector3(1.4, 1.0, 0.06), I, _mat("coal"), null)
@@ -465,6 +469,8 @@ func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
 	_box(n, Vector3(-1.0, 0.01, hd - 2.4), Vector3(2.6, 0.02, 1.6), I, _mat("rug"), null)
 	_person(r, "folk_elder", Vector3(hw - 1.2, 0, 0.0), Vector3(hw - 4.0, 0, 0.0), "", "the innkeeper", [])
 	r.people[-1].set_meta("rest", true)
+	r["innkeeper"] = r.people[-1]
+	_menu_board(r, Vector3(hw - 2.0, 2.3, -2.1), H)
 	_person(r, "folk_labourer", Vector3(hw - 3.0, 0, 2.6), Vector3(hw - 2.0, 0, 2.6), "Consume", "the drinker",
 		_ranked(["Another round! ...Put it on my tab.", "Adventuring's thirsty work. So I hear."],
 			["A Novice at the bar? Drink milk, kid. The slimes are watching.", "Another round! ...Not for you, Novice."],
@@ -488,6 +494,19 @@ func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
 	_person(r, "folk_baker", Vector3(1.4, 0, hd - 2.0), Vector3(-1.0, 0, hd - 1.0), "Dance", "the dancer", ["La la la~ The fire's warm and the stew's hot!"])
 	_walker(r, "folk_weaver", [Vector3(hw - 3.0, 0, 1.8), Vector3(-2.6, 0, -1.6), Vector3(-0.2, 0, 0.3), Vector3(-2.6, 0, 2.8)], "the barmaid",
 		["Coming through!", "Rooms upstairs are for paying guests, love."])
+
+# a chalk board with the day's dishes hung over the bar, by the innkeeper so you see who answers (the first hint of a traveller from far away)
+func _menu_board(r: Dictionary, at: Vector3, H: float) -> void:
+	var n: Node3D = r.node
+	_box(n, at, Vector3(0.05, 1.4, 1.7), Basis(), _mat("wood"), null)
+	r["menu_panel"] = _box(n, at + Vector3(-0.03, 0, 0), Vector3(0.02, 1.26, 1.56), Basis(), _mat("coal"), null)
+	for s in [-0.7, 0.7]:                                            # the chains
+		_box(n, at + Vector3(0, (H - at.y + 0.7) * 0.5, s), Vector3(0.03, H - at.y - 0.7, 0.03), Basis(), _mat("iron"), null)
+	var lab := _label(n, MENU, at + Vector3(-0.055, 0, 0), 30, Color(0.95, 0.94, 0.88))
+	lab.pixel_size = 0.0034                                          # the eight lines stay inside the panel
+	lab.basis = Basis(Vector3.UP, -PI * 0.5)
+	r["menu_label"] = lab
+	r["menu"] = Vector3(at.x - 1.3, 0, at.z)
 
 # The nave: a red carpet from the door to the altar on its two steps, rows of pews, tall stained windows down both sides with slants of light
 # from them, a big window of coloured glass behind the altar, candles, banners and a hanging ring of flames. Everything but the people goes
@@ -671,6 +690,9 @@ func _smithy(r: Dictionary, W: float, H: float, D: float) -> void:
 	r.smith.weapon_model = "hammer_small"
 	r.smith.combat = true
 	_person(r, "folk_farmer", fg + Vector3(1.4, 0, -0.5), fg, "Push", "the apprentice", ["Pumping these bellows all day... my arms!"])
+	# M4.7a: Tomas, filing blades at the workbench ("A Letter for Tomas")
+	_person(r, "folk_hunter", Vector3(-hw + 1.75, 0, -1.0), Vector3(-hw, 0, -1.0), "Idle", "Tomas", Sides.PEOPLE.tomas.lines, true, 0.91)
+	r.people[-1].set_meta("side", "tomas")
 
 # ---------- entering and leaving ----------
 
@@ -729,6 +751,13 @@ func _process(dt: float) -> void:
 		if d < bd:
 			bd = d
 			best = s
+	if r.has("menu"):                                              # M4.7a: the inn's menu board, unless a person is nearer
+		var md := Vector2(lp.x - r.menu.x, lp.z - r.menu.z).length()
+		if md < 1.3 and md < bd - 0.6:                  # the bar is shared: someone you are about as near to keeps the key
+			hud.offer("%s  Read the menu board" % _key())
+			if Input.is_action_just_pressed("interact"):
+				hud.say_note("The innkeeper", MENU_LINE, (r.menu_panel as Node3D).global_position, r.innkeeper)
+			return
 	if best:
 		hud.offer("%s  Talk to %s" % [_key(), best.title])
 		if Input.is_action_just_pressed("interact"):
@@ -744,6 +773,9 @@ func _talk(s: Node3D) -> void:
 	var to: Vector3 = s.global_position - player.global_position
 	player.yaw = atan2(-to.x, -to.z)
 	player.play.talks += 1
+	if s.has_meta("side") and (Quests.is_active(player.quests, "letter") or Quests.times_done(player.quests, "letter") > 0):
+		hud.open_talk(str(s.get_meta("side")), s)                  # M4.7a: the talk window while his letter is in play
+		return
 	player.quest_talk(str(s.title))
 	var rk := str(player.guild.get("rank", ""))
 	if s.has_meta("rest"):
@@ -763,7 +795,7 @@ func _talk(s: Node3D) -> void:
 		s.talk(rk)
 		hud.open_shop(str(s.get_meta("shop")), greet)
 		return
-	s.talk(rk)
+	s.talk(rk, player.quests)
 
 func _rest(s: Node3D) -> void:
 	if player.money < REST_COST:
@@ -866,6 +898,7 @@ func _close_room() -> void:
 		guild.veteran.reset()
 	if hud.shop_open:
 		hud.close_shop()
+	hud.close_talk()
 	r.node.visible = false
 	r.node.process_mode = Node.PROCESS_MODE_DISABLED
 	inside = ""

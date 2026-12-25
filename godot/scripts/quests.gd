@@ -11,6 +11,11 @@ extends RefCounted
 # without a reward. `live` holds what the world knows that the state does not: {id: {"line": tracker text, "mark": Vector2}} (escort.gd).
 # M4.6b: {"type": "flag", "key", "text"}: a step the UI reports with flag(pl, key); only the first unfinished flag step can be done, and only by its own key. A quest
 # with "tutorial": true is given by the story: no board, no listing, no rank rules, not abandonable, and it completes itself when its last step is done (no turn-in).
+# M4.7a side quests (sidequests.gd, "side": true, "giver_npc"): never on the board, taken from the giver in the talk window, objectives done
+# in order. {"type": "choice", "key", "npc", "prompt", "text", "options": [{"id", "text", "line"?, "need"?: "food"}]}: done when choose() picks one;
+# the pick stays in `choices` ("<quest>.<key>": option id), also after the quest ends. "if": "<key>=<id>" on an objective: it only counts and
+# shows when that choice was made (else it counts as done). A def's `outcomes` ("<key>=<id>": {"reward" fields, "rel", "line"}) apply on completion.
+# "give": items put in the bag on accept and taken back when the quest ends; "self_done": completes itself (no turn-in talk).
 # Progress is always within 0..n of its objective. Messages go through player.system (the HUD's feed).
 # Generated contracts (M4.5a, contracts.gd): the saved state also holds {"contracts": {id: recipe}, "world": {id: recipe}, "serial": n, "refresh_t": seconds of play since
 # the last refresh}; `GEN` is the registry of their defs, rebuilt from those recipes (register) so `has/def` find them like DEFS. "world" entries are never takeable.
@@ -19,6 +24,9 @@ const Items := preload("res://scripts/items.gd")
 const Gear := preload("res://scripts/gear.gd")
 const Inventory := preload("res://scripts/inventory.gd")
 const Contracts := preload("res://scripts/contracts.gd")
+const Sides := preload("res://scripts/sidequests.gd")
+const Relations := preload("res://scripts/relations.gd")
+const FOOD := ["jerky", "healing_herb", "potion_hp", "potion_mp"]     # what "need": "food" takes, the first you have
 const RANKS := ["F", "E", "D", "C", "B", "A", "S"]
 const RANK_POINTS := {"E": 100, "D": 400, "C": 1200, "B": 3000, "A": 7000}   # guild points that qualify for each rank (DESIGN "Adventurer ranks"); S has none
 const TRIAL_LEVEL := 15               # the class level of the first upgrade: its trial here, its gate in classes.gd ADVANCED_REQ
@@ -103,6 +111,9 @@ static var DEFS := {                                # a var, not a const, so a t
 			{"type": "flag", "key": "potion", "text": "Drink a healing potion"}],
 		"reward": {"gold": 0, "xp": 20, "points": 0, "items": []}},
 }
+static func _static_init() -> void:
+	DEFS.merge(Sides.DEFS)
+
 static var GEN := {}                                # the generated contracts' defs (id -> def), from the recipes in the player's quests
 static var live := {}                               # quest id -> {"line": an extra tracker line, "mark": where the map points now} (escort.gd: the client's HP, the destination)
 
@@ -116,6 +127,9 @@ static func def(id: String) -> Dictionary:
 
 static func is_tutorial(id: String) -> bool:
 	return bool(def(id).get("tutorial", false))
+
+static func is_side(id: String) -> bool:
+	return bool(def(id).get("side", false))
 
 static func title(id: String) -> String:
 	return str(def(id).get("title", id))
@@ -137,6 +151,8 @@ static func goal(o: Dictionary) -> int:
 	return maxi(int(o.get("n", 1)), 1) if str(o.type) in ["kill", "collect"] else 1     # ("info": a line a world contract shows, nothing to do)
 
 static func obj_text(o: Dictionary) -> String:
+	if o.has("text") and str(o.type) in ["talk", "deliver"]:
+		return str(o.text)
 	match str(o.type):
 		"kill":
 			return "%s %s" % [str(o.get("verb", "Defeat")), str(o.label) if o.has("label") else _plural(str(o.kind).capitalize(), goal(o))]
@@ -144,6 +160,8 @@ static func obj_text(o: Dictionary) -> String:
 			return "Find clues near %s" % str(o.get("area", "the marked place"))
 		"escort":
 			return "Escort %s to %s" % [str(o.get("name", "the client")), str(o.get("dest", "the marked place"))]
+		"choice":
+			return str(o.get("text", "Make your choice"))
 		"collect":
 			return "Collect %s" % _plural(Items.item_name(str(o.item)), goal(o))
 		"talk":
@@ -159,8 +177,8 @@ static func obj_text(o: Dictionary) -> String:
 static func _plural(s: String, n: int) -> String:
 	return s if n == 1 else "%d %ss" % [n, s]
 
-static func reward_text(id: String, points := -1) -> String:       # `points`: what is really paid (a job below your rank pays half), -1 = as written
-	var r: Dictionary = def(id).get("reward", {})
+static func reward_text(id: String, points := -1, q := {}) -> String:       # `points`: what is really paid (a job below your rank pays half), -1 = as written
+	var r: Dictionary = reward_of(q, id) if not q.is_empty() else def(id).get("reward", {})
 	var parts: Array = []
 	if int(r.get("gold", 0)) > 0:
 		parts.append("%d G" % int(r.gold))
@@ -172,12 +190,77 @@ static func reward_text(id: String, points := -1) -> String:       # `points`: w
 		parts.append("%s x%d" % [Items.item_name(str(e[0])), int(e[1])])
 	return ", ".join(parts)
 
+# the outcome of the choices made ({} when none matches)
+static func outcome(q: Dictionary, id: String) -> Dictionary:
+	var outs: Dictionary = def(id).get("outcomes", {})
+	for cond in outs:
+		if choice(q, id + "." + str(cond).get_slice("=", 0)) == str(cond).get_slice("=", 1):
+			return outs[cond]
+	return {}
+
+static func reward_of(q: Dictionary, id: String) -> Dictionary:
+	var rw: Dictionary = (def(id).get("reward", {}) as Dictionary).duplicate()
+	rw.merge(outcome(q, id).get("reward", {}), true)
+	return rw
+
+# the words for the choices made in this quest (the quest log)
+static func choice_lines(q: Dictionary, id: String) -> Array:
+	var out: Array = []
+	var extra: Dictionary = def(id).get("choice_text", {})
+	for cond in extra:
+		if choice(q, id + "." + str(cond).get_slice("=", 0)) == str(cond).get_slice("=", 1):
+			out.append(str(extra[cond]))
+	for o in objectives(id):
+		if str(o.type) != "choice":
+			continue
+		var picked := choice(q, id + "." + str(o.key))
+		for opt in o.options:
+			if str(opt.id) == picked:
+				out.append("You chose: %s" % str(opt.text))
+	return out
+
+static func _set_choice(pl, id: String, key: String, value: String) -> void:
+	if not pl.quests.has("choices"):
+		pl.quests["choices"] = {}
+	pl.quests.choices[id + "." + key] = value
+	_changed(pl)
+
+# picks an option of the current choice step; "" or why not (nothing is taken then)
+static func choose(pl, id: String, opt_id: String) -> String:
+	var i := current(pl.quests, id)
+	if i < 0 or str(objectives(id)[i].type) != "choice":
+		return "There is nothing to decide."
+	var o: Dictionary = objectives(id)[i]
+	for opt in o.options:
+		if str(opt.id) != opt_id:
+			continue
+		if str(opt.get("need", "")) == "food":
+			var food := ""
+			for f in FOOD:
+				if pl.inv.count_all(f) > 0:
+					food = f
+					break
+			if food == "":
+				return "You have nothing to share: dried meat, a healing herb or a potion would do."
+			pl.inv.consume(food, 1)
+			pl.system("Shared: %s" % Items.item_name(food))
+		_set_choice(pl, id, str(o.key), opt_id)
+		_put(pl, id, i, 1)
+		return ""
+	return "There is nothing to decide."
+
+# reading an item (bag): a quest that gave it notes that it was read
+static func read_item(pl, item: String) -> void:
+	for id in (pl.quests.active as Dictionary).keys():
+		if (def(str(id)).get("give", []) as Array).has(item) and choice(pl.quests, str(id) + ".read") != "yes":
+			_set_choice(pl, str(id), "read", "yes")
+
 # ---------- the state ----------
 
 static func blank() -> Dictionary:
 	GEN.clear()                                                  # the registry belongs to the state it was built from
 	live.clear()
-	return {"active": {}, "done": {}, "contracts": {}, "world": {}, "serial": 0, "refresh_t": 0.0}
+	return {"active": {}, "done": {}, "contracts": {}, "world": {}, "serial": 0, "refresh_t": 0.0, "choices": {}}
 
 static func is_active(q: Dictionary, id: String) -> bool:
 	return (q.active as Dictionary).has(id)
@@ -202,15 +285,45 @@ static func mask(q: Dictionary, id: String, i: int) -> int:
 	var p: Array = q.active[id].progress
 	return int(p[i]) if i < p.size() else 0
 
+# the option picked for "<quest>.<key>", "" when none
+static func choice(q: Dictionary, k: String) -> String:
+	return str((q.get("choices", {}) as Dictionary).get(k, ""))
+
+# whether objective i counts: its "if" ("<key>=<id>", of this quest's choices) holds
+static func applies(q: Dictionary, id: String, i: int) -> bool:
+	var cond := str(objectives(id)[i].get("if", ""))
+	return cond == "" or choice(q, id + "." + cond.get_slice("=", 0)) == cond.get_slice("=", 1)
+
+# the first unmet objective that counts, -1 when all are met
+static func current(q: Dictionary, id: String) -> int:
+	if not is_active(q, id):
+		return -1
+	var os := objectives(id)
+	for i in os.size():
+		if applies(q, id, i) and progress(q, id, i) < goal(os[i]):
+			return i
+	return -1
+
+# whether objective i may advance now: side quests are done in order
+static func _open(q: Dictionary, id: String, i: int) -> bool:
+	return not is_side(id) or current(q, id) == i
+
+# the objectives the tracker and the log list: a side quest shows the steps done and the one in hand (what comes after is a surprise)
+static func shown(q: Dictionary, id: String) -> Array:
+	var out: Array = []
+	var cur := current(q, id)
+	for i in objectives(id).size():
+		if not applies(q, id, i):
+			continue
+		if not is_side(id) or cur < 0 or i <= cur:
+			out.append(i)
+	return out
+
 # every objective is met
 static func ready(q: Dictionary, id: String) -> bool:
 	if not is_active(q, id):
 		return false
-	var os := objectives(id)
-	for i in os.size():
-		if progress(q, id, i) < goal(os[i]):
-			return false
-	return true
+	return current(q, id) < 0
 
 # rank letters as numbers (F = 0); -1 for anything else
 static func rank_n(r: String) -> int:
@@ -228,6 +341,17 @@ static func can_accept(q: Dictionary, id: String, rank = null, points = null, ct
 		return str(def(id).get("why", "Not for you."))
 	if is_tutorial(id):                                           # given by the story: no rank, points or prerequisite
 		return "You already have that quest." if is_active(q, id) else ("You have done that one." if times_done(q, id) > 0 else "")
+	if is_side(id):                                               # from a person, not the board: no rank rules beyond a hard floor
+		if is_active(q, id):
+			return "You already have that quest."
+		if times_done(q, id) > 0 and not bool(def(id).get("repeatable", false)):
+			return "You have done that one."
+		var first := str(def(id).get("prereq", ""))
+		if first != "" and times_done(q, first) <= 0:
+			return "You are not ready for that one yet."
+		if rank != null and def(id).has("min_rank") and rank_n(str(rank)) < rank_n(str(def(id).min_rank)):
+			return "That is for rank %s adventurers." % def(id).min_rank
+		return ""
 	if id != "herbs" and forced_job(q):
 		return FORCED_WHY
 	var who := "The trial" if bool(def(id).get("trial", false)) else "That job"
@@ -265,7 +389,7 @@ static func board(q: Dictionary, rank: String, points = null, ctx = null) -> Arr
 	if rank == "":
 		return out
 	for id in DEFS.keys() + GEN.keys():
-		if is_tutorial(str(id)):
+		if is_tutorial(str(id)) or is_side(str(id)):
 			continue
 		if can_accept(q, str(id), rank, points, ctx) == "" and rank_n(str(def(str(id)).get("rank", "F"))) <= rank_n(rank) + 1:
 			out.append(str(id))
@@ -292,7 +416,7 @@ static func listing(q: Dictionary, rank: String, points = null, ctx = null) -> A
 
 static func _list_entry(q: Dictionary, id: String, rank: String, points, ctx) -> Dictionary:
 	var d := def(id)
-	if is_tutorial(id):
+	if is_tutorial(id) or is_side(id):
 		return {}
 	if is_active(q, id):
 		return {"id": id, "state": "yours", "why": ""}
@@ -336,6 +460,11 @@ static func target(q: Dictionary) -> Variant:
 		if live.has(id) and live[id].has("mark") and not ready(q, id):       # the escort's destination once it has begun
 			return live[id].mark
 		var os := objectives(id)
+		if is_side(id):
+			var c := current(q, id)
+			if c >= 0 and os[c].has("mark"):
+				return os[c].mark
+			continue
 		for i in os.size():
 			if (str(os[i].type) == "reach" and progress(q, id, i) < 1) or (os[i].has("at") and _open_flag(q, id) == i):
 				return os[i].at
@@ -373,6 +502,11 @@ static func sanitize(d) -> Dictionary:
 				var v := int(raw[i]) if raw is Array and i < raw.size() else 0
 				p.append(clampi(v, 0, (1 << (os[i].spots as Array).size()) - 1 if str(os[i].type) == "clue" else goal(os[i])))
 			q.active[str(id)] = {"progress": p, "track": bool(a[id].get("track", true))}
+	var ch = d.get("choices", {})
+	if ch is Dictionary:
+		for k in ch:
+			if ch[k] is String and has(str(k).get_slice(".", 0)):
+				q.choices[str(k)] = str(ch[k])
 	var dn = d.get("done", {})
 	if dn is Dictionary:
 		for id in dn:
@@ -394,6 +528,10 @@ static func accept(pl, id: String) -> String:
 	pl.quests.active[id] = {"progress": p, "track": track_count(pl.quests) < TRACK_MAX}
 	_changed(pl)
 	pl.system("Quest accepted: %s" % title(id))
+	for item in def(id).get("give", []):
+		if pl.inv.add(str(item), 1) > 0:                          # a full bag: the Item Box takes it
+			pl.inv.box_add(str(item), 1)
+		pl.system("Received: %s" % Items.item_name(str(item)))
 	check_bag(pl, true)
 	advance(pl)
 	return ""
@@ -414,6 +552,11 @@ static func abandon(pl, id: String) -> bool:
 		return false
 	(pl.quests.active as Dictionary).erase(id)
 	live.erase(id)
+	_take_back(pl, id)
+	var ch: Dictionary = pl.quests.get("choices", {})             # taken again, it starts clean
+	for k in ch.keys():
+		if str(k).get_slice(".", 0) == id:
+			ch.erase(k)
 	_changed(pl)
 	pl.system("Quest abandoned: %s" % title(id))
 	return true
@@ -427,6 +570,13 @@ static func fail(pl, id: String, why := "") -> bool:
 	_changed(pl)
 	pl.system("Contract failed: %s%s" % [title(id), (" (%s)" % why) if why != "" else ""])
 	return true
+
+# the quest's "give" items leave the bag and the Item Box
+static func _take_back(pl, id: String) -> void:
+	for item in def(id).get("give", []):
+		var n: int = pl.inv.count_all(str(item))
+		if n > 0:
+			pl.inv.consume(str(item), n)
 
 static func track_count(q: Dictionary) -> int:
 	var n := 0
@@ -466,6 +616,8 @@ static func _put(pl, id: String, i: int, v: int, say := true) -> bool:
 			pl.system("Quest updated: %s (%d/%d)" % [title(id), v, goal(o)])
 		elif v > 0:
 			pl.system("Quest updated: %s" % title(id))
+	if bool(def(id).get("self_done", false)) and ready(pl.quests, id):
+		complete(pl, id)
 	return true
 
 # an objective that is done by an event outside the engine (the escort arrived): 1 of 1
@@ -545,7 +697,7 @@ static func read_clue(pl, id: String, i: int, k: int) -> bool:
 	if not is_active(pl.quests, id) or i >= objectives(id).size():
 		return false
 	var o: Dictionary = objectives(id)[i]
-	if str(o.type) != "clue" or k < 0 or k >= (o.spots as Array).size():
+	if str(o.type) != "clue" or k < 0 or k >= (o.spots as Array).size() or not _open(pl.quests, id, i):
 		return false
 	var e: Dictionary = pl.quests.active[id]
 	var m := int(e.progress[i])
@@ -564,7 +716,7 @@ static func on_kill(pl, kind: String) -> void:
 	for id in (pl.quests.active as Dictionary).keys():
 		var os := objectives(str(id))
 		for i in os.size():
-			if str(os[i].type) == "kill" and str(os[i].kind) == kind:
+			if str(os[i].type) == "kill" and str(os[i].kind) == kind and _open(pl.quests, str(id), i):
 				_put(pl, str(id), i, progress(pl.quests, str(id), i) + 1)
 
 # Talking to someone: "talk" objectives for him are done; a "deliver" objective takes the items from the bag when it can. Returns what he
@@ -575,15 +727,19 @@ static func on_talk(pl, key: String) -> String:
 	for id in (pl.quests.active as Dictionary).keys():
 		var os := objectives(str(id))
 		for i in os.size():
-			if str(os[i].npc if os[i].has("npc") else "").to_lower() != key:
+			if str(os[i].npc if os[i].has("npc") else "").to_lower() != key or not _open(pl.quests, str(id), i):
 				continue
 			if str(os[i].type) == "talk":
 				_put(pl, str(id), i, 1)
 			elif str(os[i].type) == "deliver" and progress(pl.quests, str(id), i) < 1:
 				var it := str(os[i].item)
 				var n := maxi(int(os[i].get("n", 1)), 1)
-				if pl.inv.count(it) >= n:
-					pl.inv.remove(it, n)
+				var keyed := Items.kind(it) == "key"                # a key item may be in the Item Box
+				if (pl.inv.count_all(it) if keyed else pl.inv.count(it)) >= n:
+					if keyed:
+						pl.inv.consume(it, n)
+					else:
+						pl.inv.remove(it, n)
 					pl.system("Delivered: %s" % _plural(Items.item_name(it), n))
 					_put(pl, str(id), i, 1)
 					line = str(os[i].get("thanks", "Thank you."))
@@ -614,7 +770,7 @@ static func tick(pl) -> void:
 	for id in (pl.quests.active as Dictionary).keys():
 		var os := objectives(str(id))
 		for i in os.size():
-			if str(os[i].type) == "reach" and progress(pl.quests, str(id), i) < 1 and at.distance_to(os[i].at) <= float(os[i].r):
+			if str(os[i].type) == "reach" and _open(pl.quests, str(id), i) and progress(pl.quests, str(id), i) < 1 and at.distance_to(os[i].at) <= float(os[i].r):
 				_put(pl, str(id), i, 1)
 
 # ---------- finishing ----------
@@ -627,7 +783,8 @@ static func complete(pl, id: String) -> Dictionary:
 	check_bag(pl, false)
 	if not ready(pl.quests, id):
 		return {"ok": false, "msg": "That quest is not finished."}
-	var rw: Dictionary = def(id).get("reward", {})
+	var out := outcome(pl.quests, id)
+	var rw: Dictionary = reward_of(pl.quests, id)
 	var sim := Inventory.new()                                 # does it all fit? try it on a copy of the bag first
 	sim.from_dict(pl.inv.to_dict())
 	for o in objectives(id):
@@ -641,6 +798,10 @@ static func complete(pl, id: String) -> Dictionary:
 			pl.inv.remove(str(o.item), goal(o))
 	(pl.quests.active as Dictionary).erase(id)
 	live.erase(id)
+	_take_back(pl, id)
+	for r in out.get("rel", def(id).get("rel", [])):
+		Relations.meet(pl, str(r[0]), str(Relations.first_met(str(r[0]))), int(r[1]))
+		Relations.set_aff(pl, str(r[0]), int(r[1]), str(r[2]))
 	pl.quests.done[id] = times_done(pl.quests, id) + 1
 	var g := int(rw.get("gold", 0))
 	if g > 0:
@@ -657,7 +818,7 @@ static func complete(pl, id: String) -> Dictionary:
 		pl.guild["rank"] = up
 		pl.system("Rank up: %s" % up)
 	_changed(pl)
-	pl.system("Quest complete: %s  (%s)" % [title(id), reward_text(id, pts)])
+	pl.system("Quest complete: %s  (%s)" % [title(id), reward_text(id, pts, pl.quests)])
 	if int(rw.get("xp", 0)) > 0:
 		pl.add_xp(int(rw.xp))
 	if bool(def(id).get("end", false)):
@@ -665,7 +826,7 @@ static func complete(pl, id: String) -> Dictionary:
 	var next := str(def(id).get("next", ""))                   # a story quest may hand over to the next one
 	if next != "":
 		accept(pl, next)
-	return {"ok": true, "msg": reward_text(id, pts)}
+	return {"ok": true, "msg": reward_text(id, pts), "line": str(out.get("line", def(id).get("line", "")))}
 
 # ---------- the live board (M4.5a) ----------
 
