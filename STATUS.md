@@ -4,11 +4,11 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.7b The Weeping Well: in progress (builder).** Plan in PLANS.md M4.7b.
+**M4.8 Class quests: not started.** Next: `/milestone-start M4.8` (PLANS.md; split by class pairs if too big).
 
 ## Most recent approved milestone
 
-M4.7a Side-quest engine and two one-offs (Opus QA approved 2026-12-25 after two rounds: menu board text fit and framed, feed held while the bag is open, talk view avoids townsfolk, escorttest check narrowed; all 34 suites pass).
+M4.7b The Weeping Well and the hero's statue (Opus QA approved 2026-12-25 after one round of two minor fixes: statue moved off the shop door line, discount note on the church prices; all 18 suites plus welltest, sidetest, overlaptest, savetest, friendtest pass).
 
 ## Completed features (details: DESIGN.md and the log)
 
@@ -37,6 +37,7 @@ M4.7a Side-quest engine and two one-offs (Opus QA approved 2026-12-25 after two 
 - **Shopping, board, ambush, end (M4.6d, 2026-12-24):** tutorial quests 3 `tut_shop` "Gearing Up" (buy a dagger, equip it, buy a potion) and 4 `tut_job` "Your First Job" (open the board, take Healing Herbs, the slime ambush, drink a potion), then a closing message "That's the tutorial..." at the top centre; new level 1 `hunting_knife` (21 G) and Garrick's money 260 -> 70 (knife + hide piece + potion); guided shops list only the wanted item with other tabs shut, a short purse pays what it has; the board's only takeable job is Herbs (TUTORIAL tag); at the 2nd herb a slime comes from behind and its first blow leaves 40% HP; combat and potion hints in the banner (now just above the skill circles); a second board reader (wolf courier) (tutendtest, tutendshots).
 - **Overlap pass (M4.6f, 2026-12-24):** `screen.gd` (body, label and world boxes; popup nudge; bubble placement) and `hud.gd ui_rects()`; the quest tracker hides while any window is open; windows (status, shops, board, quest log, bag, guild desk) fit the free area clear of the HUD frames and scroll; popups move off the player, bubbles, plates and the feed at spawn and hide while covering them; monster HP bars keep a fixed screen size and hide over the player; bubbles wrap (~28 chars) and lift over the player and plates; the interact prompt sits under the player's feet; skill tooltips go beside, over no text; goddess and Garrick framed above the dialogue box; Brann steps into view for the call-out; Garrick walks out clear of the player (overlaptest, 160 checks)
 - **Side quests (M4.7a, 2026-12-25):** `sidequests.gd` (data, merged into `Quests.DEFS`), `sidefolk.gd` (Marta, Pip, Lina, the flour rats), `talkview.gd` (talk window with numbered options, `hud.open_talk/say_note/read_letter`); objective `choice`, `if` branches, `outcomes`, `give`, `self_done`; `quests.choices` saved (optional key); The Vanishing Flour (chase or feed Pip, who then helps at the stall) and A Letter for Tomas (readable `love_letter` key item, confess choice); the inn's menu board (hamburg hint); Marta, Pip, Lina, Tomas in Relationships (sidetest, sideshots).
+- **The Weeping Well (M4.7b, 2026-12-25):** chain `well` (giver Old Hanne by the old well at (14.5, -38) below the church mound): clues at the notice board and a diary step, the priest's account (talk window in the church while a step waits on him, `Quests.waiting`), the well -> Mira's ghost (`shaders/ghost.gdshader`, no collider), choice `fate`: church (holy water, 150 G, Father Anselm Friend, church healing/respec 20% off via `Church.discount`) or business (locket in the reeds by the river, unique accessory `miras_locket`, priest Rival with a cold greeting); crying bubble and ZzFX sob until done; objective key `gives`, clue keys `verbs`/`quiet`, talk keys `says`/`tell`, lines `after:<q>.<key>=<id>`, gear flag `unique` (never in loot or shops); the Hero of Aldwick statue in sneakers on the square with a plaque (`hud.say_note`); long feed banners wrap between tracker and minimap; Hanne, Father Anselm, Mira in Relationships (welltest, wellshots).
 - **Tests never disturb the PC (2026-12-24, owner):** `tools/test.sh` runs suites `--headless` unless line 2 is exactly "# Needs a window" (23 suites); those open a 1x1 borderless no_focus window moved off screen (`tests/offscreen.gd`, temporary `godot/override.cfg`) with `TEST_BACKGROUND=1`, so `pointer.gd` never captures or moves the mouse; `--window <script>` for shots and probes; the plain (non-console) exe. Measured: no foreground, cursor or clip change over 30 min of idle runs.
 - **No sun shadows (2026-12-24, owner: "just have no sunlight"):** the sun casts no shadow at any quality (`main.gd`, `settings.gd apply_graphics`; Options note updated). The Compatibility renderer drops the sun's extra pass with it: draws in town 1268 -> about 730, frame 6.5 -> 5.5 ms on the desktop probe (web not measured); the scene is a little darker and warmer (the old Low look), and characters have no ground-contact cue. An invisible-shadow variant (`shadow_opacity 0`) would keep the old colours at about 5.9 ms.
 - **Wolf gait (2026-12-18):** Blender-made Trot and Gallop clips (`tools/blender/make_wolf_gait.py`); clip rate follows ground speed, feet within 25% up to 7 m/s (gaittest).
@@ -86,6 +87,7 @@ M4.7a Side-quest engine and two one-offs (Opus QA approved 2026-12-25 after two 
 - Godot prints a harmless "Attempt to disconnect a nonexistent connection ... skeleton_updated" on quit.
 
 - M4.7a: web build, walking the routes and sounds not checked; in the talk view a passer-by can sit at the frame edge or walk in mid-talk (minor); headless logs carry many dummy-renderer "m is null" lines (not compared with before); town +18-34 draws for the new people.
+- M4.7b: web build (the ghost's transparency in a browser), the sob's sound and play feel not checked; Hanne and Mira reuse the folk_weaver model (Mira has adult proportions scaled down) and the statue is plain blocks (visual polish); the sob goes on briefly after Mira fades, until Hanne is told; side-quest clue spots now show only on their own step; the reading camera (`hud._face_note`) avoids market stalls (group `view_block`); perf after the statue move not re-measured (perfprobe 772 -> 778 draws, 8.3 ms both, before it).
 
 ## Performance considerations
 
@@ -97,7 +99,7 @@ M4.7a Side-quest engine and two one-offs (Opus QA approved 2026-12-25 after two 
 
 ## Outstanding tasks
 
-1. M4.7 Side quests. Phase 4 opening and tutorial (M4.6) is complete.
+1. M4.8 Class quests (M4.7 side quests done).
 2. Ask the owner how the Phase 3 prices feel.
 3. The Backlog in PLANS.md.
 

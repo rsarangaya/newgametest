@@ -12,6 +12,7 @@ const Items := preload("res://scripts/items.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Dialogue := preload("res://scripts/dialogue.gd")
 const Screen := preload("res://scripts/screen.gd")
+const Relations := preload("res://scripts/relations.gd")
 
 const BRASS := Color(0.84, 0.68, 0.34)
 const GOLD := Color(1.0, 0.84, 0.48)
@@ -243,6 +244,9 @@ static func who_name(id: String) -> String:
 # the person's line for the quest state (standee.gd's rule, on the data)
 static func greeting(pl, id: String) -> String:
 	var lines: Dictionary = Sides.PEOPLE[id].lines
+	var after := after_line(pl, id)
+	if after != "":
+		return after
 	for key in lines:
 		var k := str(key)
 		if k.contains("=") and Quests.choice(pl.quests, k.get_slice("=", 0)) == k.get_slice("=", 1):
@@ -257,6 +261,19 @@ static func greeting(pl, id: String) -> String:
 			return str(lines[k][0])
 	return str((lines.default as Array)[0])
 
+# the line kept for when that quest is over and that choice was made ("after:<quest>.<key>=<id>"), "" when none
+static func after_line(pl, id: String) -> String:
+	var lines: Dictionary = Sides.PEOPLE[id].lines
+	for key in lines:
+		var k := str(key)
+		if not k.begins_with("after:"):
+			continue
+		var cond := k.trim_prefix("after:")
+		var choice_key := cond.get_slice("=", 0)
+		if Quests.times_done(pl.quests, choice_key.get_slice(".", 0)) > 0 and Quests.choice(pl.quests, choice_key) == cond.get_slice("=", 1):
+			return str(lines[k][0])
+	return ""
+
 # the choice step of an active side quest waiting on this person: [quest, objective] or []
 static func _choice_step(pl, id: String) -> Array:
 	for q in (pl.quests.active as Dictionary).keys():
@@ -269,7 +286,10 @@ static func _choice_step(pl, id: String) -> Array:
 
 static func _choice_page(pl, id: String, step: Array, before := "") -> Dictionary:
 	var o: Dictionary = step[1]
-	var lines: Array = [before, str(o.prompt)] if before != "" else [str(o.prompt)]
+	var lines: Array = (o.get("tell", []) as Array).duplicate()        # what they have to say before the question
+	if before != "":
+		lines.push_front(before)
+	lines.append(str(o.prompt))
 	var opts: Array = []
 	for opt in o.options:
 		opts.append({"id": str(opt.id), "text": str(opt.text)})
@@ -279,7 +299,16 @@ static func _choice_page(pl, id: String, step: Array, before := "") -> Dictionar
 
 # talking to a side-quest person: what was owed is delivered, finished business is paid, a decision is asked, a job is offered, else a line
 static func talk_page(pl, id: String) -> Dictionary:
+	if Sides.MEET_ON_TALK.has(id):
+		Relations.meet(pl, id, Relations.first_met(id), 0)
+	var story: Array = []                                           # a talk step with something to tell ("says")
+	for q in (pl.quests.active as Dictionary).keys():
+		var i := Quests.current(pl.quests, str(q))
+		if i >= 0 and str(Quests.objectives(str(q))[i].get("npc", "")) == id:
+			story = (Quests.objectives(str(q))[i].get("says", []) as Array).duplicate()
 	var said := Quests.on_talk(pl, id)
+	if not story.is_empty():
+		return _page(who_name(id), story)
 	for q in (pl.quests.active as Dictionary).keys():
 		var d := Quests.def(str(q))
 		if Quests.is_side(str(q)) and str(d.get("giver_npc", "")) == id and Quests.ready(pl.quests, str(q)):

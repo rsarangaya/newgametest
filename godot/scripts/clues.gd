@@ -64,8 +64,8 @@ func _sync() -> void:
 	for id in player.quests.active:
 		var os := Quests.objectives(str(id))
 		for i in os.size():
-			if str(os[i].type) != "clue":
-				continue
+			if str(os[i].type) != "clue" or (Quests.is_side(str(id)) and Quests.current(player.quests, str(id)) != i):
+				continue                                             # a side quest's later spots stay hidden until their step
 			var m := Quests.mask(player.quests, str(id), i)
 			var sp: Array = os[i].spots
 			for k in sp.size():
@@ -83,7 +83,10 @@ func _sync() -> void:
 				add_child(n)
 				var at := Vector3(p.x, World.height(p.x, p.y), p.y)
 				n.global_position = at + Vector3.UP * 0.8
-				spots.append({"id": str(id), "oi": i, "k": k, "at": at, "text": str(os[i].texts[k]), "node": n})
+				var verbs: Array = os[i].get("verbs", [])                # what the key does at this spot (else it is searched)
+				spots.append({"id": str(id), "oi": i, "k": k, "at": at, "text": str(os[i].texts[k]), "node": n,
+					"verb": str(verbs[k]) if k < verbs.size() else "Search the ground",
+					"quiet": bool(os[i].get("quiet", false))})       # "quiet": the message feed alone says it (no words over the spot)
 	vis_t = 0.0
 
 func _process(dt: float) -> void:
@@ -133,7 +136,7 @@ func _process(dt: float) -> void:
 			if o != self and float(o.prompt_d) < best_d:
 				return
 	if hud != null:
-		hud.offer("%s  Search the ground" % Settings.key_name("interact").to_upper(), best_d)
+		hud.offer("%s  %s" % [Settings.key_name("interact").to_upper(), str(spots[best].verb)], best_d)
 	if Input.is_action_just_pressed("interact") and not (hud != null and (hud.ui_open() or hud.shop_closed_at == Engine.get_process_frames())):
 		read(best)
 
@@ -143,6 +146,8 @@ func read(i: int) -> bool:
 	if not Quests.read_clue(player, str(s.id), int(s.oi), int(s.k)):
 		return false
 	player.system("Clue: %s" % str(s.text))
+	if bool(s.quiet):
+		return true
 	say.text = str(s.text)
 	say.global_position = s.at + Vector3.UP * 1.6
 	say.modulate.a = 1.0

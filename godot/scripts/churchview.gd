@@ -116,7 +116,15 @@ func needs() -> Dictionary:
 	return Church.heal_needs(_pl())
 
 func heal_cost() -> int:
-	return Church.heal_cost(_pl().stats.level)
+	return Church.heal_price(_pl())
+
+# the offering's heading: says when the church's thanks are in the price
+func _offering_head(cost: int) -> String:
+	return "OFFERING  (20% OFF)" if cost > 0 and Church.discount(_pl()) < 1.0 else "OFFERING"
+
+# the line under a price rule, so the rule's numbers still match the price asked
+func _thanks(cost: int) -> String:
+	return "20% off: the church's thanks." if cost > 0 and Church.discount(_pl()) < 1.0 else ""
 
 func info() -> Dictionary:
 	return Church.respec_info(_pl())
@@ -496,7 +504,7 @@ func _draw_heal() -> void:
 	_t(self, d.position + Vector2(16.0, 38.0) * k, "HEALING", 22.0, Color(1.0, 0.92, 0.7), hud.font_head)
 	_t(self, d.position + Vector2(16.0, 60.0) * k, "The dawn mends body and spirit.", 13.5, Color(0.7, 0.86, 1.0), hud.font)
 	var cost := heal_cost()
-	_t(self, d.position + Vector2(16.0, 108.0) * k, "OFFERING", 12.0, GOLD, hud.font_head)
+	_t(self, d.position + Vector2(16.0, 108.0) * k, _offering_head(cost), 12.0, GOLD, hud.font_head)
 	if not bool(n.needed):
 		_t(self, d.position + Vector2(16.0, 142.0) * k, "Nothing to pay", 24.0, green, hud.font_money)
 	elif cost == 0:
@@ -509,6 +517,7 @@ func _draw_heal() -> void:
 	for ln in _wrap(rule, 13.5, d.size.x - 32.0 * k, hud.font):
 		_t(self, d.position + Vector2(16.0, y) * k, str(ln), 13.5, Color(0.8, 0.84, 0.95), hud.font)
 		y += 19.0
+	_t(self, d.position + Vector2(16.0, y) * k, _thanks(cost), 13.5, GOLD, hud.font)
 	_t(self, d.position + Vector2(16.0, 258.0) * k, "YOU CARRY", 12.0, GOLD, hud.font_head)
 	_coin(self, d.position + Vector2(26.0, 282.0) * k, 6.0 * k)
 	_t(self, d.position + Vector2(42.0, 288.0) * k, "%s G" % _fmt(int(pl.money)), 18.0, Color(1.0, 0.86, 0.4), hud.font_money)
@@ -559,7 +568,7 @@ func _draw_respec() -> void:
 	for ln in _wrap("Every stat point you spent comes back to you, to spend again in the Status window. Growth from your levels and the guild's appraisal bonus stay. HP and MP are not refilled.", 13.5, d.size.x - 32.0 * k, hud.font):
 		_t(self, d.position + Vector2(16.0, y) * k, str(ln), 13.5, Color(0.85, 0.88, 0.98), hud.font)
 		y += 19.0
-	_t(self, d.position + Vector2(16.0, 188.0) * k, "OFFERING", 12.0, GOLD, hud.font_head)
+	_t(self, d.position + Vector2(16.0, 188.0) * k, _offering_head(int(inf.cost)), 12.0, GOLD, hud.font_head)
 	if bool(inf.free):
 		_t(self, d.position + Vector2(16.0, 222.0) * k, "Free", 28.0, green, hud.font_money)
 		_t(self, d.position + Vector2(100.0, 220.0) * k, "your first time", 14.0, Color(0.8, 0.9, 0.8), hud.font)
@@ -568,6 +577,7 @@ func _draw_respec() -> void:
 		_t(self, d.position + Vector2(48.0, 222.0) * k, "%s G" % _fmt(int(inf.cost)), 28.0, Color(1.0, 0.86, 0.4) if bool(inf.can_pay) else Color(1.0, 0.5, 0.45), hud.font_money)
 	var rule := "After the first, %d G a level (you are level %d)." % [Church.RESPEC_PER_LEVEL, st.level]
 	_t(self, d.position + Vector2(16.0, 250.0) * k, _fit(rule, 13.5, d.size.x - 32.0 * k, hud.font), 13.5, Color(0.8, 0.84, 0.95), hud.font)
+	_t(self, d.position + Vector2(16.0, 269.0) * k, _thanks(int(inf.cost)), 13.5, GOLD, hud.font)
 	_t(self, d.position + Vector2(16.0, 292.0) * k, "POINTS TO SPEND", 12.0, GOLD, hud.font_head)
 	var after: int = int(st.points) + int(inf.total)
 	_t(self, d.position + Vector2(16.0, 324.0) * k, "%d" % int(st.points), 22.0, Color.WHITE, hud.font_money)

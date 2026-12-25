@@ -15,6 +15,7 @@ const Bully := preload("res://scripts/bully.gd")
 const Church := preload("res://scripts/church.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Sides := preload("res://scripts/sidequests.gd")
+const TalkView := preload("res://scripts/talkview.gd")
 const World := preload("res://scripts/world.gd")
 const Hall := preload("res://scripts/hall.gd")
 const TEX := "res://assets/village/tex/"
@@ -776,6 +777,9 @@ func _talk(s: Node3D) -> void:
 	if s.has_meta("side") and (Quests.is_active(player.quests, "letter") or Quests.times_done(player.quests, "letter") > 0):
 		hud.open_talk(str(s.get_meta("side")), s)                  # M4.7a: the talk window while his letter is in play
 		return
+	if s.has_meta("church") and Quests.waiting(player.quests, "priest"):
+		hud.open_talk("priest", s)                                 # M4.7b: the Weeping Well has something to ask him
+		return
 	player.quest_talk(str(s.title))
 	var rk := str(player.guild.get("rank", ""))
 	if s.has_meta("rest"):
@@ -786,7 +790,12 @@ func _talk(s: Node3D) -> void:
 		return
 	if s.has_meta("church"):                                        # the priest's window: healing, and returning your blessings
 		var greet: String = str(s.lines[s.line_i % s.lines.size()])
-		s.talk()
+		var kept: String = TalkView.after_line(player, "priest")     # M4.7b: how he takes what you did at the well
+		if kept != "":
+			s.speak(kept, 4.5)
+			greet = kept
+		else:
+			s.talk()
 		hud.open_church(greet)
 		return
 	if s.has_meta("shop"):                                          # the shopkeeper and the smith open their window with the next greeting

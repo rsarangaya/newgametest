@@ -1,7 +1,8 @@
 extends Node3D
 # The side quests' people out of doors (M4.7a): Marta at the bread stall, Lina by the fountain and Pip the kobold child (at his hideout,
 # later at the stall), and the rats of "The Vanishing Flour" (made from the quest state, like main.gd _sync_foes; nothing saved). A main
-# child, so a room hides it all. The interact key next to one of them opens the talk window (hud.open_talk); the key is shared with
+# child, so a room hides it all. M4.7b adds Old Hanne by the well, Mira the ghost (there only while the chain waits on her) and the crying
+# from the well while the chain is not done. The interact key next to one of them opens the talk window (hud.open_talk); the key is shared with
 # loot.gd, farm.gd and clues.gd (the nearest wins, `prompt_d`). Per frame: a distance check and Pip's tremble.
 
 const Quests := preload("res://scripts/quests.gd")
@@ -12,7 +13,13 @@ const Monster := preload("res://scripts/monster.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Toon := preload("res://scripts/toon.gd")
 
-const REACH := {"marta": 2.8, "lina": 2.4, "pip": 2.4}
+const GHOST := preload("res://shaders/ghost.gdshader")
+const REACH := {"marta": 2.8, "lina": 2.4, "pip": 2.4, "hanne": 2.4, "mira": 2.8}
+const HOVER := 0.14                      # Mira floats this far off the ground, and bobs HOVER_BOB round it
+const HOVER_BOB := 0.1
+const CRY_R := 14.0                      # the crying is heard this close to the well
+const CRY_EVERY := 6.0
+const CRY_LINE := "...hic... hic..."
 const RATS := 3
 const RAT_SPOTS := [Vector2(-1.5, -4.6), Vector2(0.0, -5.2), Vector2(1.5, -4.6)]    # behind the stall, in the stall's frame
 const PIP_STALL := Vector2(2.1, 0.6)
@@ -29,10 +36,25 @@ var pip_at := ""                        # "" (not here), "hideout" or "stall"
 var rev := -1
 var far_t := 0.0
 var t := 0.0
+var mira_on := false                    # she is there (the quest waits on her)
+var mira_fade := 0.0                    # 1 solid, 0 gone: she fades rather than blinks out
+var mira_base := Vector3.ZERO
+var ghost_mats: Array = []
+var cry: Label3D
+var cry_t := 1.0
+var cry_show := 0.0
+var cries := 0                          # sobs heard so far (tests)
+const PLAQUE_REACH := 2.6
+var plaque: Node3D                      # the hero statue's brass plate (read with the interact key)
+var sneakers: Node3D                    # what you look at while reading it
 
 func _ready() -> void:
 	_stand("marta", "folk_baker", _ground(Sides.stall_at(0.0, -0.15)), _ground(Sides.stall_at(0.0, 2.0)), 0.93)
 	_stand("lina", "folk_weaver", _ground(Vector3(Sides.LINA_AT.x, 0.0, Sides.LINA_AT.y)), _ground(Vector3(Sides.LINA_AT.x + 3.0, 0.0, Sides.LINA_AT.y)), 0.9)
+	_stand("hanne", "folk_weaver", _ground(Vector3(Sides.HANNE_AT.x, 0.0, Sides.HANNE_AT.y)), _ground(Vector3(Sides.HANNE_AT.x - 1.0, 0.0, Sides.HANNE_AT.y + 3.0)), 0.88)
+	_grey_hair(people.hanne)                                # she is old
+	_mira()
+	_statue_points()
 	var pip := _kobold()
 	add_child(pip)
 	people["pip"] = pip
@@ -49,18 +71,65 @@ func _ready() -> void:
 	sign_lbl.rotation.y = Sides.STALL_YAW
 	add_child(sign_lbl)
 	_place_pip("")
+	cry = Label3D.new()                                    # the sob from the well
+	cry.text = CRY_LINE
+	cry.font_size = 34
+	cry.fixed_size = true
+	cry.pixel_size = 0.0011
+	cry.outline_size = 12
+	cry.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	cry.no_depth_test = true
+	cry.render_priority = 10
+	cry.modulate = Color(0.72, 0.84, 1.0)
+	cry.visible = false
+	cry.add_to_group("bubble")
+	cry.position = _ground(Vector3(Sides.WELL.x, 0.0, Sides.WELL.y)) + Vector3.UP * 2.0
+	add_child(cry)
+
+# silver hair on a townsperson's own hair mesh
+func _grey_hair(s: Node3D) -> void:
+	for mi in s.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if not (m.name.contains("Hair") or m.name.contains("Eyebrows")):
+			continue
+		for i in m.mesh.get_surface_count():
+			var mat = m.get_surface_override_material(i)
+			if mat is ShaderMaterial:
+				mat.set_shader_parameter("albedo", Color(0.78, 0.79, 0.82))
+				mat.set_shader_parameter("use_tex", false)
+
+# a small child, pale blue and see-through, without a body to bump into
+func _mira() -> void:
+	mira_base = _ground(Vector3(Sides.MIRA_AT.x, 0.0, Sides.MIRA_AT.y))
+	_stand("mira", "folk_weaver", mira_base, _ground(Vector3(Sides.MIRA_AT.x - 1.0, 0.0, Sides.MIRA_AT.y + 3.0)), 0.6, false)       # a child
+	var s: Node3D = people.mira
+	for mi in s.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src = m.get_surface_override_material(i)
+			var g := ShaderMaterial.new()
+			g.shader = GHOST
+			if src is ShaderMaterial:
+				for k in ["albedo", "use_tex", "albedo_tex"]:
+					var v = src.get_shader_parameter(k)
+					if v != null:
+						g.set_shader_parameter(k, v)
+			m.set_surface_override_material(i, g)
+			ghost_mats.append(g)
+	s.visible = false
 
 func _ground(p: Vector3) -> Vector3:
 	return Vector3(p.x, World.height(p.x, p.z), p.z)
 
-func _stand(id: String, model: String, at: Vector3, look: Vector3, height: float) -> void:
+func _stand(id: String, model: String, at: Vector3, look: Vector3, height: float, solid := true) -> void:
 	var s := Standee.new()
 	add_child(s)
 	s.setup(model, at, look, height)
 	s.title = str(Sides.PEOPLE[id].title)
 	s.set_meta("home_face", Vector3(look.x - at.x, 0.0, look.z - at.z))
 	people[id] = s
-	_collider(id, at, 0.3, 1.7)
+	if solid:
+		_collider(id, at, 0.3, 1.7)
 
 # a solid body, and the townsfolk's grid cells round it marked so walkers go round (world.gd block)
 func _collider(id: String, at: Vector3, radius: float, h: float) -> void:
@@ -180,6 +249,49 @@ func _place_pip(where: String) -> void:
 	pip.rotation.y = atan2(face.x, face.z)
 	(shapes.pip as CollisionShape3D).global_position = at + Vector3.UP * 0.45
 
+# two points of the statue (town.gd _hero_statue): the plaque on the front face of the plinth and the feet above it
+func _statue_points() -> void:
+	var s := Sides.STATUE
+	var b := Basis(Vector3.UP, atan2(-s.x, -s.y))
+	var c := _ground(Vector3(s.x, 0.0, s.y))
+	plaque = Node3D.new()
+	add_child(plaque)
+	plaque.global_position = c + b * Vector3(0.0, 0.7, 0.65)
+	sneakers = Node3D.new()
+	add_child(sneakers)
+	sneakers.global_position = c + b * Vector3(0.0, 1.45, 0.4)
+
+# she is there from the question of her fate until she has what the choice asks
+func mira_here(q: Dictionary) -> bool:
+	var i := Quests.current(q, "well")
+	if i < 0:
+		return false
+	var o: Dictionary = Quests.objectives("well")[i]
+	return str(o.type) == "choice" or o.has("if")
+
+func _mira_step(dt: float, pp: Vector3) -> void:
+	var s: Node3D = people.mira
+	mira_fade = move_toward(mira_fade, 1.0 if mira_on else 0.0, dt * 1.4)
+	s.visible = mira_fade > 0.0
+	if not s.visible:
+		return
+	for m in ghost_mats:
+		(m as ShaderMaterial).set_shader_parameter("fade", mira_fade)
+	s.global_position = mira_base + Vector3.UP * (HOVER + HOVER_BOB * sin(t * 1.6))
+
+func _cry_step(dt: float, pp: Vector3, talking: bool) -> void:
+	cry_show -= dt
+	cry_t -= dt
+	var d := Vector2(pp.x - Sides.WELL.x, pp.z - Sides.WELL.y).length()
+	var heard: bool = d < CRY_R and Quests.times_done(player.quests, "well") <= 0 and player.outside_spot == null
+	if heard and cry_t <= 0.0 and not talking and player.dead_t < 0.0 and not (hud != null and hud.ui_open()):
+		cry_t = CRY_EVERY
+		cry_show = 2.6
+		cries += 1
+		player._snd("sob", -6.0 - d * 0.9)
+	cry.visible = heard and cry_show > 0.0 and not talking
+	cry.modulate.a = clampf(cry_show * 2.0, 0.0, 1.0)
+
 # the talk window turns him to you
 func face(id: String, to: Vector3) -> void:
 	if id == "pip":
@@ -219,17 +331,20 @@ func _process(dt: float) -> void:
 		return
 	t += dt
 	var talking: bool = hud != null and hud.talk_open
-	if player.quest_rev != rev and not (talking and hud.talkview.npc == "pip"):       # he does not vanish in the middle of his words
+	if player.quest_rev != rev and not (talking and hud.talkview.npc in ["pip", "mira"]):       # they do not vanish in the middle of their words
 		rev = player.quest_rev
 		var where := pip_place(player.quests)
 		if where != pip_at:
 			_place_pip(where)
+		mira_on = mira_here(player.quests)
 		_sync_rats()
 	var pp: Vector3 = player.global_position
+	_mira_step(dt, pp)
+	_cry_step(dt, pp, talking)
 	far_t -= dt
 	if far_t <= 0.0:
 		far_t = 0.5
-		for id in ["marta", "lina"]:
+		for id in ["marta", "lina", "hanne", "mira"]:
 			var s: Node3D = people[id]
 			var ch: Node = s.get_child(0)
 			var pm := Node.PROCESS_MODE_INHERIT if s.global_position.distance_to(pp) < AWAKE else Node.PROCESS_MODE_DISABLED
@@ -245,13 +360,17 @@ func _process(dt: float) -> void:
 	var best := ""
 	var best_d := INF
 	for id in people:
-		if id == "pip" and pip_at == "":
+		if (id == "pip" and pip_at == "") or (id == "mira" and not mira_on):
 			continue
 		var at: Vector3 = people[id].global_position
 		var d := Vector2(at.x - pp.x, at.z - pp.z).length()
 		if d < float(REACH[id]) and d < best_d and absf(at.y - pp.y) < 3.0:
 			best = id
 			best_d = d
+	var pd := Vector2(plaque.global_position.x - pp.x, plaque.global_position.z - pp.z).length()
+	if pd < PLAQUE_REACH and pd < best_d and absf(plaque.global_position.y - pp.y) < 3.0:
+		best = "plaque"
+		best_d = pd
 	if best == "":
 		return
 	prompt_d = best_d
@@ -262,7 +381,13 @@ func _process(dt: float) -> void:
 			if o != self and float(o.prompt_d) < best_d:
 				return
 	if hud != null:
-		var who: String = "the kobold" if best == "pip" and Quests.choice(player.quests, "flour.kobold") != "feed" else Sides.PEOPLE[best].name
-		hud.offer("%s  Talk to %s" % [Settings.key_name("interact").to_upper(), who], best_d)
+		if best == "plaque":
+			hud.offer("%s  Read the plaque" % Settings.key_name("interact").to_upper(), best_d)
+		else:
+			var who: String = "the kobold" if best == "pip" and Quests.choice(player.quests, "flour.kobold") != "feed" else Sides.PEOPLE[best].name
+			hud.offer("%s  Talk to %s" % [Settings.key_name("interact").to_upper(), who], best_d)
 	if Input.is_action_just_pressed("interact") and not (hud != null and (hud.ui_open() or hud.shop_closed_at == Engine.get_process_frames())):
-		hud.open_talk(best, people[best])
+		if best == "plaque":
+			hud.say_note("Plaque", Sides.PLAQUE, plaque.global_position, sneakers)
+		else:
+			hud.open_talk(best, people[best])

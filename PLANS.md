@@ -575,7 +575,7 @@ Acceptance criteria:
 Regression risks: `standee.lines_for` change (every hall and inn person: rank-keyed lines must read the same), the interact key shared by loot/herbs/clues (nearest wins), the smithy's draw count, `Quests.DEFS` iteration elsewhere (board, debug finish/fail, contracts), the quest log layout with a tag.
 Edge cases: inventory full when given the letter (Item Box takes it); the letter sold or dropped (cannot be: no sell, no drop; the debug give item still works); the player kills the rats before taking the quest (they are not there); Pip hit by AoE (not a target); taking `flour` again after abandoning keeps no stale choice.
 
-#### M4.7b The Weeping Well (chain) and the hero's statue: in progress (builder)
+#### M4.7b The Weeping Well (chain) and the hero's statue: done 2026-12-25, approved
 
 Size: Milestone (a 5-step chain, a ghost, a new prop, a unique accessory; about 8 files). Builds on M4.7a.
 Requirements:

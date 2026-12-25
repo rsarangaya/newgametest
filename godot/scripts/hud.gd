@@ -774,12 +774,24 @@ func _face_note(read: Vector3, speaker: Node3D) -> void:
 		var at_read := _bearing(cam, -back, read)
 		var at_who := _bearing(cam, -back, speaker.global_position)
 		var cost := _view_cost(yaw, speaker) + maxf(0.24 - absf(at_read), 0.0) * 20.0 + maxf(0.14 - absf(at_who), 0.0) * 10.0 \
-				+ maxf(absf(at_read) - 0.6, 0.0) * 10.0 + maxf(absf(at_who) - 0.85, 0.0) * 10.0
+				+ maxf(absf(at_read) - 0.6, 0.0) * 10.0 + maxf(absf(at_who) - 0.85, 0.0) * 10.0 + _stall_cost(cam, [read, player.global_position])
 		if cost < worst:
 			worst = cost
 			turn = t
 	player.yaw = face + turn
 	player.pitch = -0.12
+
+# a market stall in the lens's way (they carry no collider for _camera_room to find)
+func _stall_cost(cam: Vector3, seen: Array) -> float:
+	var at := Vector2(cam.x, cam.z)
+	var cost := 0.0
+	for s in get_tree().get_nodes_in_group("view_block"):
+		var n := s as Node3D
+		var p := Vector2(n.global_position.x, n.global_position.z)
+		for to in seen:
+			var near := Geometry2D.get_closest_point_to_segment(p, at, Vector2(to.x, to.z))
+			cost += maxf(2.3 - p.distance_to(near), 0.0) * 4.0
+	return cost
 
 # the angle on screen (radians, sideways) of a point from a lens looking along `fwd`
 func _bearing(cam: Vector3, fwd: Vector3, at: Vector3) -> float:
@@ -2144,7 +2156,7 @@ func _feed(dt: float, vs: Vector2) -> void:
 		if key != "":
 			for it in feed_items:
 				if it.size() > 2 and it[2] == key and is_instance_valid(it[0]):
-					((it[0] as Control).get_child(0) as Label).text = "[ " + text + " ]"
+					_feed_fit((it[0] as Control).get_child(0) as Label, "[ " + text + " ]", vs)
 					it[1] = 4.5
 					merged = true
 					break
@@ -2165,8 +2177,8 @@ func _feed(dt: float, vs: Vector2) -> void:
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var l := _label(font, 20, Color(0.85, 0.95, 1.0), 4, p)
-		l.text = "[ " + text + " ]"
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_feed_fit(l, "[ " + text + " ]", vs)
 		feed.add_child(p)
 		feed_items.append([p, 4.5 + feed_items.size() * 0.6, key])
 		while feed_items.size() > FEED_MAX:
@@ -2185,6 +2197,17 @@ func _feed(dt: float, vs: Vector2) -> void:
 			feed_items.remove_at(i)
 	feed.reset_size()
 	feed.position = Vector2(vs.x * 0.5 - feed.size.x * 0.5, target_rect.end.y + 8.0 * u if target_shown else 14.0 * u)
+
+# a long message wraps, so its box stays between the quest tracker (top left) and the minimap (top right)
+func _feed_fit(l: Label, text: String, vs: Vector2) -> void:
+	var side := vs.x - map.global_position.x                       # the minimap's reach in from the right
+	if quest_box.visible:
+		side = maxf(side, quest_box.position.x + quest_box.get_combined_minimum_size().x)
+	var most := maxf(vs.x - 2.0 * (side + 8.0 * u) - 44.0, 320.0)  # the feed is centred, so both sides give up the larger; 44 is the box's margins
+	var wide := l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, l.get_theme_font_size("font_size")).x
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wide > most else TextServer.AUTOWRAP_OFF
+	l.custom_minimum_size.x = most if wide > most else 0.0
+	l.text = text
 
 # which quest a "Quest updated: <title> (n/m)" message is about ("" for every other message)
 func _feed_key(text: String) -> String:

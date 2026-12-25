@@ -10,6 +10,7 @@ extends RefCounted
 
 const Tamer := preload("res://scripts/tamer.gd")
 const Stats := preload("res://scripts/stats.gd")
+const Quests := preload("res://scripts/quests.gd")
 
 const FREE_UNTIL := 5                 # healing costs nothing up to this character level
 const HEAL_PER_LEVEL := 2             # gold a level after that...
@@ -43,6 +44,20 @@ static func heal_cost(level: int) -> int:
 # the offering for a respec: `used` is how many the player has had (the first is free)
 static func respec_cost(level: int, used: int) -> int:
 	return 0 if used <= 0 else RESPEC_PER_LEVEL * level
+
+# ---------- the church's thanks (M4.7b) ----------
+
+const THANKS := 0.8                   # what a friend of the church pays: the Weeping Well was laid to rest by the church
+
+static func discount(p) -> float:
+	var q: Dictionary = p.quests
+	return THANKS if Quests.times_done(q, "well") > 0 and Quests.choice(q, "well.fate") == "church" else 1.0
+
+static func heal_price(p) -> int:
+	return roundi(heal_cost(p.stats.level) * discount(p))
+
+static func respec_price(p) -> int:
+	return roundi(respec_cost(p.stats.level, int(p.respecs)) * discount(p))
 
 # ---------- healing ----------
 
@@ -86,7 +101,7 @@ static func heal(p) -> Dictionary:
 	if not n.needed:
 		p._snd("ui_back", -6.0)
 		return {"ok": false, "msg": "You are whole already: nothing to mend, nothing to pay.", "cost": 0, "kind": "heal_full"}
-	var cost := heal_cost(st.level)
+	var cost := heal_price(p)
 	if int(p.money) < cost:
 		p._snd("refused", -4.0)
 		return {"ok": false, "msg": "The offering is %d G. You need %d more." % [cost, cost - int(p.money)], "cost": cost, "kind": "heal_poor"}
@@ -121,7 +136,7 @@ static func respec_info(p) -> Dictionary:
 	var total := 0
 	for k in back:
 		total += int(back[k])
-	var cost := respec_cost(p.stats.level, int(p.respecs))
+	var cost := respec_price(p)
 	return {"back": back, "total": total, "cost": cost, "free": int(p.respecs) <= 0, "can_pay": int(p.money) >= cost}
 
 # returns every spent point: {"ok", "msg", "cost", "back", "kind"}. Nothing changes unless "ok"; a refusal for no points does not use up the free one.

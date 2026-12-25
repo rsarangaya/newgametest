@@ -42,6 +42,11 @@ const DB := {
 		"glyph": "letter", "col": Color("efe3c4"), "read": [
 			"Tomas, meet me at The Sleeping Slime on the eighth evening, for the cook's new dish, the one he calls hamburg.",
 			"He says a traveller from very far away taught it to him. Don't let your master keep you late. - L."]},
+	# M4.7b: The Weeping Well
+	"holy_water": {"name": "Holy water", "desc": "Blessed by Father Anselm. Take it to Mira at the old well.", "kind": "key", "rar": 1, "stack": 1, "value": 0,
+		"glyph": "potion", "col": Color("9fd4ff")},
+	"lost_locket": {"name": "Lost locket", "desc": "A little locket on a faded ribbon, found in the reeds by the river. It is Mira's.", "kind": "key", "rar": 1, "stack": 1, "value": 0,
+		"glyph": "amulet", "col": Color("d9c9a0")},
 }
 
 static func has(id: String) -> bool:

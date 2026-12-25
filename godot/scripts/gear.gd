@@ -149,6 +149,8 @@ static func _build() -> void:
 	_add("bone_charm", {"name": "Bone charm", "desc": "A tooth on a cord. Good luck, they say.", "slot": "acc", "lv": 4, "rar": 1, "stats": {"crit": 0.02}, "glyph": "amulet", "col": Color(0.94, 0.9, 0.78), "tags": ["accessory"]})
 	_add("jade_amulet", {"name": "Jade amulet", "desc": "A cool green stone that calms the mind.", "slot": "acc", "lv": 8, "rar": 1, "stats": {"mdef": 3, "hp": 15}, "glyph": "amulet", "col": Color(0.4, 0.85, 0.6), "tags": ["accessory"]})
 	_add("sun_pendant", {"name": "Sunstone pendant", "desc": "A warm stone that glows at noon.", "slot": "acc", "lv": 12, "rar": 2, "stats": {"matk": 4, "crit": 0.02, "mp": 12}, "glyph": "amulet", "col": Color(1.0, 0.7, 0.25), "tags": ["accessory"]})
+	# M4.7b: Mira's keepsake, a quest reward only ("unique": never dropped or sold in a shop)
+	_add("miras_locket", {"name": "Mira's locket", "desc": "A locket tied with a faded ribbon. Mira wanted someone to keep it.", "slot": "acc", "lv": 1, "rar": 2, "stats": {"mdef": 1, "mp": 10}, "glyph": "amulet", "col": Color(0.75, 0.85, 1.0), "tags": ["accessory"], "unique": true})
 
 # a four-piece armour set: names, then the defence, magic defence and extra stats of [head, body, hands, feet]
 static func _armour(wt: String, set_name: String, lvl: int, rar: int, col: Color, pieces: Array, desc: String, def_: Array, mdef: Array, extra: Dictionary) -> void:
@@ -315,7 +317,7 @@ static func pool(tags: Array, level: int) -> Array:
 	var out: Array = []
 	for id in all_ids():
 		var d: Dictionary = DB[id]
-		if d.get("start", false) or int(d.lv) > level + 2 or int(d.lv) < level - 7:
+		if d.get("start", false) or d.get("unique", false) or int(d.lv) > level + 2 or int(d.lv) < level - 7:
 			continue
 		if tags.is_empty() or (d.tags as Array).any(func(t): return tags.has(t)):
 			out.append(id)

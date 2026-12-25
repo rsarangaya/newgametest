@@ -29,6 +29,18 @@ const PEOPLE := {
 	"tomas": {"name": "Tomas", "where": "Ironhand Smithy, Aldwick", "tag": "Smith's apprentice", "col": Color(0.5, 0.5, 0.58),
 		"met": {"smithy": "You brought him a letter from Lina."},
 		"notes": {"letter": "Keeps Lina's letter in his apron pocket.", "laughed": "Laughed when you admitted reading it. Shares the secret."}},
+	# M4.7b: The Weeping Well
+	"hanne": {"name": "Hanne", "where": "By the old well, Aldwick", "tag": "Neighbour", "col": Color(0.6, 0.55, 0.7),
+		"met": {"well": "Told you she hears crying from the old well."},
+		"notes": {"worried": "Hears a child crying at night, and cannot sleep for it.", "rest": "Grateful the church brought the child to rest.",
+			"peace": "Says the well is quiet now, and the child at peace."}},
+	"priest": {"name": "Father Anselm", "where": "Church of the Dawn, Aldwick", "tag": "Priest", "col": Color(0.9, 0.85, 0.55),
+		"met": {"history": "Told you the history of the old well."},
+		"notes": {"history": "Remembers the winter the girl went missing.", "grateful": "Grateful you brought the matter to the church.",
+			"meddled": "Thinks you meddled with the dead."}},
+	"mira": {"name": "Mira", "where": "The old well, Aldwick", "tag": "A child's ghost", "col": Color(0.65, 0.8, 1.0),
+		"met": {"well": "Waits by the well for someone who never came."},
+		"notes": {"promise": "Waits for him still. She does not know how long it has been.", "peace": "At peace."}},
 }
 
 # Garrick's words and the pocket money: the cheapest dagger a level 1 can wear (hunting knife, 21) and light armour piece (hide, 21) at
@@ -77,6 +89,12 @@ static func set_aff(pl, id: String, aff: int, note_key: String) -> void:
 
 # what the card says beats a stale record: Brann beaten is a friend (the window asks when it opens)
 static func sync(pl) -> void:
+	# Mira is listed only while her chain is running, or for ever after her business was finished (M4.7b). The quest state is read
+	# plainly: quests.gd preloads this file
+	if known(pl, "mira") and not (pl.quests.active as Dictionary).has("well"):
+		var at_peace: bool = int((pl.quests.done as Dictionary).get("well", 0)) > 0 and str((pl.quests.get("choices", {}) as Dictionary).get("well.fate", "")) == "business"
+		if not at_peace:
+			(pl.relations as Dictionary).erase("mira")
 	if str(pl.guild.get("bully", "")) == "won" and (not known(pl, "brann") or int(pl.relations.brann.aff) < 2):
 		meet(pl, "brann", "callout", -1)
 		set_aff(pl, "brann", 2, "beaten")

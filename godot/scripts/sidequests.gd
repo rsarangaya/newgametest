@@ -10,6 +10,17 @@ const STALL_YAW := 2.35619
 const HIDEOUT := Vector2(-50.0, 17.0)          # where Pip hides, behind crates by the west wall
 const SMITHY_DOOR := Vector2(6.9, 26.0)
 const LINA_AT := Vector2(4.6, 1.5)
+# M4.7b: the Weeping Well below the church mound, and where its story leaves its marks
+const WELL := Vector2(14.5, -38.0)
+const HANNE_AT := Vector2(16.9, -36.6)
+const MIRA_AT := Vector2(12.4, -36.6)
+const STATUE := Vector2(11.5, -4.8)            # the Hero of Aldwick, east side of the square facing the fountain, clear of the line to the shop door
+const NOTICE := Vector2(-9.9, 11.6)            # in front of the notice board (town.gd _notice_board)
+const DIARY := Vector2(-20.3, 15.9)            # the step of a shut house south-west of the square (town.gd _diary)
+const DIARY_YAW := 0.735                       # that house's front
+const PLAQUE := "To the Hero, who came from beyond the sky and asked for nothing but rice."
+const REEDS := Vector2(16.0, 73.2)             # reeds on the river bank, outside the south wall
+const CHURCH_DOOR := Vector2(32.0, -31.0)
 
 static func stall_at(x: float, z: float) -> Vector3:
 	return STALL + Basis(Vector3.UP, STALL_YAW) * Vector3(x, 0.0, z)
@@ -61,6 +72,41 @@ static var DEFS := {
 		"outcomes": {
 			"confess=tell": {"rel": [["lina", 1, "teased"], ["tomas", 2, "laughed"]],
 				"line": "He told me you know about the dish. Nosy! Well... here's your pay, you snoop."}}},
+	"well": {"title": "The Weeping Well", "giver": "Old Hanne", "giver_npc": "hanne", "rank": "F", "side": true,
+		"desc": "Old Hanne hears a child crying at the old well below the church. Find out who weeps there.",
+		"offer": "Do you hear it? Night after night, a child crying at the old well. Nobody believes an old woman. Will you find out what it is?",
+		"accepted": "Bless you. Ask about. Somebody in this town must remember something.",
+		"objectives": [
+			{"type": "clue", "spots": [NOTICE, DIARY], "area": "the square and the old houses", "mark": NOTICE, "verbs": ["Read the notices", "Read the diary"], "quiet": true,
+				"texts": ["A faded notice: MISSING. Mira, age 12. Last seen by the old well. The rest has run.",
+					"A diary: \"I promised to wait for him at the well.\" A drawing of the statue's funny shoes."]},
+			{"type": "talk", "npc": "priest", "text": "Ask the priest about the well", "mark": CHURCH_DOOR, "says": [
+				"The old well... Thirty winters ago a girl drew water there every evening. Her name was Mira.",
+				"The winter she vanished we searched the river, the woods, the walls. We never found her.",
+				"If something still weeps there, the living should not leave it so."]},
+			{"type": "reach", "at": WELL, "r": 3.6, "label": "the old well", "mark": WELL},
+			{"type": "choice", "key": "fate", "npc": "mira", "text": "Decide what to do for Mira", "mark": WELL,
+				"tell": ["...You can see me?", "He said he would be back by sundown. He made me promise to wait. So I waited.",
+					"It got so cold. I lost my locket looking for him in the reeds."],
+				"prompt": "Is he coming? ...Will you help me?",
+				"options": [{"id": "church", "text": "Let the church lay her to rest", "line": "To sleep...? If it stops being cold, then yes."},
+					{"id": "business", "text": "Finish her business", "line": "You'd find it? It fell in the reeds by the river. I was looking for him there."}]},
+			{"type": "talk", "npc": "priest", "if": "fate=church", "text": "Ask Father Anselm for holy water", "mark": CHURCH_DOOR, "gives": ["holy_water"], "says": [
+				"A child, waiting all these years... Here: holy water. Pour it on the stones and speak kindly.",
+				"May the dawn take her gently."]},
+			{"type": "deliver", "item": "holy_water", "n": 1, "npc": "mira", "if": "fate=church", "text": "Take the holy water to Mira", "mark": WELL,
+				"thanks": "...Oh. It's warm. Tell them I'm not scared any more."},
+			{"type": "clue", "spots": [REEDS], "if": "fate=business", "area": "the reeds by the river", "mark": REEDS, "gives": ["lost_locket"], "verbs": ["Search the reeds"], "quiet": true,
+				"texts": ["A little locket on a faded ribbon, caught among the reeds."]},
+			{"type": "deliver", "item": "lost_locket", "n": 1, "npc": "mira", "if": "fate=business", "text": "Take the locket to Mira", "mark": WELL,
+				"thanks": "My locket! ...He isn't coming, is he? That's all right. I kept my promise. Keep it for me."},
+			{"type": "talk", "npc": "hanne", "text": "Tell Old Hanne", "mark": HANNE_AT}],
+		"reward": {"gold": 0, "xp": 120, "points": 0, "items": []},
+		"outcomes": {
+			"fate=church": {"reward": {"gold": 150}, "rel": [["priest", 2, "grateful"], ["hanne", 2, "rest"]],
+				"line": "The Father saw her to rest? Thank you, child. Tonight I will sleep too."},
+			"fate=business": {"reward": {"items": [["miras_locket", 1]]}, "rel": [["priest", -1, "meddled"], ["hanne", 2, "peace"], ["mira", 1, "peace"]],
+				"line": "At peace, on her own terms. You did right by that little girl. Keep what she gave you."}}},
 }
 
 # who stands where: the talk window's name, height (for framing) and lines by quest state (standee.gd lines_for)
@@ -83,4 +129,19 @@ const PEOPLE := {
 		"done:letter": ["The eighth evening. I haven't forgotten."],
 		"active:letter": ["Yes? I've got steel cooling."],
 		"default": ["Mind the sparks."]}},
+	# "after:<key>=<id>": the choice made and its quest finished
+	"hanne": {"name": "Old Hanne", "title": "Old Hanne", "h": 1.7, "lines": {
+		"after:well.fate=church": ["It is quiet now. The Father's prayers were a kindness."],
+		"after:well.fate=business": ["No more crying. I think she finished what she was waiting for."],
+		"active:well": ["Have you found anything? She cried again last night."],
+		"default": ["Some nights I hear things, down by the well."]}},
+	"priest": {"name": "Father Anselm", "title": "the priest", "h": 1.7, "lines": {
+		"after:well.fate=church": ["Peace to you, friend. The well is quiet, and the church remembers."],
+		"after:well.fate=business": ["The dead belong to the dawn, not to bargains. ...Peace be with you."],
+		"default": ["Peace be with you, traveller."]}},
+	"mira": {"name": "Mira", "title": "Mira", "h": 1.1, "lines": {
+		"active:well": ["I'll wait here. I'm good at waiting."],
+		"default": ["..."]}},
 }
+# the people who are met the first time they speak to you (relations.gd)
+const MEET_ON_TALK := ["hanne", "priest", "mira"]

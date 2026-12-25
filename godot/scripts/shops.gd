@@ -81,7 +81,7 @@ static func stock(shop_id: String) -> Array:
 		return out
 	for id in Gear.all_ids():
 		var d: Dictionary = Gear.info(str(id))
-		if d.get("start", false) or int(d.lv) > int(rule.max_lv) or int(d.rar) > int(rule.max_rar):
+		if d.get("start", false) or d.get("unique", false) or int(d.lv) > int(rule.max_lv) or int(d.rar) > int(rule.max_rar):
 			continue
 		if (d.tags as Array).any(func(t): return (rule.tags as Array).has(t)):
 			out.append(id)

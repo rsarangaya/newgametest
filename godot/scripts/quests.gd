@@ -16,6 +16,7 @@ extends RefCounted
 # the pick stays in `choices` ("<quest>.<key>": option id), also after the quest ends. "if": "<key>=<id>" on an objective: it only counts and
 # shows when that choice was made (else it counts as done). A def's `outcomes` ("<key>=<id>": {"reward" fields, "rel", "line"}) apply on completion.
 # "give": items put in the bag on accept and taken back when the quest ends; "self_done": completes itself (no turn-in talk).
+# M4.7b: "gives": [item] on an objective, handed over when it is met (the Item Box takes what the bag cannot); taken back like "give" items.
 # Progress is always within 0..n of its objective. Messages go through player.system (the HUD's feed).
 # Generated contracts (M4.5a, contracts.gd): the saved state also holds {"contracts": {id: recipe}, "world": {id: recipe}, "serial": n, "refresh_t": seconds of play since
 # the last refresh}; `GEN` is the registry of their defs, rebuilt from those recipes (register) so `has/def` find them like DEFS. "world" entries are never takeable.
@@ -528,10 +529,7 @@ static func accept(pl, id: String) -> String:
 	pl.quests.active[id] = {"progress": p, "track": track_count(pl.quests) < TRACK_MAX}
 	_changed(pl)
 	pl.system("Quest accepted: %s" % title(id))
-	for item in def(id).get("give", []):
-		if pl.inv.add(str(item), 1) > 0:                          # a full bag: the Item Box takes it
-			pl.inv.box_add(str(item), 1)
-		pl.system("Received: %s" % Items.item_name(str(item)))
+	_hand(pl, def(id).get("give", []))
 	check_bag(pl, true)
 	advance(pl)
 	return ""
@@ -557,6 +555,7 @@ static func abandon(pl, id: String) -> bool:
 	for k in ch.keys():
 		if str(k).get_slice(".", 0) == id:
 			ch.erase(k)
+	Relations.sync(pl)                                            # someone who only belongs to the quest (Mira) goes with it
 	_changed(pl)
 	pl.system("Quest abandoned: %s" % title(id))
 	return true
@@ -571,12 +570,34 @@ static func fail(pl, id: String, why := "") -> bool:
 	pl.system("Contract failed: %s%s" % [title(id), (" (%s)" % why) if why != "" else ""])
 	return true
 
-# the quest's "give" items leave the bag and the Item Box
+# hands over quest items: a full bag sends them to the Item Box
+static func _hand(pl, items: Array) -> void:
+	for item in items:
+		if pl.inv.add(str(item), 1) > 0:
+			pl.inv.box_add(str(item), 1)
+		pl.system("Received: %s" % Items.item_name(str(item)))
+
+# the quest's "give" and "gives" items leave the bag and the Item Box
 static func _take_back(pl, id: String) -> void:
-	for item in def(id).get("give", []):
+	var items: Array = (def(id).get("give", []) as Array).duplicate()
+	for o in objectives(id):
+		items.append_array(o.get("gives", []))
+	for item in items:
 		var n: int = pl.inv.count_all(str(item))
 		if n > 0:
 			pl.inv.consume(str(item), n)
+
+# the current step of an active side quest is waiting on this person (a talk or a delivery)
+static func waiting(q: Dictionary, npc: String) -> bool:
+	for id in (q.active as Dictionary).keys():
+		if not is_side(str(id)):
+			continue
+		var i := current(q, str(id))
+		if i >= 0:
+			var o: Dictionary = objectives(str(id))[i]
+			if str(o.type) in ["talk", "deliver"] and str(o.npc) == npc:
+				return true
+	return false
 
 static func track_count(q: Dictionary) -> int:
 	var n := 0
@@ -616,6 +637,8 @@ static func _put(pl, id: String, i: int, v: int, say := true) -> bool:
 			pl.system("Quest updated: %s (%d/%d)" % [title(id), v, goal(o)])
 		elif v > 0:
 			pl.system("Quest updated: %s" % title(id))
+	if v >= goal(o):
+		_hand(pl, o.get("gives", []))
 	if bool(def(id).get("self_done", false)) and ready(pl.quests, id):
 		complete(pl, id)
 	return true
@@ -710,6 +733,8 @@ static func read_clue(pl, id: String, i: int, k: int) -> bool:
 		pl.system("Quest ready: %s" % title(id))
 	else:
 		pl.system("Quest updated: %s (%d/%d)" % [title(id), progress(pl.quests, id, i), goal(o)])
+	if progress(pl.quests, id, i) >= goal(o):
+		_hand(pl, o.get("gives", []))
 	return true
 
 static func on_kill(pl, kind: String) -> void:
@@ -803,6 +828,7 @@ static func complete(pl, id: String) -> Dictionary:
 		Relations.meet(pl, str(r[0]), str(Relations.first_met(str(r[0]))), int(r[1]))
 		Relations.set_aff(pl, str(r[0]), int(r[1]), str(r[2]))
 	pl.quests.done[id] = times_done(pl.quests, id) + 1
+	Relations.sync(pl)
 	var g := int(rw.get("gold", 0))
 	if g > 0:
 		pl.money += g

@@ -43,6 +43,10 @@ func build(level: Node3D) -> void:
 	_homes()
 	_gardens()
 	_lamps_and_trees()
+	_weeping_well()                        # M4.7b: last, so the homes and trees stand where they did before
+	_hero_statue()
+	_diary()
+	_reeds()
 	lv.keep_clear.append(Rect2(-19, -19, 38, 38))
 	lv.blips = [[Vector2(0, -22), Color("f0c419"), "Guild"], [Vector2(World.RUINS.x, World.RUINS.y), Color("a970ff"), "Ruins"],
 		[Vector2(World.CAVE.x, World.CAVE.y), Color("ff8a2a"), "Cave"], [Vector2(0, -134), Color("38d6e0"), "Forest"],
@@ -104,6 +108,10 @@ func _stall(c: Vector3, yaw: float, tone: Color, goods: String) -> void:
 		"cloth":
 			for i in 4:
 				lv.box(_at(c, yaw, Vector3(-1.1 + i * 0.7, 1.12, 0.7)), Vector3(0.5, 0.2, 0.4), CLOTH[(i + 2) % 6], b, false)
+	var mark := Node3D.new()                        # posts and awning have no collider: the plaque's camera steers round this spot (hud.gd)
+	mark.position = c
+	mark.add_to_group("view_block")
+	lv.add_child(mark)
 	_lantern(_at(c, yaw, Vector3(1.5, 2.15, 1.05)))
 	_barrel(_at(c, yaw, Vector3(2.1, 0, -0.4)))
 	_crate(_at(c, yaw, Vector3(-2.0, 0, -0.5)), yaw + 0.3, 0.7)
@@ -145,6 +153,10 @@ func _notice_board(c: Vector3, yaw: float) -> void:
 		var px := -0.8 + (i % 3) * 0.8
 		var py := 1.55 + (i / 3) * 0.6
 		lv.box(_at(c, yaw, Vector3(px, py, 0.09)), Vector3(0.42, 0.5, 0.03), Color("f4ecd8") if i % 2 == 0 else Color("e8d9a8"), b * Basis(Vector3.BACK, 0.08 * (i - 3)), false)
+	# M4.7b: the old missing-person notice, curled and faded, with a child's face drawn on it
+	lv.box(_at(c, yaw, Vector3(0.0, 1.88, 0.12)), Vector3(0.46, 0.62, 0.02), Color("d9c58c"), b * Basis(Vector3.BACK, -0.06), false)
+	lv.box(_at(c, yaw, Vector3(0.0, 2.09, 0.14)), Vector3(0.34, 0.08, 0.01), Color("9a3a30"), b * Basis(Vector3.BACK, -0.06), false, {"outline": false})
+	lv.sphere(_at(c, yaw, Vector3(0.0, 1.88, 0.12)), 0.09, Color("8a6a4a"))
 	var lab := Label3D.new()
 	lab.text = "NOTICES"
 	lab.font_size = 44
@@ -201,6 +213,103 @@ func _hideout() -> void:
 	_crate(Vector3(h.x + 1.4, 0, h.y + 0.35), -0.2, 0.75)
 	_crate(Vector3(h.x + 1.35, 0, h.y - 0.2), 0.8, 0.5)
 	_barrel(Vector3(h.x + 0.2, 0, h.y - 1.4))
+
+# ---------------- the Weeping Well and the hero (M4.7b) ----------------
+
+# an old stone well below the church mound: a ring of merged blocks, dark water, two posts and a little roof over a bucket
+func _weeping_well() -> void:
+	var w := Sides.WELL
+	var c := Vector3(w.x, World.height(w.x, w.y), w.y)
+	var stones := [Color("a8a298"), Color("8f8a80"), Color("b7b0a4")]
+	for k in 10:
+		var a := k * TAU / 10.0
+		var p := c + Vector3(cos(a) * 0.85, 0.0, sin(a) * 0.85)
+		var b := Basis(Vector3.UP, -a)
+		lv.box(p + Vector3(0, 0.36, 0), Vector3(0.34, 0.72, 0.6), stones[k % 3], b, false, lv.STONE_OPTS)
+		lv.box(p + Vector3(0, 0.77, 0), Vector3(0.42, 0.11, 0.64), Color("c2bbae"), b, false, lv.STONE_OPTS)
+	lv.box(c + Vector3(0, 0.52, 0), Vector3(1.4, 0.04, 1.4), Color("10161e"), Basis(Vector3.UP, 0.7), false, {"outline": false})
+	for s in [-1.0, 1.0]:
+		lv.box(c + Vector3(s * 0.9, 1.15, 0), Vector3(0.14, 2.3, 0.14), WOOD2, Basis(), false)
+		lv.box(c + Vector3(0, 2.3, s * 0.34), Vector3(2.3, 0.08, 0.78), Color("7a4a3a"), Basis(Vector3.RIGHT, s * 0.45), false)
+	lv.box(c + Vector3(0, 1.85, 0), Vector3(1.8, 0.12, 0.12), WOOD, Basis(), false)
+	lv.box(c + Vector3(0.15, 1.52, 0), Vector3(0.03, 0.62, 0.03), Color("6a5a40"), Basis(), false, {"outline": false})
+	lv.cyl(c + Vector3(0.15, 1.1, 0), 0.19, 0.15, 0.28, WOOD, false, {}, 8)
+	lv.collider(c, Vector3(2.1, 2.4, 2.1))
+
+# the Hero of Aldwick: a stone figure on a plinth whose feet are carved as sneakers (laces, a pale sole stripe), with a plaque
+func _hero_statue() -> void:
+	var s := Sides.STATUE
+	var yaw := atan2(-s.x, -s.y)                        # facing the fountain (+z forward)
+	var b := Basis(Vector3.UP, yaw)
+	var c := Vector3(s.x, World.height(s.x, s.y), s.y)
+	var stone := Color("c3c0b8")
+	var dark := Color("9a978f")
+	lv.box(_at(c, yaw, Vector3(0, 0.1, 0)), Vector3(1.6, 0.2, 1.6), dark, b, false, lv.STONE_OPTS)
+	lv.box(_at(c, yaw, Vector3(0, 0.65, 0)), Vector3(1.2, 0.9, 1.2), stone, b, false, lv.STONE_OPTS)
+	lv.box(_at(c, yaw, Vector3(0, 1.16, 0)), Vector3(1.4, 0.12, 1.4), CARVED, b, false, lv.STONE_OPTS)
+	lv.box(_at(c, yaw, Vector3(0, 0.7, 0.61)), Vector3(0.82, 0.4, 0.04), Color("a9813c"), b, false, {"outline": false})     # the plaque
+	var lab := Label3D.new()
+	lab.text = "THE HERO\nOF ALDWICK"
+	lab.font_size = 40
+	lab.pixel_size = 0.0021
+	lab.outline_size = 6
+	lab.modulate = Color(1.0, 0.95, 0.75)
+	lab.outline_modulate = Color(0.25, 0.16, 0.05)
+	lab.position = _at(c, yaw, Vector3(0, 0.7, 0.64))
+	lab.basis = b
+	lv.add_child(lab)
+	# the sneakers, on the plinth's top (y 1.22): a thick pale sole with a red stripe, a low toe, and a sloped front with dark crossed laces
+	var shoe := Color("56698a")
+	var sole := Color("f6f2e8")
+	var lace := Color("fdfbf4")
+	var slope := b * Basis(Vector3.RIGHT, 0.62)                                   # the laced face rises from the toe to the ankle, toward the viewer
+	for sx in [-0.26, 0.26]:
+		lv.box(_at(c, yaw, Vector3(sx, 1.31, 0.16)), Vector3(0.38, 0.18, 0.76), sole, b, false, {"outline": false})
+		lv.box(_at(c, yaw, Vector3(sx, 1.31, 0.16)), Vector3(0.4, 0.06, 0.78), Color("c8423c"), b, false, {"outline": false})       # the stripe
+		lv.box(_at(c, yaw, Vector3(sx, 1.47, 0.14)), Vector3(0.34, 0.16, 0.6), shoe, b, false)
+		lv.box(_at(c, yaw, Vector3(sx, 1.45, 0.47)), Vector3(0.34, 0.12, 0.14), sole, b, false, {"outline": false})                # the toe cap
+		lv.box(_at(c, yaw, Vector3(sx, 1.63, 0.0)), Vector3(0.34, 0.26, 0.3), shoe, b, false)                                      # the heel and ankle
+		lv.box(_at(c, yaw, Vector3(sx, 1.62, 0.24)), Vector3(0.24, 0.06, 0.4), Color("22304a"), slope, false, {"outline": false})  # the tongue
+		for k in 3:                                                                                                                # laces
+			for d in [-1.0, 1.0]:
+				lv.box(_at(c, yaw, Vector3(sx, 1.57 + k * 0.075, 0.37 - k * 0.1)), Vector3(0.28, 0.035, 0.035), lace, slope * Basis(Vector3.UP, d * 0.42), false, {"outline": false})
+		for d in [-1.0, 1.0]:                                                                                                      # the bow
+			lv.box(_at(c, yaw, Vector3(sx + d * 0.07, 1.8, 0.14)), Vector3(0.14, 0.05, 0.05), lace, b * Basis(Vector3.BACK, d * 0.55), false, {"outline": false})
+		lv.box(_at(c, yaw, Vector3(sx, 2.0, -0.02)), Vector3(0.22, 0.5, 0.24), stone, b, false)                                 # legs
+	lv.box(_at(c, yaw, Vector3(0, 2.15, -0.02)), Vector3(0.6, 0.2, 0.34), dark, b, false)                                       # belt
+	lv.box(_at(c, yaw, Vector3(0, 2.5, -0.02)), Vector3(0.66, 0.6, 0.38), stone, b, false)                                      # chest
+	lv.box(_at(c, yaw, Vector3(0, 2.25, -0.28)), Vector3(0.82, 1.3, 0.08), dark, b * Basis(Vector3.RIGHT, 0.12), false)         # cape
+	for sx in [-0.43, 0.43]:
+		lv.box(_at(c, yaw, Vector3(sx, 2.38, 0.0)), Vector3(0.17, 0.66, 0.2), stone, b * Basis(Vector3.BACK, sx * 0.3), false)
+	lv.sphere(_at(c, yaw, Vector3(0, 3.02, 0.0)), 0.23, stone)
+	lv.sphere(_at(c, yaw, Vector3(0, 3.09, -0.07)), 0.23, dark)                                                                 # hair
+	lv.box(_at(c, yaw, Vector3(0.58, 1.95, 0.12)), Vector3(0.07, 1.35, 0.05), Color("d8d8e0"), b, false)                       # a sword at his side, point down
+	lv.box(_at(c, yaw, Vector3(0.58, 2.62, 0.12)), Vector3(0.3, 0.07, 0.08), GOLD, b, false)
+	lv.collider(c, Vector3(1.6, 3.4, 1.6), yaw)
+	lv.keep_clear.append(Rect2(c.x - 1.5, c.z - 1.5, 3.0, 3.0))
+
+# the diary on the step of a shut house (DIARY_HOUSE, sidequests.gd)
+func _diary() -> void:
+	var d := Sides.DIARY
+	var y := World.height(d.x, d.y)
+	lv.box(Vector3(d.x, y + 0.06, d.y), Vector3(1.0, 0.12, 0.7), Color("b0a898"), Basis(Vector3.UP, Sides.DIARY_YAW), false, lv.STONE_OPTS)
+	lv.box(Vector3(d.x, y + 0.155, d.y), Vector3(0.3, 0.07, 0.22), Color("7a3a40"), Basis(Vector3.UP, Sides.DIARY_YAW + 0.4), false)
+	lv.box(Vector3(d.x, y + 0.195, d.y), Vector3(0.26, 0.012, 0.18), Color("e8dcc0"), Basis(Vector3.UP, Sides.DIARY_YAW + 0.4), false, {"outline": false})
+	lv.box(Vector3(d.x + 0.06, y + 0.21, d.y + 0.02), Vector3(0.09, 0.02, 0.07), GOLD, Basis(Vector3.UP, Sides.DIARY_YAW + 1.1), false, {"outline": false})
+
+# a clump of reeds on the river bank, where Mira's locket fell
+func _reeds() -> void:
+	var r := Sides.REEDS
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 77
+	for k in 22:
+		var p := Vector2(r.x + rr.randf_range(-1.1, 1.1), r.y + rr.randf_range(-0.9, 0.9))
+		var h := rr.randf_range(0.6, 1.2)
+		var y := World.height(p.x, p.y)
+		var tilt := Basis(Vector3.RIGHT, rr.randf_range(-0.15, 0.15)) * Basis(Vector3.BACK, rr.randf_range(-0.15, 0.15))
+		lv.box(Vector3(p.x, y + h * 0.5, p.y), Vector3(0.05, h, 0.05), Color("6e9a44") if k % 3 else Color("8aae52"), tilt, false, {"outline": false})
+		if k % 3 == 0:
+			lv.box(Vector3(p.x, y + h + 0.08, p.y), Vector3(0.09, 0.22, 0.09), Color("6a4a2a"), tilt, false, {"outline": false})
 
 # ---------------- the church ----------------
 
