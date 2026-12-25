@@ -575,7 +575,7 @@ Acceptance criteria:
 Regression risks: `standee.lines_for` change (every hall and inn person: rank-keyed lines must read the same), the interact key shared by loot/herbs/clues (nearest wins), the smithy's draw count, `Quests.DEFS` iteration elsewhere (board, debug finish/fail, contracts), the quest log layout with a tag.
 Edge cases: inventory full when given the letter (Item Box takes it); the letter sold or dropped (cannot be: no sell, no drop; the debug give item still works); the player kills the rats before taking the quest (they are not there); Pip hit by AoE (not a target); taking `flour` again after abandoning keeps no stale choice.
 
-#### M4.7b The Weeping Well (chain) and the hero's statue
+#### M4.7b The Weeping Well (chain) and the hero's statue: in progress (builder)
 
 Size: Milestone (a 5-step chain, a ghost, a new prop, a unique accessory; about 8 files). Builds on M4.7a.
 Requirements:
@@ -590,6 +590,21 @@ Acceptance criteria:
 4. `wellshots` at 720 and 1080: the well, Mira's appearance (talk window framing, M4.6f asserts), each choice, the statue close-up, the priest's cold line.
 5. churchtest, sidetest, questtest, friendtest, savetest, overlaptest and `--quick` pass; perfprobe in town within noise; scatter counts unchanged.
 Regression risks: church prices for everyone else; the notice board and church area geometry (no player stuck, townsfolk paths avoid the well and statue: `world.gd` blocking grid); Mira's transparency on the web Compatibility renderer.
+Plan (2026-12-25, Opus):
+Steps of `well` (objectives in order, M4.7a engine; branch steps carry `"if": "fate=<id>"`):
+1. clue, 2 spots: the square's notice board (town.gd `_notice_board` at (-9.5, 12.5)) "Missing: Mira, age 12..."; the diary on the step of a shut house (pick a real house door off the square) "...I promised to wait for him at the well... the hero's statue with the funny shoes...".
+2. talk `priest` ("Ask the priest about the well"): his account of the well's history, in the talk window inside the church.
+3. reach the well -> Mira shows (she is present while the current objective is the choice or a branch step, gone after her deliver step and after the quest ends).
+4. choice `fate` (npc `mira`): `church` "Let the church lay her to rest" / `business` "Finish her business".
+5a. (church) talk `priest` -> gives `holy_water` (key item); 6a. deliver `holy_water` to `mira` -> she fades.
+5b. (business) clue, 1 spot in the reeds on the river bank outside the walls (marked) -> gives `lost_locket` (key item); 6b. deliver `lost_locket` to `mira` -> she passes at peace.
+7. talk `hanne` (turn-in). Outcomes: `fate=church` 150 gold, priest Friend, the church discount; `fate=business` `miras_locket` (accessory, e.g. `{"mdef": 1, "mp": 10}`, lv 1, rar 2), priest Rival with the cold line; 120 XP both.
+Engine additions (small, quests.gd): objective key `"gives": [item]` handed over when that objective completes (Item Box if the bag is full); key items used up by deliver as today. Lost on abandon: the quest's key items are taken back (as `love_letter`).
+Priest: inside the church (interior.gd, the `church` meta person). While a `well` objective names `priest` as the current one, E opens the talk window for him (a `PEOPLE.priest` entry, name "Father Anselm"); otherwise the church window as today, its greeting from `PEOPLE.priest.lines` by state (the cold line when `well.fate=business` and done). The talk window must work and frame him inside an interior (the M4.7a talk view was only used outdoors and in the smithy).
+Church discount: `Church.discount(p) -> float` (0.8 when `well` is done with `fate=church`, else 1.0), applied in churchview's heal and respec costs and shown on the price; `Church.heal_cost/respec_cost` keep their numbers (churchtest unchanged).
+Files: `sidequests.gd` (def `well`, PEOPLE hanne, mira, priest), `sidefolk.gd` (Hanne and Mira, Mira's look: small folk model scaled ~0.8, unshaded pale blue, alpha ~0.55, bobbing 10 cm, no outline or a pale one; the crying: a bubble "...hic... hic..." within ~14 m and a soft throttled ZzFX sob while `well` is not done), `town.gd` (the well and the statue: merged meshes, collision, blocking grid), `items.gd` (`holy_water`, `lost_locket`), `gear.gd` (`miras_locket`: never in loot tables or shops; check how loot.gd and shops.gd pick accessories), `quests.gd` (`gives`), `church.gd`/`churchview.gd` (discount, greeting), `interior.gd` (priest routing), `relations.gd` (hanne, priest, mira; `met` on first talk), `sfx.gd` (sob); new `tests/welltest.gd`, `tests/wellshots.gd`; `tools/test.sh` adds welltest to `--all`.
+Placement: the well in a quiet spot near the church mound foot (World.CHURCH (32, -42)), off the roads and the church path; the statue on the square edge or by the church path, plinth ~1.2 m, a hero ~2.2 m built of primitives, sneakers readable at the camera distance (white sole stripe, laces); plaque read by interact (`hud.say_note`). Both must be reachable, block townsfolk paths (blocking grid) and not trap the player; the interact key priority (nearest wins with loot/herbs/clues/people) kept.
+Edge cases: abandoning mid-chain (Mira and the crying back to the start state; holy water or locket taken; re-offered by Hanne); choice made then save/load before step 5; talking to the priest about healing while step 2 is not current (church window as before); a player already at the well before step 3 (reach counts only when current); Mira never targetable, never hit by AoE; the locket equips into acc1/acc2 and survives save/load.
 
 ### M4.8 Class quests
 

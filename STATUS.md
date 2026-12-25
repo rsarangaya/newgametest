@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.7b The Weeping Well: not started.** Next: `/milestone-start M4.7b` (PLANS.md).
+**M4.7b The Weeping Well: in progress (builder).** Plan in PLANS.md M4.7b.
 
 ## Most recent approved milestone
 
