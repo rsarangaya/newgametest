@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.8 Class quests: not started.** Next: `/milestone-start M4.8` (PLANS.md; split by class pairs if too big).
+**M4.8a Class-quest engine, Swordsman and Mage: in progress (builder).** Split into a (engine, Swordsman, Mage), b (Archer, Acolyte), c (Thief, Tamer): PLANS.md "M4.8".
 
 ## Most recent approved milestone
 
