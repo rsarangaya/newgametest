@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.7 Side quests: not started.** Next: `/milestone-start M4.7` (PLANS.md).
+**M4.7a Side-quest engine and two one-offs: in progress (builder).** Then M4.7b The Weeping Well (PLANS.md).
 
 ## Most recent approved milestone
 
