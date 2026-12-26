@@ -612,7 +612,7 @@ Design: DESIGN.md "Class quests". Six chains (one per first class) with a mentor
 
 Split (2026-12-25, Opus): **M4.8a** the class-quest engine (class-gated side quests, per-class trials, perks, mentors) with Swordsman and Mage; **M4.8b** Archer and Acolyte; **M4.8c** Thief and Tamer. Each chain is two side quests from a mentor: part 1 (class level 5) teaches the class, part 2 is the class trial (class level 10, rank E) and ends in the choice. Classes without a chain keep `trial_adv` (the yeti) until their part lands. VERSION stays 8 (optional key `perks`).
 
-#### M4.8a Class-quest engine, Swordsman and Mage
+#### M4.8a Class-quest engine, Swordsman and Mage: done 2026-12-25, approved
 
 Size: Milestone (engine, 2 mentors, 4 quests, 4 monster kinds, 2 unique items, perks; about 15 files). Builds on M4.7a/b (side quests, talk window, `if`/`outcomes`/`gives`, `yield` monsters, quest-state spawns).
 Engine requirements:

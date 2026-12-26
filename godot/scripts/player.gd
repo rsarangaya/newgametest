@@ -119,6 +119,8 @@ var brace_t := 0.0                     # Brace
 var calm_target: Node3D = null         # Calm Beast: who the cast is on
 var quests := Quests.blank()           # the quest log (quests.gd); saved
 var relations := {}                    # the people met (relations.gd: id -> affinity, how met, note); saved
+var perks: Array = []                  # ids from the class quests (classquests.gd PERKS); saved
+var spar_wanted := false               # "Spar" picked in Corwin's talk window (spar.gd)
 var quest_rev := 0                     # counts changes to it (the HUD tracker and the quest window redraw on it)
 var quest_t := 0.0                     # seconds to the next check of the places and the bag
 var eq := Equipment.new()              # what is worn (equipment.gd); saved. refresh_gear() turns it into stats and the models in the hands
@@ -717,6 +719,17 @@ func faith_mult() -> float:
 func skill_tame() -> float:
 	return Skills.bonus(skills, "taming") + node_mod("tame")
 
+# what a blocked blow costs in HP (Notched Stance, a class quest perk: 20% less)
+func blocked_damage(dmg: float) -> float:
+	return round(dmg * 0.2 * (0.8 if perks.has("notched_stance") else 1.0))
+
+# the magic tier an art is cast at: Sealbound lifts Fire Bolt and Ice Lance to tier 2 (the debug override still wins)
+func art_tier(id: String, a: Dictionary) -> int:
+	var t := Magic.tier_of(a, tier_override)
+	if tier_override == 0 and t == 1 and perks.has("sealbound") and id in ["fire_bolt", "ice_lance"]:
+		return 2
+	return t
+
 func block_mult() -> float:
 	return maxf(1.0 - Skills.bonus(skills, "defence") + node_mod("block_cost"), 0.1)
 
@@ -803,6 +816,7 @@ func refresh_gear() -> void:
 	stats.gear_mdef = float(t.mdef)
 	stats.gear_hp = float(t.hp)
 	stats.gear_mp = float(t.mp)
+	stats.gear_int = float(t.get("int", 0.0))
 	stats.gear_crit = float(t.crit)
 	var m: Array = eq.models()
 	weapon_model = str(m[0])
@@ -952,7 +966,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 			return
 		_pay_sp(dmg * 1.5 * stats.block_cost() * block_mult())
 		skill_grow("block")
-		dmg = round(dmg * 0.2)
+		dmg = blocked_damage(dmg)
 		_snd("block")
 		shake = maxf(shake, 0.25)
 		hitstop(0.04)
@@ -1307,7 +1321,7 @@ func _use_art(slot: int) -> void:
 	if id == "tame":
 		atk_target = tame_target                 # the locked one first (Tamer.check), not the lock-on-only rule above
 	FX.popup(get_parent(), global_position + Vector3.UP * 2.3, a.name, Color(1.0, 0.85, 0.45), 1.0)
-	var tier := Magic.tier_of(a, tier_override)
+	var tier := art_tier(id, a)
 	if tier > 0:                                 # magic: the tier sets the circles, the cast time and the chant
 		_begin_cast(id, tier, mp_need)
 		return

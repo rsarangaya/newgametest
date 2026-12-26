@@ -15,6 +15,7 @@ const Bully := preload("res://scripts/bully.gd")
 const Church := preload("res://scripts/church.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Sides := preload("res://scripts/sidequests.gd")
+const Critters := preload("res://scripts/critters.gd")
 const TalkView := preload("res://scripts/talkview.gd")
 const World := preload("res://scripts/world.gd")
 const Hall := preload("res://scripts/hall.gd")
@@ -406,6 +407,13 @@ func _guild_hall(r: Dictionary, W: float, H: float, D: float) -> void:
 	hud.modal = guild
 	r.people.append(guild.onlookers[0])                        # Garrick: talkable once you have met him (veteran.gd)
 	Hall.build(self, r)
+	# Magister Orla, the archivist (M4.8a), by her shelf in the front left corner past the weapon rack, well clear of Garrick and the desk
+	_shelf(r, Vector3(-hw + 1.6, 0, -hd + 0.3), 0.0, 2.0, ["cloth_red", "cloth_blue", "wood_dark", "cloth_red", "gold"])
+	for k in 3:
+		_box(n, Vector3(-hw + 0.45, 0.05 + 0.09 * k, -hd + 0.85), Vector3(0.34, 0.08, 0.26), Basis(Vector3.UP, 0.5 * k), _mat(["cloth_blue", "cloth_red", "wood_dark"][k]), null)
+	var orla := _person(r, "folk_weaver", Vector3(-hw + 1.6, 0, -hd + 1.3), Vector3(-1.0, 0, -1.0), "", "Magister Orla", [])
+	orla.set_meta("mentor", "orla")
+	r["orla"] = orla
 
 # lines by guild rank (M4.4a): F teases the novice, E respects the apprentice, `default` is for everyone else (and the unregistered)
 func _ranked(default: Array, f: Array, e: Array) -> Dictionary:
@@ -492,6 +500,12 @@ func _inn(r: Dictionary, W: float, H: float, D: float) -> void:
 	_person(r, "folk_labourer", Vector3(hw - 2.3, 0, -hd + 2.0), Vector3(0, 0, -hd + 1.4), "", Bully.NAME, Bully.LINES, true, 0.93 * Bully.SIZE)
 	r.people[-1].set_meta("bully", true)
 	r["bully"] = r.people[-1]
+	# Corwin, the old swordsman (M4.8a): in the front left corner, off the barmaid's round and clear of the tables; E opens his talk window
+	var corwin := _person(r, "folk_farmer", Vector3(-hw + 1.7, 0, -hd + 1.7), Vector3(0, 0, -hd + 1.9), "", "Corwin", [], true, 0.93)
+	corwin.set_meta("mentor", "corwin")
+	r["corwin"] = corwin
+	Critters.grey_hair(corwin)
+	Critters.scabbard(corwin)
 	_person(r, "folk_baker", Vector3(1.4, 0, hd - 2.0), Vector3(-1.0, 0, hd - 1.0), "Dance", "the dancer", ["La la la~ The fire's warm and the stew's hot!"])
 	_walker(r, "folk_weaver", [Vector3(hw - 3.0, 0, 1.8), Vector3(-2.6, 0, -1.6), Vector3(-0.2, 0, 0.3), Vector3(-2.6, 0, 2.8)], "the barmaid",
 		["Coming through!", "Rooms upstairs are for paying guests, love."])
@@ -702,7 +716,7 @@ func _process(dt: float) -> void:
 		return
 	t += dt
 	if inside == "":
-		if main.bully_node.state != "":                               # no door while Brann's brawl runs (bully.gd)
+		if main.brawling():                                           # no door while a fight in the street runs
 			return
 		for b in buildings:                                           # at a front door
 			var d: Vector3 = b.door_out
@@ -774,6 +788,9 @@ func _talk(s: Node3D) -> void:
 	var to: Vector3 = s.global_position - player.global_position
 	player.yaw = atan2(-to.x, -to.z)
 	player.play.talks += 1
+	if s.has_meta("mentor"):
+		hud.open_talk(str(s.get_meta("mentor")), s)                # M4.8a: the class quests' people
+		return
 	if s.has_meta("side") and (Quests.is_active(player.quests, "letter") or Quests.times_done(player.quests, "letter") > 0):
 		hud.open_talk(str(s.get_meta("side")), s)                  # M4.7a: the talk window while his letter is in play
 		return
@@ -833,7 +850,7 @@ func _keep(c: Node) -> bool:
 	return c == player or c == main.rig_node or c == main.cam_node or c == self
 
 func enter(id: String) -> void:
-	if busy or inside != "" or main.bully_node.state != "":
+	if busy or inside != "" or main.brawling():
 		return
 	busy = true
 	_snd("door", -4.0)

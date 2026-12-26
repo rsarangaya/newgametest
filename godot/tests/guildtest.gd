@@ -404,7 +404,7 @@ func _run() -> void:
 	p.guild["rank"] = "D"
 	g.talk()
 	await wait(0.3)
-	check("first pass the class trial" in guild_text(g), "level and rank met, trial not done: the receptionist names the trial")
+	check("first pass your class trial: Corwin" in guild_text(g), "level and rank met, trial not done: the receptionist names the trial's mentor")
 	await click("Class upgrade")
 	check(find_button("Become Knight") == null and (g.box.find_child("req_rank", true, false) as Label).text.begins_with("[x]") and (g.box.find_child("req_trial", true, false) as Label).text.begins_with("[ ]"), "rank D, no trial: still no Become button, rank ticked")
 	p.quests.done["trial_adv"] = 1

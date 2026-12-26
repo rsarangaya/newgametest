@@ -40,6 +40,10 @@ const TABLES := {
 	"bandit": [["rusty_blade", 0.35, 1, 1], ["club_scrap", 0.30, 1, 1], ["jerky", 0.30, 1, 1], ["stone", 0.30, 1, 1], ["potion_hp", 0.18, 1, 1]],   # the wanted camps and culprits (M4.5b)
 	"red_jory": [], "hal_ferry": [], "cob_ferry": [],               # leaders yield and are led off: they drop nothing (the bounty pays)
 	"bully": [],                                                    # Brann yields and never dies: he drops nothing (monster.gd _yield)
+	# the class quests (M4.8a): Corwin and the grimoire yield; the warlord and the possessed things drop a little
+	"corwin": [], "grimoire": [],
+	"goblin_warlord": [["goblin_ear", 1.0, 2, 3], ["rusty_blade", 0.6, 1, 1], ["stone", 1.0, 1, 2], ["potion_hp", 0.8, 1, 2], ["potion_mp", 0.4, 1, 1]],
+	"possessed": [["stone", 0.10, 1, 1], ["potion_mp", 0.08, 1, 1]],
 }
 
 # gear: kind -> [chance of a piece, the kinds of gear it may be (gear.gd tags; none = anything)]. A piece is matched to the monster's
@@ -54,6 +58,7 @@ const GEAR := {
 	"skeleton": [0.06, ["heavy", "medium", "mace", "shield", "sword"]],
 	"bat": [0.04, ["accessory", "cloak", "wand"]],
 	"yeti": [0.7, []],
+	"goblin_warlord": [0.6, ["weapon"]],
 }
 const GEAR_WEIGHT := [1.0, 0.6, 0.25, 0.06]                     # a common piece is likelier than an epic one
 const GEAR_WEIGHT_BIG := [0.2, 1.0, 1.2, 0.5]                   # ... except from the yeti

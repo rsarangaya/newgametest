@@ -110,7 +110,7 @@ static var DEFS := {
 }
 
 # who stands where: the talk window's name, height (for framing) and lines by quest state (standee.gd lines_for)
-const PEOPLE := {
+static var PEOPLE := {                                  # a var: quests.gd adds the class quests' people (classquests.gd)
 	"marta": {"name": "Marta", "title": "Marta", "h": 1.7, "lines": {
 		"flour.kobold=chase": ["No more missing flour. The town feels safer with you about."],
 		"flour.kobold=feed": ["Pip! Careful with that sack. ...He's a good helper, I'll admit it."],
@@ -144,4 +144,4 @@ const PEOPLE := {
 		"default": ["..."]}},
 }
 # the people who are met the first time they speak to you (relations.gd)
-const MEET_ON_TALK := ["hanne", "priest", "mira"]
+static var MEET_ON_TALK := ["hanne", "priest", "mira"]

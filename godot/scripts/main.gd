@@ -34,6 +34,8 @@ const Farm := preload("res://scripts/farm.gd")
 const SideFolk := preload("res://scripts/sidefolk.gd")
 const Examiner := preload("res://scripts/examiner.gd")
 const Bully := preload("res://scripts/bully.gd")
+const ClassFolk := preload("res://scripts/classfolk.gd")
+const Spar := preload("res://scripts/spar.gd")
 const Escort := preload("res://scripts/escort.gd")
 const Clues := preload("res://scripts/clues.gd")
 
@@ -158,6 +160,16 @@ func _ready() -> void:
 	add_child(sidefolk)
 	loot.also.append(sidefolk)
 	side_node = sidefolk
+	class_node = ClassFolk.new()                    # the class quests' monsters and props (M4.8a)
+	class_node.player = player
+	class_node.hud = hud
+	class_node.loot = loot
+	add_child(class_node)
+	loot.also.append(class_node)
+	spar_node = Spar.new()                          # Corwin's spar
+	spar_node.player = player
+	spar_node.hud = hud
+	add_child(spar_node)
 	bully_node = Bully.new()                        # made before the interior, which asks it about Brann (M4.4b)
 	bully_node.player = player
 	bully_node.hud = hud
@@ -170,6 +182,7 @@ func _ready() -> void:
 	interior_node.setup(self)
 	guild_node = interior_node.guild
 	bully_node.interior = interior_node
+	spar_node.interior = interior_node
 	Settings.apply_graphics(self)
 	_debug_at.call_deferred()
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("bench=1"):
@@ -211,7 +224,7 @@ func _room_at(p: Vector3) -> bool:
 # puts the player at (at.x, at.z) on the floor (at.y is the height to look from), or on the nearest free spot round it. A building is left first.
 # Returns "" or why not.
 func debug_teleport(at: Vector3) -> String:
-	if interior_node.busy or bully_node.state != "" or player.dead_t >= 0.0:
+	if interior_node.busy or brawling() or player.dead_t >= 0.0:
 		return "Not now."
 	if interior_node.inside != "":
 		interior_node._close_room()
@@ -453,6 +466,12 @@ var clues_node: Node3D                              # clues.gd (M4.5b)
 var foe_mobs := {}                                  # quest id -> the monsters made for it: a wanted camp's, and an investigation's culprits (M4.5b)
 var foe_wait := false                               # a spawn is due but a building is shown: it waits for the street
 var bully_node: Node                                # bully.gd: Brann the Boulder's challenge and brawl (M4.4b)
+var class_node: Node3D                              # classfolk.gd (M4.8a)
+var spar_node: Node                                 # spar.gd: Corwin's spar (M4.8a)
+
+# a fight in the street that shuts the doors (Brann's brawl, Corwin's spar)
+func brawling() -> bool:
+	return bully_node.state != "" or spar_node.state != ""
 var den_open := false                               # the den's camps have been filled (goblin scouts done)
 var cave_rev := -1                                  # player.quest_rev when the cave's gate was last set
 var ambusher: CharacterBody3D                       # the tutorial's slime (M4.6d), only while it is after you

@@ -20,6 +20,7 @@ var gear_matk := 0.0                  # the rest of what gear adds (monsters wea
 var gear_mdef := 0.0
 var gear_hp := 0.0
 var gear_mp := 0.0
+var gear_int := 0.0                   # + INT from gear (the Talking grimoire)
 var gear_crit := 0.0
 var weapon_kind := ""                 # "sword", "bow"... checked against the class's proficiencies
 var armor := 0.0
@@ -67,7 +68,8 @@ func has_passive(id: String) -> bool:
 func _mastery() -> float: return 1.1 if has_passive("mastery") else 1.0
 
 func max_hp() -> float: return (60.0 + base.VIT * 12.0 + level * 8.0) * _mult("hp") * _mastery() + gear_hp
-func max_mp() -> float: return (20.0 + base.INT * 8.0 + base.MND * 3.0) * _mult("mp") + gear_mp
+func intel() -> float: return float(base.INT) + gear_int
+func max_mp() -> float: return (20.0 + intel() * 8.0 + base.MND * 3.0) * _mult("mp") + gear_mp
 func max_sp() -> float: return (80.0 + base.AGI * 4.0) * _mult("sp")
 func patk() -> float:
 	var a: float = (4.0 + base.STR * 2.2 + weapon_atk + level) * atk_buff
@@ -77,7 +79,7 @@ func patk() -> float:
 	if has_passive("battle_spirit") and max_hp() > 0.0:          # Swordsman line: up to +30% as HP falls
 		a *= 1.0 + 0.3 * (1.0 - clampf(hp / max_hp(), 0.0, 1.0))
 	return a
-func matk() -> float: return (4.0 + base.INT * 2.4 + gear_matk + level) * (1.15 if has_passive("spell_mastery") else 1.0) * _mastery()
+func matk() -> float: return (4.0 + intel() * 2.4 + gear_matk + level) * (1.15 if has_passive("spell_mastery") else 1.0) * _mastery()
 func pdef() -> float: return (base.VIT * 1.2 + armor) * def_buff * brace_buff
 func mdef() -> float: return base.MND * 1.4 + gear_mdef
 func crit() -> float:

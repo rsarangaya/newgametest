@@ -553,7 +553,7 @@ func the_hall() -> void:
 	check(clips.count("Idle_Talking") == 2 and clips.has("Consume") and clips.count("Idle") == 2, "the clips %s" % [clips])
 	var seated: int = r.people.filter(func(s): return s.loop_clip == "Sitting_Talking").size()
 	var total: int = r.people.filter(func(s): return not g.onlookers.has(s)).size() + 1 + g.onlookers.size()
-	check(total <= 11 and seated == 3, "%d characters in the hall (%d seated)" % [total, seated])
+	check(total <= 12 and seated == 3, "%d characters in the hall (%d seated)" % [total, seated])
 	# nobody on the door, desk, board spot or crystal
 	var keep_out := {"door": r.node.to_global(r.exit), "entry": r.node.to_global(r.entry), "desk": g.desk_spot, "board": g.board_spot, "crystal": g.crystal.global_position}
 	var close: Array = []

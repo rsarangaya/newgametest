@@ -11,6 +11,7 @@ extends Node3D
 
 const Classes := preload("res://scripts/classes.gd")
 const Skills := preload("res://scripts/skills.gd")
+const ClassQ := preload("res://scripts/classquests.gd")
 const GRADE_COL := {"S": Color(1.0, 0.8, 0.25), "A": Color(0.95, 0.45, 1.0), "B": Color(0.4, 0.7, 1.0), "C": Color(0.4, 0.95, 0.6),
 	"D": Color(0.75, 0.8, 0.85), "E": Color(0.6, 0.6, 0.66), "F": Color(0.8, 0.42, 0.42)}
 const LINES := {
@@ -464,6 +465,10 @@ func _buttons(list: Array) -> void:
 		btn.pressed.connect(b[1])
 		btn.pressed.connect(func(): _snd("ui_back" if b.size() > 2 else "ui_confirm", -6.0))
 		row.add_child(btn)
+		# a little spare width: at 1080 the text shapes a pixel wider than measured, and a Button drops the last letter
+		var pad := btn.get_theme_stylebox("normal").get_minimum_size().x
+		var wide := btn.get_theme_font("font").get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, btn.get_theme_font_size("font_size")).x
+		btn.custom_minimum_size.x = ceilf(wide + pad) + 8.0
 
 func _show() -> void:
 	open = true
@@ -567,7 +572,10 @@ func _turn_in() -> String:
 		if up != "":
 			reveal += " Congratulations: you are now rank %s, %s! The guild is proud of you." % [up, RANKS.get(up, "")]
 			if up == "D":
-				reveal += " A rank D adventurer may now ask for the class trial on the board. Pass it, and a higher class is yours."
+				var line: Array = Classes.lineage(player.stats.cls)                  # a class with a mentor hears about them
+				var mentor := str(ClassQ.MENTORS.get(str(line[0]) if not line.is_empty() else "", ""))
+				reveal += (" A rank D adventurer may now ask for the class trial: %s sets yours. Pass it, and a higher class is yours." % mentor) if mentor != "" \
+					else " A rank D adventurer may now ask for the class trial on the board. Pass it, and a higher class is yours."
 	return "Well done, %s! %s: job done. Your reward is paid, and the guild notes the points on your card.%s%s" % [
 		player.guild.name, " and ".join(paid), reveal, (" But: " + why) if why != "" else ""]
 
@@ -755,6 +763,11 @@ func _titles_line(gd: Dictionary) -> String:
 	var t = gd.get("titles", [])
 	return "\nTitles:  " + ", ".join(PackedStringArray(t)) if t is Array and not (t as Array).is_empty() else ""
 
+# "\nPerks:  Notched Stance" (class quests), else nothing
+func _perks_line() -> String:
+	var names: Array = player.perks.map(func(id): return ClassQ.PERKS[id].name)
+	return "\nPerks:  " + ", ".join(PackedStringArray(names)) if not names.is_empty() else ""
+
 func _card(say: String) -> void:
 	_clear()
 	_title("Receptionist")
@@ -792,7 +805,7 @@ func _card(say: String) -> void:
 	var line_text := "" if line.is_empty() else "\nLine:  " + " > ".join(line)     # an Adventurer has no class line
 	var body := _text("Name:  %s\nClass:  %s%s\nRank:  %s  %s\nLevel:  %d\nGuild points:  %d\nMonsters defeated:  %d\nRegistered:  %s" % [
 		gd.get("name", ""), cls_text, line_text, gd.rank, RANKS.get(gd.rank, ""), st.level,
-		int(gd.get("points", 0)), int(player.play.kills), gd.get("registered", "")] + _titles_line(gd), 18, v)
+		int(gd.get("points", 0)), int(player.play.kills), gd.get("registered", "")] + _titles_line(gd) + _perks_line(), 18, v)
 	body.custom_minimum_size = Vector2(440, 0)
 	var more: Array = []
 	if st.cls == "wanderer":

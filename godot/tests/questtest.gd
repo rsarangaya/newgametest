@@ -621,12 +621,12 @@ func part_trial() -> void:
 		check(Quests.can_accept(p.quests, "trial_adv", "D", 0, {"class_level": 15, "tier": t}) != "" and not Quests.board(p.quests, "D", 0, {"class_level": 15, "tier": t}).has("trial_adv"), "tier %d class: refused and hidden" % t)
 	check(Quests.can_accept(p.quests, "trial_adv", "D") == "" and Quests.can_accept(p.quests, "trial_adv", "D", 0) == "", "(no context given: the class rules are not checked)")
 	check(Quests.can_accept(p.quests, "trial_adv", "") != "" and Quests.can_accept(p.quests, "herbs", "F", 0, {"class_level": 1, "tier": 0}) == "", "unregistered refused; other quests ignore the class context")
-	# a real player: accept, the yeti, the turn-in
-	p.stats.set_class("swordsman")
-	p.stats.class_levels.swordsman.lv = 14
+	# a real player: accept, the yeti, the turn-in (an Archer: no trial chain of its own yet, so the board's trial is its)
+	p.stats.set_class("archer")
+	p.stats.class_levels.archer.lv = 14
 	p.guild["rank"] = "D"
 	check(Quests.accept(p, "trial_adv") == "The trial needs class level 15." and not Quests.is_active(p.quests, "trial_adv"), "accept at class level 14 is refused")
-	p.stats.class_levels.swordsman.lv = 15
+	p.stats.class_levels.archer.lv = 15
 	p.guild["rank"] = "E"
 	check(Quests.accept(p, "trial_adv") == "The trial is for rank D adventurers.", "accept at rank E is refused")
 	p.guild["rank"] = "D"
@@ -635,12 +635,12 @@ func part_trial() -> void:
 	check(prog("trial_adv") == [0], "other kills do not count")
 	kills("yeti", 1)
 	check(Quests.ready(p.quests, "trial_adv"), "the yeti defeated: ready")
-	var up0: String = Classes.unmet_requirement("swordsman", 15, "D", p.quests)
+	var up0: String = Classes.unmet_requirement("archer", 15, "D", p.quests)
 	check(up0 != "", "before the turn-in the upgrade is still closed (%s)" % up0)
 	p.sys_queue.clear()
 	var pt0 := pts()
 	check(bool(Quests.complete(p, "trial_adv").ok) and pts() == pt0 + 30 and p.guild.rank == "D" and p.money == 300, "turned in: +30 points, 300 G, rank unchanged")
-	check(Classes.unmet_requirement("swordsman", 15, "D", p.quests) == "", "...and the upgrade requirements are all met")
+	check(Classes.unmet_requirement("archer", 15, "D", p.quests) == "", "...and the upgrade requirements are all met")
 	check(Quests.can_accept(p.quests, "trial_adv", "D", 0, ok) == "You have done that one.", "the trial cannot be taken twice")
 	p.stats.set_class("wanderer")
 

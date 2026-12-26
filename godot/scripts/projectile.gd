@@ -8,11 +8,13 @@ extends Node3D
 
 const FX := preload("res://scripts/fx.gd")
 const SFX := preload("res://scripts/spellfx.gd")
+const Stats := preload("res://scripts/stats.gd")
 const COLORS := {"fire": Color(1.0, 0.45, 0.12), "ice": Color(0.55, 0.85, 1.0), "ki": Color(0.75, 0.55, 1.0), "arcane": Color(0.65, 0.6, 1.0), "arrow": Color(1.0, 0.95, 0.85)}
 const ARROW := preload("res://assets/weapons/arrow.glb")
 const ARROW_LEN := 1.5                                 # the arrow model is stretched this much along its shaft: it spans a drawn bow
 
 var caster: Node3D
+var foe: Node3D                                         # a monster's bolt: it hits only this (the player or the partner)
 var target: Node3D
 var kind := "fire"
 var vel := Vector3.ZERO
@@ -180,6 +182,8 @@ func _physics_process(dt: float) -> void:
 
 # hit the first monster within reach of the step from here to `next` (fast arrows cover most of a metre a frame)
 func _touch(next: Vector3) -> bool:
+	if foe != null:
+		return _touch_foe(next)
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if not m.alive() or struck.has(m):
 			continue
@@ -199,6 +203,24 @@ func _touch(next: Vector3) -> bool:
 			_burst()
 			return true
 	return false
+
+# the thrower's roll against the one it was thrown at; block, parry and dodge are the player's own (take_hit)
+func _touch_foe(next: Vector3) -> bool:
+	if not is_instance_valid(foe) or not foe.is_alive() or not is_instance_valid(caster):
+		return false
+	var c: Vector3 = foe.global_position + Vector3.UP * 0.9
+	var p := Geometry3D.get_closest_point_to_segment(c, global_position, next)
+	if c.distance_to(p) > 0.7:
+		return false
+	var r: Array = Stats.roll(caster.stats, foe.stats, mult, "arcane")
+	if foe.has_method("on_attacked"):                    # the partner
+		foe.take_hit(r[0], r[1], global_position, "arcane", push)
+		foe.on_attacked(caster)
+	else:
+		foe.take_hit(r[0], r[1], global_position, caster)
+	global_position = p
+	_burst()
+	return true
 
 func _burst() -> void:
 	var host := get_parent()

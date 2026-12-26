@@ -26,6 +26,7 @@ const Gear := preload("res://scripts/gear.gd")
 const Inventory := preload("res://scripts/inventory.gd")
 const Contracts := preload("res://scripts/contracts.gd")
 const Sides := preload("res://scripts/sidequests.gd")
+const ClassQ := preload("res://scripts/classquests.gd")
 const Relations := preload("res://scripts/relations.gd")
 const FOOD := ["jerky", "healing_herb", "potion_hp", "potion_mp"]     # what "need": "food" takes, the first you have
 const RANKS := ["F", "E", "D", "C", "B", "A", "S"]
@@ -114,6 +115,9 @@ static var DEFS := {                                # a var, not a const, so a t
 }
 static func _static_init() -> void:
 	DEFS.merge(Sides.DEFS)
+	DEFS.merge(ClassQ.DEFS)
+	Sides.PEOPLE.merge(ClassQ.PEOPLE)
+	Sides.MEET_ON_TALK.append_array(ClassQ.MEET_ON_TALK)
 
 static var GEN := {}                                # the generated contracts' defs (id -> def), from the recipes in the player's quests
 static var live := {}                               # quest id -> {"line": an extra tracker line, "mark": where the map points now} (escort.gd: the client's HP, the destination)
@@ -163,6 +167,8 @@ static func obj_text(o: Dictionary) -> String:
 			return "Escort %s to %s" % [str(o.get("name", "the client")), str(o.get("dest", "the marked place"))]
 		"choice":
 			return str(o.get("text", "Make your choice"))
+		"spar":
+			return str(o.get("text", "Win the spar"))
 		"collect":
 			return "Collect %s" % _plural(Items.item_name(str(o.item)), goal(o))
 		"talk":
@@ -350,9 +356,15 @@ static func can_accept(q: Dictionary, id: String, rank = null, points = null, ct
 		var first := str(def(id).get("prereq", ""))
 		if first != "" and times_done(q, first) <= 0:
 			return "You are not ready for that one yet."
+		if ctx != null and def(id).has("cls") and str(ctx.get("cls", "")) != str(def(id).cls):
+			return "That is for a %s." % str(load("res://scripts/classes.gd").info(str(def(id).cls)).get("name", def(id).cls))
+		if ctx != null and def(id).has("min_class_level") and int(ctx.get("line_level", ctx.get("class_level", 0))) < int(def(id).min_class_level):
+			return "Come back at class level %d." % int(def(id).min_class_level)
 		if rank != null and def(id).has("min_rank") and rank_n(str(rank)) < rank_n(str(def(id).min_rank)):
 			return "That is for rank %s adventurers." % def(id).min_rank
 		return ""
+	if id == "trial_adv" and ctx != null and ClassQ.trial_of(str(ctx.get("cls", ""))) != "":
+		return "Your mentor sets your trial."
 	if id != "herbs" and forced_job(q):
 		return FORCED_WHY
 	var who := "The trial" if bool(def(id).get("trial", false)) else "That job"
@@ -380,8 +392,14 @@ static func can_accept(q: Dictionary, id: String, rank = null, points = null, ct
 	return ""
 
 # the player facts the class rules of a quest need
+# "cls": the first class of your line (a Knight is still a Swordsman); "line_level": your highest class level along it
 static func player_ctx(pl) -> Dictionary:
-	return {"class_level": pl.stats.class_level(), "tier": int(pl.stats.info().get("tier", 0))}
+	var line: Array = load("res://scripts/classes.gd").lineage(str(pl.stats.cls))
+	var top: int = pl.stats.class_level()
+	for c in line:
+		top = maxi(top, int(pl.stats.class_levels.get(c, {}).get("lv", 0)))
+	return {"class_level": pl.stats.class_level(), "tier": int(pl.stats.info().get("tier", 0)),
+		"cls": str(line[0]) if not line.is_empty() else str(pl.stats.cls), "line_level": top}
 
 # what the guild board offers a player of this rank: quests of his rank and one above, whose prerequisite is done, that are not taken
 # (and, unless repeatable, not finished). Empty when not registered ("").
@@ -421,6 +439,8 @@ static func _list_entry(q: Dictionary, id: String, rank: String, points, ctx) ->
 		return {}
 	if is_active(q, id):
 		return {"id": id, "state": "yours", "why": ""}
+	if id == "trial_adv" and ctx != null and ClassQ.trial_of(str(ctx.get("cls", ""))) != "":
+		return {}                                                  # that class has a trial of its own
 	var forced := forced_job(q)
 	if forced and id != "herbs":
 		var gone := times_done(q, id) > 0 and not bool(d.get("repeatable", false))
@@ -716,6 +736,13 @@ static func tutorial_step(q: Dictionary) -> String:
 	return ""
 
 # reads clue spot k of objective i once (sets its bit); true when it was new. Says so in the feed.
+# a spar won (spar.gd): the current spar step of a quest of that person is done
+static func spar_won(pl, npc: String) -> void:
+	for id in pl.quests.active.keys():
+		var i := current(pl.quests, str(id))
+		if i >= 0 and str(objectives(str(id))[i].type) == "spar" and str(objectives(str(id))[i].npc) == npc:
+			_put(pl, str(id), i, 1)
+
 static func read_clue(pl, id: String, i: int, k: int) -> bool:
 	if not is_active(pl.quests, id) or i >= objectives(id).size():
 		return false
@@ -843,6 +870,19 @@ static func complete(pl, id: String) -> Dictionary:
 	if up != "" and rank_n(up) > rank_n(str(pl.guild.get("rank", ""))):
 		pl.guild["rank"] = up
 		pl.system("Rank up: %s" % up)
+	var perk := str(out.get("perk", ""))
+	if ClassQ.PERKS.has(perk) and not pl.perks.has(perk):
+		pl.perks.append(perk)
+		pl.system("Perk gained: %s. %s" % [ClassQ.PERKS[perk].name, ClassQ.PERKS[perk].text])
+	var honour := str(out.get("title", ""))
+	if honour != "":
+		var t = pl.guild.get("titles", [])
+		if not (t is Array):
+			t = []
+		if not (t as Array).has(honour):
+			(t as Array).append(honour)
+			pl.system("Title earned: %s" % honour)
+		pl.guild["titles"] = t
 	_changed(pl)
 	pl.system("Quest complete: %s  (%s)" % [title(id), reward_text(id, pts, pl.quests)])
 	if int(rw.get("xp", 0)) > 0:

@@ -966,8 +966,11 @@ func e2e() -> void:
 	await tap(KEY_E)
 	await wait(0.4)
 	var blocked: String = Classes.unmet_requirement("swordsman", 15, "D", p.quests)
-	check(blocked == "First pass the class trial on the board.", "rank D, class level 15: the upgrade still needs the trial (%s)" % blocked)
+	check(blocked == "First pass your class trial: Corwin at The Sleeping Slime.", "rank D, class level 15: the upgrade still needs the trial (%s)" % blocked)
 	await tap(KEY_ESCAPE)
+	p.stats.set_class("archer")                                   # the board's trial is for classes without a mentor's chain
+	p.stats.class_levels["archer"].lv = 15
+	p.quest_rev += 1
 	await put(g.board_spot, g.qb_pos)
 	await tap(KEY_E)
 	await wait(0.4)

@@ -11,6 +11,7 @@ const Tamer := preload("res://scripts/tamer.gd")
 const Stats := preload("res://scripts/stats.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Relations := preload("res://scripts/relations.gd")
+const ClassQ := preload("res://scripts/classquests.gd")
 const Cheats := preload("res://scripts/cheats.gd")
 const Skills := preload("res://scripts/skills.gd")
 
@@ -44,6 +45,7 @@ static func save(player) -> bool:
 		"bag": player.inv.to_dict(), "quick": player.quick, "equip": player.eq.to_dict(),
 		"partner": player.partner_snapshot(), "quests": player.quests,
 		"cheat": player.cheat, "cheat_used": player.cheat_used, "relations": player.relations,
+		"perks": player.perks,
 		"skills": player.skills, "skill_nodes": player.skill_nodes, "skill_pts": player.skill_pts,
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
@@ -123,6 +125,7 @@ static func load_into(player) -> bool:
 		player.guild["points"] = 0                                    # the guild points came with the quests: an older card has none
 	player.quests = Quests.sanitize(d.get("quests", null))             # an older save has no quests
 	player.relations = Relations.sanitize(d.relations) if d.has("relations") else Relations.derive(player.guild)
+	player.perks = ClassQ.clean_perks(d.get("perks", []))           # an older save has none
 	player.quest_rev += 1
 	var p: Array = d.get("pos", [])
 	if p.size() == 3:
@@ -334,6 +337,8 @@ static func _check(d: Dictionary, ver: int) -> String:
 		return "quests"
 	if d.has("relations") and not _relations_ok(d.relations):
 		return "relations"
+	if d.has("perks") and not (d.perks is Array and (d.perks as Array).all(func(p): return p is String)):
+		return "perks"
 	return ""
 
 static func _relations_ok(r) -> bool:

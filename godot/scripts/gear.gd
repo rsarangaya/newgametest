@@ -18,8 +18,8 @@ const BUY_MULT := 3                      # a piece costs this many times its val
 const SLOTS := ["main", "off", "head", "body", "hands", "feet", "cloak", "acc1", "acc2"]
 const SLOT_NAMES := {"main": "Main hand", "off": "Off hand", "head": "Head", "body": "Body", "hands": "Hands", "feet": "Feet", "cloak": "Cloak", "acc1": "Accessory", "acc2": "Accessory"}
 const ARMOUR_SLOTS := ["head", "body", "hands", "feet"]
-const STATS := ["atk", "matk", "def", "mdef", "hp", "mp", "crit"]
-const STAT_NAMES := {"atk": "Attack", "matk": "Magic", "def": "Defence", "mdef": "Magic defence", "hp": "HP", "mp": "MP", "crit": "Crit chance"}
+const STATS := ["atk", "matk", "def", "mdef", "hp", "mp", "crit", "int"]
+const STAT_NAMES := {"atk": "Attack", "matk": "Magic", "def": "Defence", "mdef": "Magic defence", "hp": "HP", "mp": "MP", "crit": "Crit chance", "int": "INT"}
 const KIND_NAMES := {"sword": "Sword", "greatsword": "Greatsword", "axe": "Axe", "battleaxe": "Battle axe", "mace": "Mace", "shield": "Shield",
 	"dagger": "Dagger", "whip": "Whip", "bow": "Bow", "shortbow": "Shortbow", "staff": "Staff", "wand": "Wand", "tome": "Tome", "gauntlets": "Fist wraps"}
 const WEIGHT_NAMES := {"cloth": "Cloth", "light": "Light armour", "medium": "Medium armour", "heavy": "Heavy armour"}
@@ -151,6 +151,9 @@ static func _build() -> void:
 	_add("sun_pendant", {"name": "Sunstone pendant", "desc": "A warm stone that glows at noon.", "slot": "acc", "lv": 12, "rar": 2, "stats": {"matk": 4, "crit": 0.02, "mp": 12}, "glyph": "amulet", "col": Color(1.0, 0.7, 0.25), "tags": ["accessory"]})
 	# M4.7b: Mira's keepsake, a quest reward only ("unique": never dropped or sold in a shop)
 	_add("miras_locket", {"name": "Mira's locket", "desc": "A locket tied with a faded ribbon. Mira wanted someone to keep it.", "slot": "acc", "lv": 1, "rar": 2, "stats": {"mdef": 1, "mp": 10}, "glyph": "amulet", "col": Color(0.75, 0.85, 1.0), "tags": ["accessory"], "unique": true})
+	# M4.8a: the class quests' keep and bargain rewards (unique too)
+	_w("notched_blade", "Notched blade", "main", "sword", "sword", 10, 2, {"atk": 27, "crit": 0.02}, "sword", STEEL, "Corwin's old sword. The notch in its edge has a story.", {"unique": true})
+	_add("talking_grimoire", {"name": "Talking grimoire", "desc": "A book that would not stay on its shelf. It has opinions.", "slot": "acc", "lv": 1, "rar": 2, "stats": {"int": 2, "mp": 10}, "glyph": "tome", "col": Color(0.7, 0.45, 0.95), "tags": ["accessory"], "unique": true})
 
 # a four-piece armour set: names, then the defence, magic defence and extra stats of [head, body, hands, feet]
 static func _armour(wt: String, set_name: String, lvl: int, rar: int, col: Color, pieces: Array, desc: String, def_: Array, mdef: Array, extra: Dictionary) -> void:

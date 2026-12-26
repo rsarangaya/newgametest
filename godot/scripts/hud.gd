@@ -35,6 +35,7 @@ const Tamer := preload("res://scripts/tamer.gd")
 const MAP_VIEW := preload("res://shaders/map_view.gdshader")
 const Settings := preload("res://scripts/settings.gd")
 const Sides := preload("res://scripts/sidequests.gd")
+const ClassQ := preload("res://scripts/classquests.gd")
 const TALK_TURN := 0.9                      # the talk window turns you this far aside of the talker
 const Pointer := preload("res://scripts/pointer.gd")
 const Screen := preload("res://scripts/screen.gd")
@@ -740,12 +741,17 @@ func _hold_talk() -> void:
 
 # the camera looks past your shoulder: they stand left of you on screen (right when a wall or another person is in that view)
 func _face_talker(id: String, who: Node3D) -> void:
+	var mentor: bool = who.has_meta("mentor") or id == "grimoire"
+	if mentor:
+		_step_back(who)
 	var to: Vector3 = who.global_position - player.global_position
 	var face := atan2(-to.x, -to.z)
 	var turn := -TALK_TURN
 	var worst := INF
 	for t in [-TALK_TURN, TALK_TURN, -1.35, 1.35, -0.5, 0.5]:
 		var cost := _view_cost(face + t, who)
+		if mentor:
+			cost += _overlap_cost(face + t, who)
 		if cost < worst:
 			worst = cost
 			turn = t
@@ -760,6 +766,30 @@ func _face_talker(id: String, who: Node3D) -> void:
 			who.set_meta("home_face", Basis(Vector3.UP, who.yaw) * Vector3.FORWARD)
 	elif who.get_parent().has_method("face"):
 		who.get_parent().face(id, player.global_position)
+
+# walked right up to them, the lens cuts your head off or puts you over them: talk from a step further out, when nothing is in the way
+func _step_back(who: Node3D) -> void:
+	var out: Vector3 = player.global_position - who.global_position
+	out.y = 0.0
+	if out.length() >= 1.5 or out.length() < 0.05:
+		return
+	var dir: Vector3 = out.normalized()
+	var from: Vector3 = who.global_position + Vector3.UP
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 2.1, 1, [player.get_rid()])
+	if player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		var at: Vector3 = who.global_position + dir * 1.7
+		player.global_position = Vector3(at.x, player.global_position.y, at.z)
+
+# your body and the talker's side by side on screen, not one over the other, and the talker not off the edge (class mentors)
+func _overlap_cost(yaw: float, who: Node3D) -> float:
+	var back := Basis(Vector3.UP, yaw) * Vector3.BACK
+	var cam: Vector3 = player.global_position + Basis(Vector3.UP, yaw) * Vector3.RIGHT * 0.5 + back * minf(_camera_room(yaw) - 0.3, 3.2)    # where cam.gd puts it
+	var me := _bearing(cam, -back, player.global_position)
+	var them := _bearing(cam, -back, who.global_position)
+	var need := 0.0                                                   # the two half widths, as angles
+	for at in [player.global_position, who.global_position]:
+		need += atan(0.45 / maxf(Vector2(at.x - cam.x, at.z - cam.z).length(), 0.5))
+	return maxf(need - absf(them - me), 0.0) * 20.0 + maxf(absf(them) - 0.7, 0.0) * 10.0
 
 # the thing read and the speaker both beside you on screen, not behind you and not off the edge
 func _face_note(read: Vector3, speaker: Node3D) -> void:
@@ -1785,7 +1815,7 @@ func _draw_slot(c: Vector2, r: float, id: String, a: Dictionary, i: int) -> void
 	_disc(c, r, col, ring, 2.4 * u)
 	_icon(c, iconid, r * 1.22, 1.0 if afford else 0.5)
 	if not _slot_over(id, a):
-		_slot_top(c, r, key, a, sp_need, mp_need, afford)
+		_slot_top(c, r, key, a, sp_need, mp_need, afford, id)
 	elif cd > 0.0:
 		info.sweep = clampf(cd / float(a.cd), 0.0, 1.0)
 	info.cd = cd
@@ -1794,9 +1824,9 @@ func _draw_slot(c: Vector2, r: float, id: String, a: Dictionary, i: int) -> void
 	slot_info.append(info)
 
 # the key cap, the tier pip and the cost under the circle
-func _slot_top(c: Vector2, r: float, key: String, a: Dictionary, sp_need: float, mp_need: float, afford: bool) -> void:
+func _slot_top(c: Vector2, r: float, key: String, a: Dictionary, sp_need: float, mp_need: float, afford: bool, id := "") -> void:
 	_cap(c.x - r * 0.72, c.y - r * 0.72, key, 10.5 * u)
-	var tier := int(a.get("tier", 0))
+	var tier: int = player.art_tier(id, a) if id != "" and int(a.get("tier", 0)) > 0 else int(a.get("tier", 0))
 	if tier > 0:                                                          # a magic art: its tier as a small gold pip at the lower right
 		var pc := c + Vector2(r * 0.72, r * 0.68)
 		cv.draw_circle(pc, 7.6 * u, Color(0.04, 0.06, 0.14, 0.92))
@@ -1835,7 +1865,7 @@ func _draw_cd() -> void:
 			var k := pt / 0.5
 			cv.draw_circle(c, r, Color(1, 1, 1, 0.45 * k))
 			cv.draw_arc(c, r + (1.0 - k) * 9.0 * u, 0.0, TAU, 56, Color(1, 0.95, 0.75, 0.9 * k), 3.0 * u, true)
-		_slot_top(c, r, _key("art%d" % (i + 1)), a, sp_need, mp_need, afford)
+		_slot_top(c, r, _key("art%d" % (i + 1)), a, sp_need, mp_need, afford, id)
 
 # bottom right: round menu buttons with their keys
 func _draw_menu_buttons(vs: Vector2) -> void:
@@ -2111,8 +2141,9 @@ func _update_tip(vs: Vector2) -> void:
 				desc = "Not awakened yet."
 			else:
 				var cost := ("%d SP" % int(a.sp)) if int(a.sp) > 0 else ("%d MP" % int(round(player.art_mp(a))))
-				if int(a.get("tier", 0)) > 0:
-					meta = "Tier %d · %s\n" % [int(a.tier), Magic.tier_name(int(a.tier))]
+				var at_tier: int = player.art_tier(str(hover.id), a) if int(a.get("tier", 0)) > 0 else 0
+				if at_tier > 0:
+					meta = "Tier %d · %s\n" % [at_tier, Magic.tier_name(at_tier)]
 				var whose: String = str(Skills.SKILLS[a.skill].name) if a.get("tree", false) else str(Icons.Classes.info(str(a["class"])).get("name", ""))
 				meta += "%s  ·  %s  ·  cooldown %s s" % [whose, cost, ("%.1f" % float(a.cd)).trim_suffix(".0")]
 				desc = str(a.get("desc", a.get("text", "")))
@@ -2394,7 +2425,7 @@ func _aim_update(dt: float) -> void:
 func _aim_wanted() -> bool:
 	if not playing or ui_open() or player.dead_t >= 0.0:
 		return false
-	var key := hash([str(player.stats.cls), int(player.stats.level), int(player.tier_override), int(player.skill_rev)])      # the bar changes with these only
+	var key := hash([str(player.stats.cls), int(player.stats.level), int(player.tier_override), int(player.skill_rev), player.perks.size()])      # the bar changes with these only
 	if key != aim_key:
 		aim_key = key
 		aim_has = false
@@ -2454,6 +2485,9 @@ func skill_rows(pl) -> Array:
 	var ps: Dictionary = pl.stats.info().get("passive", {})
 	if str(ps.get("name", "-")) != "-":
 		out.append({"id": "passive", "name": ps.name, "kind": "Passive", "short": ps.text, "lines": [ps.text]})
+	for id in pl.perks:                                             # class quest perks (classquests.gd)
+		var pk: Dictionary = ClassQ.PERKS[id]
+		out.append({"id": "perk_" + str(id), "name": pk.name, "kind": "Perk", "short": pk.text, "lines": [pk.text]})
 	for e in pl.arts_bar():
 		var a: Dictionary = e[1]
 		if str(e[0]) == "":
@@ -2463,7 +2497,7 @@ func skill_rows(pl) -> Array:
 			continue
 		var cost := ("%d SP" % int(a.sp)) if int(a.sp) > 0 else ("%d MP" % int(round(float(a.mp) * pl.stats.mp_cost())))
 		var cd := ("%.1f" % float(a.cd)).trim_suffix(".0")
-		var tier: int = int(a.get("tier", 0))
+		var tier: int = pl.art_tier(str(e[0]), a) if int(a.get("tier", 0)) > 0 else 0
 		var kind := ("Spell  ·  Tier %d %s" % [tier, Magic.tier_name(tier)]) if tier > 0 else "Art"
 		out.append({"id": e[0], "name": a.name, "kind": kind, "short": "%s\nCost %s  ·  cooldown %s s" % [a.desc, cost, cd],
 			"lines": [a.text, "Cost: %s" % cost, "Cooldown: %s s" % cd]})
@@ -2802,12 +2836,16 @@ func _update_status() -> void:
 		card_line += "Cheat skill: %s%s\n%s\n" % [ci2.name, " (spent until you rest)" if player.cheat == "second_wind" and player.cheat_used else "", ci2.effect]
 	var gl := ""                                                    # what the gear adds, when it adds anything
 	var gparts: Array = []
-	for e in [["attack", st.weapon_atk], ["magic", st.gear_matk], ["defence", st.armor], ["magic defence", st.gear_mdef]]:
+	for e in [["attack", st.weapon_atk], ["magic", st.gear_matk], ["defence", st.armor], ["magic defence", st.gear_mdef], ["INT", st.gear_int]]:
 		if absf(float(e[1])) > 0.001:
 			gparts.append("+%s %s" % [Items.Gear.num(float(e[1])), e[0]])
 	if gparts.size() > 0:
 		gl = "Gear: " + ", ".join(gparts) + "\n"
-	status_lines.text = card_line + "Passive: %s\n" % ci.get("passive", {}).get("name", "-") + "HP %d / %d    MP %d / %d    Stamina %d
+	var perk_line := ""
+	if not player.perks.is_empty():
+		var pnames: Array = player.perks.map(func(id): return ClassQ.PERKS[id].name)
+		perk_line = "Perks: %s\n" % ", ".join(PackedStringArray(pnames))
+	status_lines.text = card_line + "Passive: %s\n" % ci.get("passive", {}).get("name", "-") + perk_line + "HP %d / %d    MP %d / %d    Stamina %d
 ATK %d   M.ATK %d   DEF %d   M.DEF %d   Crit %d%%
 %sXP %d / %d    Points: %d" % [st.hp, st.max_hp(), st.mp, st.max_mp(), st.max_sp(), st.patk(), st.matk(), st.pdef(), st.mdef(), int(st.crit() * 100.0), gl, st.xp, st.xp_next(), st.points]
 	for k in stat_rows:

@@ -1,5 +1,6 @@
 extends RefCounted
 const Quests := preload("res://scripts/quests.gd")
+const ClassQ := preload("res://scripts/classquests.gd")
 # The class data (PLANS.md "Classes"). New classes are data, not code: stats.gd reads growth, multipliers, proficiency, armour
 # and passive from here; the guild registration (appraisal crystal) reads aptitude from here.
 #
@@ -141,7 +142,8 @@ const MASTERS := {
 	"beast_king": {"name": "Beast King", "from": "beast_lord", "arts": ["Alpha Call", "Primal Fury", "Bond Shield"]},
 	"spirit_caller": {"name": "Spirit Caller", "from": "summoner", "arts": ["Great Spirit", "Spirit Storm", "Possession"]},
 }
-# promotion gates (M4.4a): class level, guild rank (letter) and optionally a trial quest that must be done
+# promotion gates (M4.4a): class level, guild rank (letter) and optionally a trial quest that must be done. A first class with a
+# chain of its own (classquests.gd) has its own trial (trial_for); a done "trial_adv" counts for any class.
 const ADVANCED_REQ := {"level": Quests.TRIAL_LEVEL, "rank": "D", "trial": "trial_adv"}   # tier 1 -> 2
 const MASTER_REQ := {"level": 30, "rank": "B"}                            # tier 2 -> 3 (its master trial comes with later content)
 # saves from before the tree (2026-12-10): old class ids -> the tier-1 class of their line (levels kept)
@@ -206,6 +208,12 @@ static func lineage(id: String) -> Array:
 		c = str(info(c).get("from", ""))
 	return out
 
+# the trial that opens a class's first upgrade: its chain's, else the guild's yeti
+static func trial_for(cls: String) -> String:
+	var line := lineage(cls)
+	var own := ClassQ.trial_of(str(line[0]) if not line.is_empty() else cls)
+	return own if own != "" else str(ADVANCED_REQ.trial)
+
 # what a class can be promoted to, and the class level that takes ([] when there is no next step)
 static func next_classes(id: String) -> Array:
 	return info(id).get("branches", [])
@@ -224,8 +232,10 @@ static func promotion_rows(id: String, class_level: int, rank: String, quests: D
 		var rn: int = Quests.rank_n(rank)
 		rows.append({"key": "rank", "text": "Guild rank %s or higher" % req.rank, "ok": rn >= 0 and rn >= Quests.rank_n(str(req.rank))})
 	if req.has("trial"):
-		rows.append({"key": "trial", "text": "Pass the class trial: %s" % Quests.title(str(req.trial)).trim_prefix("Class Trial: "),
-			"ok": int((quests.get("done", {}) as Dictionary).get(str(req.trial), 0)) > 0})
+		var trial := trial_for(id)
+		var done: Dictionary = quests.get("done", {})
+		rows.append({"key": "trial", "text": "Pass the class trial: %s" % Quests.title(trial).trim_prefix("Class Trial: "),
+			"ok": int(done.get(trial, 0)) > 0 or int(done.get(str(req.trial), 0)) > 0})
 	return rows
 
 # "" when the next promotion is open, else the first unmet requirement as a sentence
@@ -239,7 +249,9 @@ static func unmet_requirement(id: String, class_level: int, rank: String, quests
 					var req: Dictionary = ADVANCED_REQ if int(info(id).get("tier", 0)) == 1 else MASTER_REQ
 					return "An upgrade needs rank %s." % req.rank
 				_:
-					return "First pass the class trial on the board."
+					var line := lineage(id)
+					var who := str(ClassQ.MENTORS.get(str(line[0]) if not line.is_empty() else id, ""))
+					return "First pass your class trial: %s." % who if who != "" else "First pass the class trial on the board."
 	return ""
 
 # what the guild asks before it gives a first class: the character level and the class's key skill (skills.gd)

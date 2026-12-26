@@ -47,6 +47,9 @@ const DB := {
 		"glyph": "potion", "col": Color("9fd4ff")},
 	"lost_locket": {"name": "Lost locket", "desc": "A little locket on a faded ribbon, found in the reeds by the river. It is Mira's.", "kind": "key", "rar": 1, "stack": 1, "value": 0,
 		"glyph": "amulet", "col": Color("d9c9a0")},
+	# M4.8a: Corwin's sword while its fate is undecided (a key item: not sold or thrown away); "keep" turns it into the gear notched_blade
+	"notched_relic": {"name": "Notched blade", "desc": "An old sword with a notch in its edge, taken back from the goblins' trophy rack. Corwin will want to see it.", "kind": "key", "rar": 1, "stack": 1, "value": 0,
+		"glyph": "sword", "col": Color("c8d4e8")},
 }
 
 static func has(id: String) -> bool:

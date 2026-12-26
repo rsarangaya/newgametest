@@ -14,6 +14,7 @@ const Dialogue := preload("res://scripts/dialogue.gd")
 const Screen := preload("res://scripts/screen.gd")
 const Relations := preload("res://scripts/relations.gd")
 
+const SPAR_LINE := "Ready when you are. We do it out in the street."
 const BRASS := Color(0.84, 0.68, 0.34)
 const GOLD := Color(1.0, 0.84, 0.48)
 const TEXT := Color(0.93, 0.95, 1.0)
@@ -306,6 +307,11 @@ static func talk_page(pl, id: String) -> Dictionary:
 		var i := Quests.current(pl.quests, str(q))
 		if i >= 0 and str(Quests.objectives(str(q))[i].get("npc", "")) == id:
 			story = (Quests.objectives(str(q))[i].get("says", []) as Array).duplicate()
+	var spar := _spar_step(pl, id)
+	if spar != "":
+		var sp := _page(who_name(id), [SPAR_LINE], [{"id": "spar", "text": "Spar"}, {"id": "no", "text": "Not yet"}])
+		sp["quest"] = spar
+		return sp
 	var said := Quests.on_talk(pl, id)
 	if not story.is_empty():
 		return _page(who_name(id), story)
@@ -323,16 +329,39 @@ static func talk_page(pl, id: String) -> Dictionary:
 	for q in Quests.DEFS:
 		var d: Dictionary = Quests.DEFS[q]
 		if bool(d.get("side", false)) and str(d.giver_npc) == id \
-				and Quests.can_accept(pl.quests, str(q), str(pl.guild.get("rank", "")), int(pl.guild.get("points", 0))) == "":
+				and Quests.can_accept(pl.quests, str(q), str(pl.guild.get("rank", "")), int(pl.guild.get("points", 0)), Quests.player_ctx(pl)) == "":
 			var p := _page(who_name(id), [str(d.offer)], [{"id": "accept", "text": "Accept"}, {"id": "no", "text": "Not now"}])
 			p["quest"] = str(q)
 			return p
-	return _page(who_name(id), [greeting(pl, id)])
+	var why := _mentor_refusal(pl, id)
+	return _page(who_name(id), [why if why != "" else greeting(pl, id)])
+
+# what a mentor says to one of their own who is not ready yet (class level, rank); "" to anyone else: they get the ambient line
+static func _mentor_refusal(pl, id: String) -> String:
+	var ctx := Quests.player_ctx(pl)
+	for q in Quests.DEFS:
+		var d: Dictionary = Quests.DEFS[q]
+		if not d.has("cls") or str(d.giver_npc) != id or str(d.cls) != str(ctx.cls) or Quests.times_done(pl.quests, str(q)) > 0 \
+				or Quests.is_active(pl.quests, str(q)) or (d.has("prereq") and Quests.times_done(pl.quests, str(d.prereq)) <= 0):
+			continue
+		return Quests.can_accept(pl.quests, str(q), str(pl.guild.get("rank", "")), int(pl.guild.get("points", 0)), ctx)
+	return ""
+
+# the quest whose current step is a spar with this person, else ""
+static func _spar_step(pl, id: String) -> String:
+	for q in (pl.quests.active as Dictionary).keys():
+		var i := Quests.current(pl.quests, str(q))
+		if i >= 0 and str(Quests.objectives(str(q))[i].type) == "spar" and str(Quests.objectives(str(q))[i].npc) == id:
+			return str(q)
+	return ""
 
 # an option picked: the next page, {} to close the window
 static func pick_page(pl, id: String, p: Dictionary, opt_id: String) -> Dictionary:
 	var q := str(p.get("quest", ""))
 	if opt_id == "no":
+		return {}
+	if opt_id == "spar":
+		pl.spar_wanted = true                       # spar.gd starts it once the window is gone
 		return {}
 	if opt_id == "accept":
 		var why := Quests.accept(pl, q)

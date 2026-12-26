@@ -14,6 +14,8 @@ const World := preload("res://scripts/world.gd")
 const Screen := preload("res://scripts/screen.gd")
 const BAR_PX := 80.0                 # the HP bar's width on screen at 720p (times the UI scale); bosses
 const BAR_PX_BIG := 110.0
+const Critters := preload("res://scripts/critters.gd")
+const Projectile := preload("res://scripts/projectile.gd")
 const UAL := preload("res://assets/anim/ual_standard.glb")
 const UAL2 := preload("res://assets/anim/ual2_standard.glb")
 
@@ -85,6 +87,20 @@ const KINDS := {
 	"bully": {"folk": "folk_labourer", "h": 1.98, "lv": 8, "st": {"STR": 9, "VIT": 8, "DEX": 8}, "hp_extra": 240.0, "walk": 1.6, "run": 4.0, "sight": 30.0, "range": 1.6, "mult": 1.0,
 		"xp": 0, "money": 0, "res": {}, "rig": true, "r": 0.4, "hunch": 0.0, "yield": true, "name": "Brann the Boulder", "rank": "D", "atk_speed": 1.0,
 		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Punch_Jab", "hit": "Hit_Chest", "yield": "Idle_No"}},
+	# the class quests (M4.8a, classquests.gd). "object": a primitive model from critters.gd, used at its own size (no rig, no clips);
+	# "hop": it bounces as it moves; "bolt": it attacks from range with a projectile; "summons": [kind, n] at half HP
+	"corwin": {"folk": "folk_farmer", "grey": true, "h": 1.85, "lv": 9, "st": {"STR": 13, "VIT": 10, "DEX": 12}, "hp_extra": 160.0, "walk": 1.6, "run": 4.2, "sight": 30.0, "range": 1.9, "mult": 1.1,
+		"xp": 0, "money": 0, "res": {}, "rig": true, "r": 0.38, "hunch": 0.0, "yield": true, "name": "Corwin", "rank": "E", "atk_speed": 1.0, "hand": ["sword"],
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "yield": "Idle_No"}},
+	"goblin_warlord": {"model": "goblin", "h": 1.8, "model_h": 2.34, "lv": 13, "st": {"STR": 22, "VIT": 58, "DEX": 10}, "walk": 1.4, "run": 3.8, "sight": 16.0, "range": 2.4, "mult": 2.0,
+		"xp": 240, "money": 80, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.55, "hunch": 0.7, "big": true, "name": "Goblin Warlord", "rank": "E",
+		"tints": [Vector3(0.46, 0.52, 0.34)], "weapons": ["Goblin_Club"], "weapon_odds": 1.0, "atk_speed": 0.56,
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
+	"possessed": {"object": "possessed", "h": 0.85, "lv": 5, "st": {"STR": 8, "VIT": 7, "DEX": 8}, "walk": 1.1, "run": 3.2, "sight": 12.0, "range": 1.3, "mult": 0.8,
+		"xp": 24, "money": 0, "res": {"fire": -0.4}, "r": 0.38, "hop": true, "wander": 1.6, "name": "Possessed", "rank": "F"},
+	"grimoire": {"object": "grimoire", "h": 0.8, "lv": 12, "st": {"STR": 9, "INT": 14, "VIT": 14, "DEX": 12}, "hp_extra": 260.0, "walk": 1.3, "run": 3.0, "sight": 22.0, "range": 12.0, "mult": 1.0,
+		"xp": 0, "money": 0, "res": {"fire": -0.3, "dark": 0.4}, "r": 0.4, "wander": 2.5, "fly": 1.2, "big": true, "yield": true, "yield_counts": true, "bolt": 13.0, "summons": ["possessed", 2],
+		"name": "The Grimoire", "rank": "E"},
 	# Wanted bandits (M4.5b, contracts.gd WANTED): folk models on the humanoid rig, upright, a weapon from assets/weapons in the right hand (`hand`, picked by the seed).
 	# A bandit is a goblin-plus fighter; they never come within the wall (`no_town`). The leaders are named, about 3x a bandit's HP (`hp_extra`) and yield at 0 HP like
 	# Brann but pay out (`yield_pays`: XP, money and the quest kill, then they sink away after 3 s). Their quest kind is `qkind` (the Ferry brothers share one).
@@ -212,6 +228,8 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 		if spec.has("folks"):                                 # a few looks for one kind (the bandits), by the seed
 			folk = str(spec.folks[posmod(seed, (spec.folks as Array).size())])
 		model = (load("res://models/" + folk + ".glb") as PackedScene).instantiate()
+	elif spec.has("object"):
+		model = Critters.book() if str(spec.object) == "grimoire" else Critters.possessed(seed)
 	else:
 		model = _jelly() if spec.has("jelly") else (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
 	pivot.add_child(model)
@@ -222,6 +240,9 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 		size_var = vary
 		_rig(model)
 	var aabb := _aabb(model)
+	var object := spec.has("object")                        # built to size, its feet on the origin (the glow quad would skew the box)
+	if object:
+		aabb = AABB(Vector3(-0.4, 0, -0.4), Vector3(0.8, spec.h, 0.8))
 	var s: float = float(spec.get("model_h", spec.h)) / maxf(aabb.size.y, 0.01) * vary     # "model_h": the standing height of a model that hunches (h is how tall it stands in play: aim, bar, capsule)
 	model.scale = Vector3.ONE * s
 	base_scale = model.scale
@@ -232,6 +253,8 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	flash_mat.albedo_color = Color(1, 1, 1, 0)
 	flash_meshes = model.find_children("*", "GeometryInstance3D", true, false)    # the overlay goes on only while flashing (it costs a draw per mesh)
+	if object:
+		flash_meshes = [flash_meshes[0]]                       # the body only, not its glow
 	model.position.y = -aabb.position.y * s
 	# the body is as wide as the model (long wolves, the round yeti), so nothing walks through its silhouette
 	radius = float(spec.r) if spec.has("r") else clampf(maxf(aabb.size.x, aabb.size.z) * s * 0.42, 0.25, 2.0)   # (a T-posed model is as wide as its arms: those give "r")
@@ -273,7 +296,9 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 		for gi in model.find_children("*", "GeometryInstance3D", true, false):
 			(gi as GeometryInstance3D).visibility_range_end = 80.0 + spec.h * 15.0
 		_hand_weapon()
-	elif not spec.has("jelly"):
+		if spec.has("grey"):
+			Critters.grey_hair(model)
+	elif not spec.has("jelly") and not object:
 		_toon(model)
 	if spec.has("fur"):
 		_eyes(s)
@@ -597,7 +622,8 @@ func _bite() -> void:
 
 func _wander_point() -> Vector3:
 	var a := rng.randf() * TAU
-	return home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(2.0, 9.0)
+	var far := float(spec.get("wander", 9.0))                 # the possessed things in town keep close to their spot
+	return home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(minf(2.0, far * 0.4), far)
 
 func alive() -> bool:
 	return dead_t < 0.0 and not fainted and not yielded
@@ -621,6 +647,9 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 	if not alive():
 		return
 	stats.hp -= dmg
+	if spec.has("summons") and not summoned and stats.hp > 0.0 and stats.hp <= stats.max_hp() * 0.5:
+		summoned = true
+		_summon.call_deferred()                            # not while the blow that called them is being dealt
 	soothed_t = 0.0                                        # a blow ends the calm
 	_squash(1.0 + clampf(dmg / maxf(stats.max_hp(), 1.0), 0.08, 0.3))
 	var rs: float = float(stats.resist.get(type, 0.0))     # the element told: a weakness or a resistance
@@ -658,6 +687,39 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 	elif push > 6.0:                                       # big ones flinch only at heavy blows
 		velocity += away.normalized() * push * 0.15
 		_anim("hit", 1.2, true)
+
+var summoned := false
+var minions: Array = []                # what it called up (the grimoire's possessed objects): they go when it does
+
+func _summon() -> void:
+	if not alive() or not is_inside_tree():
+		return
+	_say("To me, my lovelies!", 2.0)
+	for i in int(spec.summons[1]):
+		var m: CharacterBody3D = (get_script() as GDScript).new()
+		m.player = player
+		m.qkind = "-"                                      # they do not count toward a kill quest
+		m.contract_foe = true
+		var at := global_position + Vector3(cos(i * PI + 0.8), 0, sin(i * PI + 0.8)) * 2.2
+		at.y = home.y
+		m.setup(str(spec.summons[0]), at, seed_v + 1 + i)
+		get_parent().add_child(m)
+		m.anger()
+		FX.burst(get_parent(), at + Vector3.UP * 0.5, Color(0.7, 0.35, 1.0), 14, 2.4)
+		minions.append(m)
+
+func _dismiss_minions() -> void:
+	for m in minions:
+		if is_instance_valid(m) and not m.is_queued_for_deletion():
+			FX.burst(m.get_parent(), m.global_position + Vector3.UP * 0.5, Color(0.7, 0.35, 1.0), 10, 2.0)
+			m.queue_free()
+	minions = []
+	summoned = false
+
+func _exit_tree() -> void:
+	for m in minions:
+		if is_instance_valid(m):
+			m.queue_free()
 
 var flash_mat: StandardMaterial3D
 var flash_meshes: Array = []
@@ -765,6 +827,11 @@ func _yield() -> void:
 		player.aim_mon = null
 	bar.visible = false
 	_anim("yield", 1.0, true)
+	_dismiss_minions()
+	if spec.get("yield_counts", false):                    # beaten without pay (the grimoire): the quest kill counts
+		var qk := _quest_kind()
+		if qk != "" and player and player.has_method("quest_kill"):
+			player.quest_kill(qk)
 	if spec.get("yield_pays", false):                      # a wanted leader gives himself up: it counts as the kill and pays, then he is led off (_physics_process)
 		_say("Enough! I yield!", 3.0)
 		if player and player.has_method("gain_xp"):
@@ -969,6 +1036,7 @@ func _physics_process(dt: float) -> void:
 		if th.length() < 2.0:
 			state = "wander"
 			stats.hp = stats.max_hp()
+			_dismiss_minions()                             # the next fight starts from the top
 		else:
 			want = th.normalized()
 			speed = spec.run * 0.7
@@ -994,7 +1062,10 @@ func _physics_process(dt: float) -> void:
 		var dur := 0.9 if not spec.get("big", false) else 1.4
 		if not atk_hit and atk_t > dur * 0.45:
 			atk_hit = true
-			if player_ok and dist < spec.range * 1.3:
+			if spec.has("bolt"):
+				if player_ok:
+					_bolt(tgt)
+			elif player_ok and dist < spec.range * 1.3:
 				var r: Array = Stats.roll(stats, tgt.stats, spec.mult, "blunt")
 				if tgt == player:
 					if cheap:
@@ -1007,6 +1078,19 @@ func _physics_process(dt: float) -> void:
 		if atk_t > dur:
 			atk_t = -1.0
 	_locomote(dt, want, speed)
+
+# a spell thrown at the foe (the grimoire): a real projectile, so it can be dodged, blocked or parried
+func _bolt(tgt: Node3D) -> void:
+	var p: Node3D = Projectile.new()
+	p.caster = self
+	p.foe = tgt
+	p.kind = "arcane"
+	p.speed = float(spec.bolt)
+	p.mult = float(spec.mult)
+	p.life = 2.0
+	get_parent().add_child(p)
+	var from := global_position + Vector3.UP * 0.45
+	p.launch(from, (tgt.global_position + Vector3.UP * 1.0 - from).normalized())
 
 # down to about 40% of max HP, never below 1 (already lower: an ordinary blow); it stays armed until a blow really hurts
 func _cheap_shot(r: Array) -> void:
@@ -1047,7 +1131,7 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 	if h.length() > 0.3 and atk_t < 0.0:
 		yaw = lerp_angle(yaw, atan2(h.x, h.z), 1.0 - exp(-dt * 10.0))
 	rotation.y = yaw
-	if spec.has("jelly"):                                # hop along with squash and stretch; breathe when still
+	if spec.has("jelly") or spec.has("hop"):             # hop along with squash and stretch; breathe when still
 		var hsp := Vector2(velocity.x, velocity.z).length()
 		jelly_t += dt * (2.2 + hsp * 3.2)
 		var sq := 0.0

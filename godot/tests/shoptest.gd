@@ -987,7 +987,7 @@ func fuzz() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.PATH))
 	var keys: Array = d.keys()
 	keys.sort()
-	check(int(d.version) == 8 and str(JSON.stringify(d)).find("buyback") < 0 and str(JSON.stringify(d)).find("shop") < 0 and keys == ["bag", "base", "cheat", "cheat_used", "class", "class_levels", "equip", "fog", "guild", "hp", "level", "money", "mp", "name", "partner", "play", "points", "pos", "quests", "quick", "relations", "respecs", "skill_nodes", "skill_pts", "skills", "sp", "spent", "time", "version", "xp", "yaw"], "the save keeps its format: version %d, %d keys (the 24 of before and the church's two, spent and respecs, the quest log, the cheat skill's two, the skills' three and the relationships), nothing of the shop or buy back in it" % [int(d.version), keys.size()])
+	check(int(d.version) == 8 and str(JSON.stringify(d)).find("buyback") < 0 and str(JSON.stringify(d)).find("shop") < 0 and keys == ["bag", "base", "cheat", "cheat_used", "class", "class_levels", "equip", "fog", "guild", "hp", "level", "money", "mp", "name", "partner", "perks", "play", "points", "pos", "quests", "quick", "relations", "respecs", "skill_nodes", "skill_pts", "skills", "sp", "spent", "time", "version", "xp", "yaw"], "the save keeps its format: version %d, %d keys (the 24 of before and the church's two, spent and respecs, the quest log, the cheat skill's two, the skills' three, the relationships and the class perks), nothing of the shop or buy back in it" % [int(d.version), keys.size()])
 	var money_s: int = p.money
 	var cen := census()
 	p.money = 0
