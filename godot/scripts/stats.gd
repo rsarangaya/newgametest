@@ -22,6 +22,8 @@ var gear_hp := 0.0
 var gear_mp := 0.0
 var gear_int := 0.0                   # + INT from gear (the Talking grimoire)
 var gear_crit := 0.0
+var gear_dex := 0.0                   # + DEX / MND from gear (the class keepsakes)
+var gear_mnd := 0.0
 var weapon_kind := ""                 # "sword", "bow"... checked against the class's proficiencies
 var armor := 0.0
 var armor_weight := "cloth"           # cloth, light, medium, heavy
@@ -69,7 +71,9 @@ func _mastery() -> float: return 1.1 if has_passive("mastery") else 1.0
 
 func max_hp() -> float: return (60.0 + base.VIT * 12.0 + level * 8.0) * _mult("hp") * _mastery() + gear_hp
 func intel() -> float: return float(base.INT) + gear_int
-func max_mp() -> float: return (20.0 + intel() * 8.0 + base.MND * 3.0) * _mult("mp") + gear_mp
+func dex() -> float: return float(base.DEX) + gear_dex
+func mnd() -> float: return float(base.MND) + gear_mnd
+func max_mp() -> float: return (20.0 + intel() * 8.0 + mnd() * 3.0) * _mult("mp") + gear_mp
 func max_sp() -> float: return (80.0 + base.AGI * 4.0) * _mult("sp")
 func patk() -> float:
 	var a: float = (4.0 + base.STR * 2.2 + weapon_atk + level) * atk_buff
@@ -81,9 +85,9 @@ func patk() -> float:
 	return a
 func matk() -> float: return (4.0 + intel() * 2.4 + gear_matk + level) * (1.15 if has_passive("spell_mastery") else 1.0) * _mastery()
 func pdef() -> float: return (base.VIT * 1.2 + armor) * def_buff * brace_buff
-func mdef() -> float: return base.MND * 1.4 + gear_mdef
+func mdef() -> float: return mnd() * 1.4 + gear_mdef
 func crit() -> float:
-	var c: float = 0.05 + base.DEX * 0.004 + base.LUK * 0.002 + gear_crit
+	var c: float = 0.05 + dex() * 0.004 + base.LUK * 0.002 + gear_crit
 	for k in [["hawk_eye", 0.05], ["shadow_step", 0.03], ["keen_eye", 0.05], ["lethal", 0.05]]:
 		if has_passive(k[0]):
 			c += k[1]
@@ -247,6 +251,6 @@ func gain_xp(n: int) -> int:
 func regen(dt: float, fighting: bool) -> void:
 	var sp_rate := (18.0 if fighting else 30.0) * (0.7 if over_armoured() else 1.0) * (1.3 if has_passive("rhythm") else 1.0)
 	sp = minf(max_sp(), sp + dt * sp_rate)
-	mp = minf(max_mp(), mp + dt * (0.6 + base.MND * 0.08) * (1.6 if has_passive("mana_flow") else 1.0))
+	mp = minf(max_mp(), mp + dt * (0.6 + mnd() * 0.08) * (1.6 if has_passive("mana_flow") else 1.0))
 	if not fighting:
 		hp = minf(max_hp(), hp + dt * (1.0 + base.VIT * 0.15))

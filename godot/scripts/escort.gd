@@ -13,6 +13,7 @@ const World := preload("res://scripts/world.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Client := preload("res://scripts/client.gd")
 const Monster := preload("res://scripts/monster.gd")
+const Critters := preload("res://scripts/critters.gd")
 
 const TALK_R := 2.8
 const GAP_MIN := 3.0                     # stops this close (path distance behind the player)
@@ -45,6 +46,7 @@ var far_t := 0.0
 var chk_t := 0.0
 var shout_t := 0.0
 var last_pos := Vector2.ZERO
+var side_end := Vector3.INF              # where a class quest's client was when it arrived: classfolk.gd stands there from then on
 
 func pos2() -> Vector2:
 	return Vector2(cl.global_position.x, cl.global_position.z)
@@ -63,10 +65,16 @@ func _find() -> void:
 	for id in player.quests.active:
 		var os := Quests.objectives(str(id))
 		for i in os.size():
-			if str(os[i].type) == "escort":
+			if str(os[i].type) != "escort":
+				continue
+			var side := Quests.is_side(str(id))
+			if side and Quests.progress(player.quests, str(id), i) >= 1:
+				continue                                   # a class quest's arrived client is classfolk.gd's
+			if qid == "" or side:                          # one escort at a time: a class quest's walk goes first
 				qid = str(id)
 				oi = i
 				obj = os[i]
+			if side:
 				return
 
 func _sync() -> void:
@@ -122,6 +130,8 @@ func _spawn() -> void:
 	cl = Client.new()
 	add_child(cl)
 	cl.make(obj, _ground(at), Vector3(look.x, 0.0, look.y))
+	if str(obj.get("dress", "")) == "pilgrim":
+		Critters.pilgrim(cl)
 	cl.hurt.connect(_hurt)
 	st = "done" if done else "wait"
 	if done:
@@ -323,7 +333,7 @@ func _arrive(announce: bool) -> void:
 	cl.velocity = Vector3.ZERO
 	cl.act("talk")
 	if announce:
-		cl.speak("Thank you! I can manage from here. Tell the guild you did well.", 6.0)
+		cl.speak(str(obj.get("thanks", "Thank you! I can manage from here. Tell the guild you did well.")), 6.0)
 		player.system("%s has arrived safely." % str(obj.name))
 	Quests.live.erase(qid)
 	player.quest_rev += 1
@@ -331,6 +341,10 @@ func _arrive(announce: bool) -> void:
 	Quests.mark_done(player, qid, oi)
 	rev = player.quest_rev
 	_free_ambushers_far()
+	if Quests.is_side(qid):
+		side_end = cl.global_position
+		ambushers.clear()                                  # those still up go on fighting you
+		rev = -1                                           # next frame: hand over to classfolk.gd (and to a waiting contract)
 
 # ambushers still alive when the client is safe go for the player now; those far off are let go
 func _free_ambushers_far() -> void:
@@ -384,6 +398,7 @@ func _ambush(kind: String, n: int) -> bool:
 		m.prey = cl
 		m.aggro = true
 		m.state = "chase"
+		m.qkind = str(obj.get("qkind", ""))
 		if kind == "bandit":
 			m.qkind = "-"                                              # these are not the wanted camp's bandits
 		ambushers.append(m)

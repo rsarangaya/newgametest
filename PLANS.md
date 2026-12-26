@@ -636,7 +636,7 @@ Acceptance criteria:
 Regression risks: `trial_adv` and promotion rules for the four classes without a chain; Brann's brawl if its code is shared; the den's camp gate and exam_e; the inn and hall framing and paths (Brann's call-out, the hall's arguers); `Quests.DEFS` iteration (board, debug finish/fail); `player.block_mult` for everyone else; the magic tier for other casters and the debug spell-tier override.
 Edge cases: abandoning part 2 mid-way (warlord/grimoire despawn, the blade taken back, re-offered); the blade sold or dropped before the choice (cannot be: key until the choice, unique after keep); a promoted Knight talking to Corwin; class change later (perks stay, inactive ones harmless: `sealbound` only touches mage arts); dying in the den (step kept, warlord respawns at full HP).
 
-#### M4.8b Archer and Acolyte: in progress (builder)
+#### M4.8b Archer and Acolyte: done 2026-12-26, approved
 
 Size: Milestone (2 mentors, 4 quests, a target range, poachers, a pilgrim escort, 2 perks, 2 unique items, a readable lead; about 12 files). Copies the M4.8a pattern: data in `classquests.gd` (DEFS, PEOPLE, PERKS, MENTORS, MEET_ON_TALK), world things from quest state in `classfolk.gd` (nothing saved), primitive models in `critters.gd`. No new save keys (choices in `quests.choices`, perks in `perks`); VERSION stays 8. `Classes.trial_for` picks up the two new trials by itself.
 Archer, mentor **Wren** (a huntress, bow on her back; outdoor standee just outside a town gate by a practice range of the builder's choosing: clear of roads, the herb plants, the farm, camps, water and walls):

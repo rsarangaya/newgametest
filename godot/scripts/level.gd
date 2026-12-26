@@ -758,6 +758,14 @@ static func _fill_mat() -> StandardMaterial3D:
 
 # ---------------- nature ----------------
 
+# M4.8b: ground the class quests need open (the poachers' camp, the trail's blood, the cairn): x, z, width, depth. Only the scenery is left
+# out; the random draws are the same, so the rest of the world stays where it was.
+const GLADES: Array[Rect2] = [Rect2(58.0, -134.0, 36.0, 36.0), Rect2(-24.5, -86.5, 5.0, 8.0), Rect2(5.5, -106.5, 5.0, 8.0), Rect2(37.5, -123.5, 5.0, 8.0),
+	Rect2(-156.0, 54.0, 13.0, 12.0)]
+
+func _glade(p: Vector3) -> bool:
+	return GLADES.any(func(r: Rect2) -> bool: return r.has_point(Vector2(p.x, p.z)))
+
 # kind 0 broadleaf, 1 pine, 2 cherry blossom (broadleaf with pink leaves)
 func tree(p: Vector3, s: float, kind: int, dense := false) -> void:
 	p.y = World.height(p.x, p.z)
@@ -769,6 +777,8 @@ func tree(p: Vector3, s: float, kind: int, dense := false) -> void:
 	var f: String = ("pine_%d" % (hc % 2 + 1)) if kind == 1 else ("commontree_%d" % [1, 3, 5][hc % 3])
 	var swap := {"Leaves_NormalTree": "Blossom"} if kind == 2 else {}
 	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p)
+	if _glade(p):
+		return
 	map_trees.append([Vector2(p.x, p.z), s, kind])
 	_add_scatter(NAT + f + ".glb", "tree_dense" if (dense and _legacy) else "tree", swap, xf)
 	_add_scatter(NAT + f + "_far.glb", "tree_dfar" if (dense and _legacy) else "tree_far", swap, xf)
@@ -852,6 +862,8 @@ func _rock(p: Vector3, s: float, lift := -0.2) -> void:
 	var f: String = NAT + "rock_medium_%d.glb" % (rng.randi() % 3 + 1)
 	p.y = World.height(p.x, p.z)
 	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p + Vector3(0, lift * s, 0))
+	if _glade(p):
+		return
 	_add_scatter(f, "rock", {}, xf)
 	var key := f + str(snappedf(s, 0.1))
 	if not _rock_shapes.has(key):
@@ -868,6 +880,8 @@ func _rock(p: Vector3, s: float, lift := -0.2) -> void:
 	solid_body.add_child(cs)
 
 func _add_scatter(file: String, kind: String, swap: Dictionary, xf: Transform3D) -> void:
+	if kind == "bush" and _glade(xf.origin):
+		return
 	var sz := (128.0 if _legacy else TREE_CELL) if kind.begins_with("tree") else (128.0 if kind == "rock" or kind == "bush" else 64.0)      # big cells for big things: fewer draw calls; trees get small ones so the swap to the simple model can start close (see TREE_SWAP)
 	var cell := "%d,%d" % [int(floorf(xf.origin.x / sz)), int(floorf(xf.origin.z / sz))]
 	var key := file + "|" + kind + "|" + str(swap) + "|" + cell

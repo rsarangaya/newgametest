@@ -18,8 +18,8 @@ const BUY_MULT := 3                      # a piece costs this many times its val
 const SLOTS := ["main", "off", "head", "body", "hands", "feet", "cloak", "acc1", "acc2"]
 const SLOT_NAMES := {"main": "Main hand", "off": "Off hand", "head": "Head", "body": "Body", "hands": "Hands", "feet": "Feet", "cloak": "Cloak", "acc1": "Accessory", "acc2": "Accessory"}
 const ARMOUR_SLOTS := ["head", "body", "hands", "feet"]
-const STATS := ["atk", "matk", "def", "mdef", "hp", "mp", "crit", "int"]
-const STAT_NAMES := {"atk": "Attack", "matk": "Magic", "def": "Defence", "mdef": "Magic defence", "hp": "HP", "mp": "MP", "crit": "Crit chance", "int": "INT"}
+const STATS := ["atk", "matk", "def", "mdef", "hp", "mp", "crit", "int", "dex", "mnd"]
+const STAT_NAMES := {"atk": "Attack", "matk": "Magic", "def": "Defence", "mdef": "Magic defence", "hp": "HP", "mp": "MP", "crit": "Crit chance", "int": "INT", "dex": "DEX", "mnd": "MND"}
 const KIND_NAMES := {"sword": "Sword", "greatsword": "Greatsword", "axe": "Axe", "battleaxe": "Battle axe", "mace": "Mace", "shield": "Shield",
 	"dagger": "Dagger", "whip": "Whip", "bow": "Bow", "shortbow": "Shortbow", "staff": "Staff", "wand": "Wand", "tome": "Tome", "gauntlets": "Fist wraps"}
 const WEIGHT_NAMES := {"cloth": "Cloth", "light": "Light armour", "medium": "Medium armour", "heavy": "Heavy armour"}
@@ -154,6 +154,9 @@ static func _build() -> void:
 	# M4.8a: the class quests' keep and bargain rewards (unique too)
 	_w("notched_blade", "Notched blade", "main", "sword", "sword", 10, 2, {"atk": 27, "crit": 0.02}, "sword", STEEL, "Corwin's old sword. The notch in its edge has a story.", {"unique": true})
 	_add("talking_grimoire", {"name": "Talking grimoire", "desc": "A book that would not stay on its shelf. It has opinions.", "slot": "acc", "lv": 1, "rar": 2, "stats": {"int": 2, "mp": 10}, "glyph": "tome", "col": Color(0.7, 0.45, 0.95), "tags": ["accessory"], "unique": true})
+	# M4.8b: the Archer's and Acolyte's keepsakes
+	_add("barbed_quiver", {"name": "Barbed quiver", "desc": "A poacher's quiver of rare barbed arrows. They bite deeper and do not come out.", "slot": "acc", "lv": 1, "rar": 2, "stats": {"dex": 2, "crit": 0.03}, "glyph": "amulet", "col": Color(0.8, 0.45, 0.3), "tags": ["accessory"], "unique": true})
+	_add("pilgrims_bell", {"name": "Pilgrim's bell", "desc": "A small bronze bell from the shrine road. Its note steadies the heart.", "slot": "acc", "lv": 1, "rar": 2, "stats": {"mnd": 2, "hp": 15}, "glyph": "amulet", "col": Color(0.95, 0.78, 0.35), "tags": ["accessory"], "unique": true})
 
 # a four-piece armour set: names, then the defence, magic defence and extra stats of [head, body, hands, feet]
 static func _armour(wt: String, set_name: String, lvl: int, rar: int, col: Color, pieces: Array, desc: String, def_: Array, mdef: Array, extra: Dictionary) -> void:

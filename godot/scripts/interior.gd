@@ -634,6 +634,29 @@ func _church(r: Dictionary, W: float, H: float, D: float) -> void:
 	r.people[-1].set_meta("church", true)                              # E opens the priest's window (churchview.gd)
 	_pew_sitter(r, "folk_weaver", Vector3(-2.4, 0, -2.8), ["...and keep my brother safe on the road. Amen.", "Shh. I am in the middle of a prayer.", "The priest mends wounds for free, if you are new to the road."])
 	_person(r, "folk_baker", Vector3(-1.5, 0.16, hd - 3.7), Vector3(-1.5, 0, hd), "Fixing_Kneeling", "a penitent", ["I came to ask for a second chance. Everyone should get one.", "Did you know the priest can return a stat blessing? Just once for free."])
+	# M4.8b: Sister Maren, the Acolyte's mentor, at the front right of the nave, past the last pew and clear of the altar steps and Father Anselm
+	var maren := _person(r, "folk_weaver", Vector3(3.9, 0, 2.6), Vector3(0.4, 0, -0.6), "", "Sister Maren", [], true, 0.93)
+	maren.set_meta("mentor", "maren")
+	Critters.veil(maren)
+	r["maren"] = maren
+	# and Ysolde, at the front left, once you broke the charm (hidden till then: no title, no collider)
+	var ysolde := _person(r, "folk_scout", Vector3(-3.9, 0, 2.6), Vector3(-0.4, 0, -0.6), "", "", [], true, 0.9)
+	ysolde.set_meta("mentor", "ysolde")                                  # a talk window: it frames her clear of you
+	Critters.pilgrim(ysolde)
+	r["ysolde"] = ysolde
+	_sync_church()
+
+# Ysolde is in the nave only after you broke her charm and the trial is done
+var church_rev := -1
+func _sync_church() -> void:
+	church_rev = player.quest_rev
+	if not rooms.has("church") or not (rooms.church as Dictionary).has("ysolde"):
+		return
+	var y: Node3D = rooms.church.ysolde
+	var on := Quests.times_done(player.quests, "pilgrim_trial") > 0 and Quests.choice(player.quests, "pilgrim_trial.charm") == "break"
+	y.visible = on
+	y.title = "Ysolde" if on else ""
+	(y.get_meta("shape") as CollisionShape3D).disabled = not on
 
 func n_shell(r: Dictionary) -> Array:
 	var out: Array = []
@@ -739,6 +762,8 @@ func _process(dt: float) -> void:
 	for l in r.lights:                                                # fires flicker
 		if l[2]:
 			(l[0] as OmniLight3D).light_energy = l[1] * (0.85 + 0.15 * sin(t * 13.0) * sin(t * 7.3 + 1.0))
+	if inside == "church" and player.quest_rev != church_rev:
+		_sync_church()
 	if r.has("chatter"):                                              # the hall talks among itself
 		Hall.tick(r, player, dt)
 	if r.has("smith"):                                                # the smith hammers away
@@ -858,6 +883,8 @@ func enter(id: String) -> void:
 	tw.tween_property(fade, "color:a", 1.0, 0.22)
 	tw.tween_callback(func():
 		var r: Dictionary = rooms[id]
+		if id == "church":
+			_sync_church()
 		hidden.clear()
 		for c in main.get_children():
 			if c is Node3D and not _keep(c):

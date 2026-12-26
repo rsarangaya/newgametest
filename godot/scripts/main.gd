@@ -36,6 +36,7 @@ const Examiner := preload("res://scripts/examiner.gd")
 const Bully := preload("res://scripts/bully.gd")
 const ClassFolk := preload("res://scripts/classfolk.gd")
 const Spar := preload("res://scripts/spar.gd")
+const RangeRound := preload("res://scripts/range.gd")
 const Escort := preload("res://scripts/escort.gd")
 const Clues := preload("res://scripts/clues.gd")
 
@@ -170,6 +171,10 @@ func _ready() -> void:
 	spar_node.player = player
 	spar_node.hud = hud
 	add_child(spar_node)
+	range_node = RangeRound.new()                        # Wren's range
+	range_node.player = player
+	range_node.hud = hud
+	add_child(range_node)
 	bully_node = Bully.new()                        # made before the interior, which asks it about Brann (M4.4b)
 	bully_node.player = player
 	bully_node.hud = hud
@@ -183,6 +188,7 @@ func _ready() -> void:
 	guild_node = interior_node.guild
 	bully_node.interior = interior_node
 	spar_node.interior = interior_node
+	range_node.interior = interior_node
 	Settings.apply_graphics(self)
 	_debug_at.call_deferred()
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("bench=1"):
@@ -468,6 +474,7 @@ var foe_wait := false                               # a spawn is due but a build
 var bully_node: Node                                # bully.gd: Brann the Boulder's challenge and brawl (M4.4b)
 var class_node: Node3D                              # classfolk.gd (M4.8a)
 var spar_node: Node                                 # spar.gd: Corwin's spar (M4.8a)
+var range_node: Node                                # range.gd: Wren's range (M4.8b)
 
 # a fight in the street that shuts the doors (Brann's brawl, Corwin's spar)
 func brawling() -> bool:

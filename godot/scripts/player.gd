@@ -121,6 +121,8 @@ var quests := Quests.blank()           # the quest log (quests.gd); saved
 var relations := {}                    # the people met (relations.gd: id -> affinity, how met, note); saved
 var perks: Array = []                  # ids from the class quests (classquests.gd PERKS); saved
 var spar_wanted := false               # "Spar" picked in Corwin's talk window (spar.gd)
+var range_wanted := false              # "Start a round" picked in Wren's talk window (range.gd)
+var aim_mark := false                  # the crosshair is on a range target: the arrow is not flattened
 var quest_rev := 0                     # counts changes to it (the HUD tracker and the quest window redraw on it)
 var quest_t := 0.0                     # seconds to the next check of the places and the bag
 var eq := Equipment.new()              # what is worn (equipment.gd); saved. refresh_gear() turns it into stats and the models in the hands
@@ -818,6 +820,8 @@ func refresh_gear() -> void:
 	stats.gear_mp = float(t.mp)
 	stats.gear_int = float(t.get("int", 0.0))
 	stats.gear_crit = float(t.crit)
+	stats.gear_dex = float(t.get("dex", 0.0))
+	stats.gear_mnd = float(t.get("mnd", 0.0))
 	var m: Array = eq.models()
 	weapon_model = str(m[0])
 	offhand_model = str(m[1])
@@ -1579,7 +1583,8 @@ func _release_spell(id: String) -> void:
 		skill_grow(str(Skills.CAST_EVENT.get(id, "spell")))
 
 func _heal_self(frac: float) -> void:
-	var amount: float = round(stats.max_hp() * frac * stats.heal_mult() * faith_mult())
+	var grace := 1.2 if perks.has("pilgrims_grace") else 1.0             # (a class quest perk)
+	var amount: float = round(stats.max_hp() * frac * stats.heal_mult() * faith_mult() * grace)
 	stats.hp = minf(stats.max_hp(), stats.hp + amount)
 	FX.popup(get_parent(), global_position + Vector3.UP * 1.6, "+%d" % int(amount), Color(0.45, 1.0, 0.55), 1.2)
 	FX.pillar(get_parent(), global_position, Color(0.5, 1.0, 0.6), 0.8, 3.0)
@@ -1769,8 +1774,15 @@ func _aim_point() -> Vector3:
 		if score < 1.0 and score < best:
 			best = score
 			aim_mon = m
+	aim_mark = false
 	if aim_mon:
 		return aim_mon.global_position + Vector3.UP * float(aim_mon.spec.h) * 0.5
+	for tg in get_tree().get_nodes_in_group("arrow_targets"):      # the range's straw men (range.gd): aim where the crosshair is, at their distance
+		var c: Vector3 = (tg as Node3D).global_position + Vector3.UP * 1.2
+		var t := (c - o).dot(dir)
+		if t > 0.0 and t <= 40.0 and (c - (o + dir * t)).length() < 1.6:
+			aim_mark = true
+			return o + dir * t
 	return pt
 
 # an aimed art is pressed: fix what the crosshair points at, and turn to face it
@@ -1788,7 +1800,7 @@ func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := f
 	get_parent().add_child(pr)
 	pr.caster = self
 	pr.kind = "arrow"
-	pr.mult = mult
+	pr.mult = mult * (1.1 if perks.has("hunters_eye") else 1.0)         # (a class quest perk)
 	pr.speed = speed
 	pr.gravity = 2.5
 	pr.push = push
@@ -2132,7 +2144,7 @@ func bow_dir(from: Vector3) -> Vector3:
 	if not is_instance_valid(atk_target):
 		atk_target = null                                  # freed since the press
 	var aim := _aim_at(atk_target, 1.35, from)
-	if bow_flat:
+	if bow_flat and not (atk_target == null and aim_mark):
 		aim.y *= 0.3 if atk_target == null else 0.7
 	return aim.normalized()
 

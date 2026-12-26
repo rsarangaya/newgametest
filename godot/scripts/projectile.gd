@@ -184,6 +184,14 @@ func _physics_process(dt: float) -> void:
 func _touch(next: Vector3) -> bool:
 	if foe != null:
 		return _touch_foe(next)
+	if kind == "arrow":                                    # the range's straw men: only arrows count
+		for t in get_tree().get_nodes_in_group("arrow_targets"):
+			var at: Vector3 = (t as Node3D).global_position + Vector3.UP * 1.2
+			if at.distance_to(Geometry3D.get_closest_point_to_segment(at, global_position, next)) < 0.5:
+				t.get_meta("hit").call()
+				if not pierce:
+					_burst()
+					return true
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if not m.alive() or struck.has(m):
 			continue

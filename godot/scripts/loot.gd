@@ -44,6 +44,8 @@ const TABLES := {
 	"corwin": [], "grimoire": [],
 	"goblin_warlord": [["goblin_ear", 1.0, 2, 3], ["rusty_blade", 0.6, 1, 1], ["stone", 1.0, 1, 2], ["potion_hp", 0.8, 1, 2], ["potion_mp", 0.4, 1, 1]],
 	"possessed": [["stone", 0.10, 1, 1], ["potion_mp", 0.08, 1, 1]],
+	# M4.8b: the poachers drop a little, their leader yields
+	"poacher": [["rusty_blade", 0.35, 1, 1], ["jerky", 0.40, 1, 1], ["stone", 0.40, 1, 1], ["potion_hp", 0.25, 1, 1]], "hask": [],
 }
 
 # gear: kind -> [chance of a piece, the kinds of gear it may be (gear.gd tags; none = anything)]. A piece is matched to the monster's

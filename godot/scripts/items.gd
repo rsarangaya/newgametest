@@ -50,6 +50,11 @@ const DB := {
 	# M4.8a: Corwin's sword while its fate is undecided (a key item: not sold or thrown away); "keep" turns it into the gear notched_blade
 	"notched_relic": {"name": "Notched blade", "desc": "An old sword with a notch in its edge, taken back from the goblins' trophy rack. Corwin will want to see it.", "kind": "key", "rar": 1, "stack": 1, "value": 0,
 		"glyph": "sword", "col": Color("c8d4e8")},
+	# M4.8b: the lead the cairn gives when you follow the pilgrim's charm; kept for a later chain
+	"black_letter": {"name": "Black-sealed letter", "desc": "A letter found under a cairn, sealed in black wax. Unsigned.", "kind": "key", "rar": 2, "stack": 1, "value": 0,
+		"glyph": "letter", "col": Color("9a86b8"), "head": "A black-sealed letter", "read": [
+			"'The pilgrims' road will do. Those who sleep poorly are the easiest to wake.'",
+			"'Send the girl with the charm to the cairn. When I have enough of them, the church will not be able to lay them down again.'"]},
 }
 
 static func has(id: String) -> bool:

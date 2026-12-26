@@ -656,7 +656,7 @@ func branch_bargain() -> void:
 # ---------- refusals and the trial rules ----------
 
 func refusals() -> void:
-	for cls in ["thief", "archer"]:
+	for cls in ["thief", "tamer"]:
 		await boot()
 		await become(cls, 20, "D")
 		var said := await hear("corwin")

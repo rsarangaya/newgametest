@@ -13,8 +13,11 @@ const Settings := preload("res://scripts/settings.gd")
 const Dialogue := preload("res://scripts/dialogue.gd")
 const Screen := preload("res://scripts/screen.gd")
 const Relations := preload("res://scripts/relations.gd")
+const Classes := preload("res://scripts/classes.gd")
 
 const SPAR_LINE := "Ready when you are. We do it out in the street."
+const RANGE_LINE := "Five straw men, forty seconds. Only arrows count."
+const NO_BOW_LINE := "You'll want a bow in your hand first."
 const BRASS := Color(0.84, 0.68, 0.34)
 const GOLD := Color(1.0, 0.84, 0.48)
 const TEXT := Color(0.93, 0.95, 1.0)
@@ -312,6 +315,13 @@ static func talk_page(pl, id: String) -> Dictionary:
 		var sp := _page(who_name(id), [SPAR_LINE], [{"id": "spar", "text": "Spar"}, {"id": "no", "text": "Not yet"}])
 		sp["quest"] = spar
 		return sp
+	var shoot := _range_step(pl, id)
+	if shoot != "":
+		if not Classes.is_bow(pl.stats.weapon_kind):
+			return _page(who_name(id), [NO_BOW_LINE])
+		var rp := _page(who_name(id), [RANGE_LINE], [{"id": "range", "text": "Start a round"}, {"id": "no", "text": "Not yet"}])
+		rp["quest"] = shoot
+		return rp
 	var said := Quests.on_talk(pl, id)
 	if not story.is_empty():
 		return _page(who_name(id), story)
@@ -355,6 +365,14 @@ static func _spar_step(pl, id: String) -> String:
 			return str(q)
 	return ""
 
+# the quest whose current step is a round on this person's range, else ""
+static func _range_step(pl, id: String) -> String:
+	for q in (pl.quests.active as Dictionary).keys():
+		var i := Quests.current(pl.quests, str(q))
+		if i >= 0 and str(Quests.objectives(str(q))[i].type) == "range" and str(Quests.objectives(str(q))[i].npc) == id:
+			return str(q)
+	return ""
+
 # an option picked: the next page, {} to close the window
 static func pick_page(pl, id: String, p: Dictionary, opt_id: String) -> Dictionary:
 	var q := str(p.get("quest", ""))
@@ -362,6 +380,9 @@ static func pick_page(pl, id: String, p: Dictionary, opt_id: String) -> Dictiona
 		return {}
 	if opt_id == "spar":
 		pl.spar_wanted = true                       # spar.gd starts it once the window is gone
+		return {}
+	if opt_id == "range":
+		pl.range_wanted = true                      # range.gd starts the round once the window is gone
 		return {}
 	if opt_id == "accept":
 		var why := Quests.accept(pl, q)
@@ -386,4 +407,4 @@ static func note_page(who: String, line: String) -> Dictionary:
 	return _page(who, [line])
 
 static func letter_page(item: String) -> Dictionary:
-	return _page("Lina's letter", (Items.info(item).get("read", []) as Array).duplicate(), [], "You fold the letter away.")
+	return _page(str(Items.info(item).get("head", "Lina's letter")), (Items.info(item).get("read", []) as Array).duplicate(), [], "You fold the letter away.")

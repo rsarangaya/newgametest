@@ -101,6 +101,13 @@ const KINDS := {
 	"grimoire": {"object": "grimoire", "h": 0.8, "lv": 12, "st": {"STR": 9, "INT": 14, "VIT": 14, "DEX": 12}, "hp_extra": 260.0, "walk": 1.3, "run": 3.0, "sight": 22.0, "range": 12.0, "mult": 1.0,
 		"xp": 0, "money": 0, "res": {"fire": -0.3, "dark": 0.4}, "r": 0.4, "wander": 2.5, "fly": 1.2, "big": true, "yield": true, "yield_counts": true, "bolt": 13.0, "summons": ["possessed", 2],
 		"name": "The Grimoire", "rank": "E"},
+	# the Archer's trial (M4.8b): two poachers and Hask, who yields without pay (the quest kill counts)
+	"poacher": {"folk": "folk_farmer", "folks": ["folk_farmer", "folk_labourer"], "kit": "poacher", "h": 1.78, "lv": 10, "st": {"STR": 13, "VIT": 10, "DEX": 12}, "walk": 1.7, "run": 4.9, "sight": 16.0, "range": 1.7, "mult": 1.2,
+		"xp": 90, "money": 30, "res": {}, "rig": true, "r": 0.36, "hunch": 0.0, "atk_speed": 1.0, "no_town": true, "hand": ["dagger", "axe_small"], "name": "Poacher", "rank": "E",
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
+	"hask": {"folk": "folk_labourer", "kit": "hask", "h": 1.9, "lv": 12, "st": {"STR": 16, "VIT": 12, "DEX": 14}, "hp_extra": 320.0, "walk": 1.7, "run": 5.0, "sight": 20.0, "range": 1.8, "mult": 1.25,
+		"xp": 0, "money": 0, "res": {}, "rig": true, "r": 0.4, "hunch": 0.0, "atk_speed": 1.0, "no_town": true, "hand": ["sword"], "yield": true, "yield_counts": true, "name": "Hask", "rank": "E",
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "yield": "Idle_No"}},
 	# Wanted bandits (M4.5b, contracts.gd WANTED): folk models on the humanoid rig, upright, a weapon from assets/weapons in the right hand (`hand`, picked by the seed).
 	# A bandit is a goblin-plus fighter; they never come within the wall (`no_town`). The leaders are named, about 3x a bandit's HP (`hp_extra`) and yield at 0 HP like
 	# Brann but pay out (`yield_pays`: XP, money and the quest kill, then they sink away after 3 s). Their quest kind is `qkind` (the Ferry brothers share one).
@@ -293,6 +300,9 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 		var ch := Character.new()                                 # only for its cel materials (outline, face, hair); the monster plays the clips itself
 		ch._materials(model)
 		ch.free()
+		if spec.has("kit"):                                      # after the sizing (a hood must not change the height) and the cel pass (which would bleach it)
+			Critters.outlaw(model, str(spec.kit) == "hask")
+			flash_meshes = model.find_children("*", "GeometryInstance3D", true, false)
 		for gi in model.find_children("*", "GeometryInstance3D", true, false):
 			(gi as GeometryInstance3D).visibility_range_end = 80.0 + spec.h * 15.0
 		_hand_weapon()

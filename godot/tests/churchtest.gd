@@ -601,9 +601,17 @@ func part_play() -> void:
 	check(priest() != null and priest().title == "the priest", "the priest is at the altar")
 	var folk := 0
 	for s in r.people:
-		if s != priest():
+		if s != priest() and not s.has_meta("mentor"):         # M4.8b: Maren and Ysolde are not the congregation
 			folk += 1
 	check(folk == 2, "two townsfolk are praying in the church (%d)" % folk)
+	var y: Node3D = r.ysolde
+	check((r.maren as Node3D).visible and (r.maren as Node3D).title == "Sister Maren", "Sister Maren is in the church")
+	check(not y.visible and y.title == "" and (y.get_meta("shape") as CollisionShape3D).disabled, "before the trial Ysolde is hidden: no name, no collider")
+	var was: Vector3 = p.global_position
+	p.global_position = y.global_position + Vector3(0.4, 0, -0.9)          # beside her spot: nothing is offered
+	await wait(0.5)
+	check(not str(hud.prompt).contains("Ysolde") and not str(hud.prompt).contains("Talk to"), "and she is no one to talk to (%s)" % hud.prompt)
+	p.global_position = was                                     # stand_by_priest() walks up from wherever you are
 	check(r.lights.size() == 2, "the room has two lights, the smithy's number (%d)" % r.lights.size())
 	# the window: opens at the priest, closes with Esc and with the talk key
 	await stand_by_priest()

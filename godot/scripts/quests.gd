@@ -169,6 +169,8 @@ static func obj_text(o: Dictionary) -> String:
 			return str(o.get("text", "Make your choice"))
 		"spar":
 			return str(o.get("text", "Win the spar"))
+		"range":
+			return str(o.get("text", "Hit the targets"))
 		"collect":
 			return "Collect %s" % _plural(Items.item_name(str(o.item)), goal(o))
 		"talk":
@@ -586,6 +588,15 @@ static func fail(pl, id: String, why := "") -> bool:
 		return false
 	(pl.quests.active as Dictionary).erase(id)
 	live.erase(id)
+	if is_side(id):                                             # a fixed quest: taken back to the start, the giver offers it again
+		_take_back(pl, id)
+		var ch: Dictionary = pl.quests.get("choices", {})
+		for k in ch.keys():
+			if str(k).get_slice(".", 0) == id:
+				ch.erase(k)
+		_changed(pl)
+		pl.system("Quest failed: %s. %s can offer it again." % [title(id), str(def(id).get("giver", "The giver"))])
+		return true
 	_changed(pl)
 	pl.system("Contract failed: %s%s" % [title(id), (" (%s)" % why) if why != "" else ""])
 	return true
@@ -597,11 +608,13 @@ static func _hand(pl, items: Array) -> void:
 			pl.inv.box_add(str(item), 1)
 		pl.system("Received: %s" % Items.item_name(str(item)))
 
-# the quest's "give" and "gives" items leave the bag and the Item Box
-static func _take_back(pl, id: String) -> void:
+# the quest's "give" and "gives" items leave the bag and the Item Box; "keeps" items stay after a finished quest (`done`), not after a dropped one
+static func _take_back(pl, id: String, done := false) -> void:
 	var items: Array = (def(id).get("give", []) as Array).duplicate()
 	for o in objectives(id):
 		items.append_array(o.get("gives", []))
+		if not done:
+			items.append_array(o.get("keeps", []))
 	for item in items:
 		var n: int = pl.inv.count_all(str(item))
 		if n > 0:
@@ -658,7 +671,7 @@ static func _put(pl, id: String, i: int, v: int, say := true) -> bool:
 		elif v > 0:
 			pl.system("Quest updated: %s" % title(id))
 	if v >= goal(o):
-		_hand(pl, o.get("gives", []))
+		_hand(pl, (o.get("gives", []) as Array) + (o.get("keeps", []) as Array))
 	if bool(def(id).get("self_done", false)) and ready(pl.quests, id):
 		complete(pl, id)
 	return true
@@ -761,7 +774,7 @@ static func read_clue(pl, id: String, i: int, k: int) -> bool:
 	else:
 		pl.system("Quest updated: %s (%d/%d)" % [title(id), progress(pl.quests, id, i), goal(o)])
 	if progress(pl.quests, id, i) >= goal(o):
-		_hand(pl, o.get("gives", []))
+		_hand(pl, (o.get("gives", []) as Array) + (o.get("keeps", []) as Array))
 	return true
 
 static func on_kill(pl, kind: String) -> void:
@@ -850,7 +863,7 @@ static func complete(pl, id: String) -> Dictionary:
 			pl.inv.remove(str(o.item), goal(o))
 	(pl.quests.active as Dictionary).erase(id)
 	live.erase(id)
-	_take_back(pl, id)
+	_take_back(pl, id, true)
 	for r in out.get("rel", def(id).get("rel", [])):
 		Relations.meet(pl, str(r[0]), str(Relations.first_met(str(r[0]))), int(r[1]))
 		Relations.set_aff(pl, str(r[0]), int(r[1]), str(r[2]))
