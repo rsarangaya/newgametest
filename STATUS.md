@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.8b Archer and Acolyte: not started.** Next: `/milestone-start M4.8b` (PLANS.md "M4.8"; then M4.8c Thief and Tamer).
+**M4.8b Archer and Acolyte in progress (builder).** Plan in PLANS.md "M4.8b"; then M4.8c Thief and Tamer.
 
 ## Most recent approved milestone
 
