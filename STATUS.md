@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.8c Thief and Tamer: not started.** Next: `/milestone-start M4.8c` (PLANS.md "M4.8").
+**M4.8r Beginner skill rework and guild building fixes: in progress (builder).** Owner play-test 2026-12-26 (Tamer grind, two guild doors, signpost board); PLANS.md "M4.8r". Then M4.8c Thief and Tamer (owner says "next").
 
 ## Most recent approved milestone
 
