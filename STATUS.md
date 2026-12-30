@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.8s Archer draw and aerial attacks: not started.** Owner play-test 2026-12-30; PLANS.md "M4.8s". Then M4.8c Thief and Tamer.
+**M4.8s Archer draw and aerial attacks: in progress (builder).** Owner play-test 2026-12-30; PLANS.md "M4.8s". Then M4.8c Thief and Tamer.
 
 ## Most recent approved milestone
 
