@@ -2,7 +2,7 @@ extends SceneTree
 # Windowed, real keys: casters cast from the weapon, archers fight with the bow.
 # (a) a Mage's bolt leaves within 0.25 m of the staff's head, well away from the hand, and still hits what the crosshair is on;
 # (b) the Acolyte casts from its mace, the Monk (fists) from the hand; (c) an archer holds a bow and no dagger (any class line),
-# LMB (key F here) looses arrows for no stamina and holding it keeps firing; (d) V is the bow strike and hurts a slime 1.5 m away;
+# LMB (key F here) looses arrows for no stamina and holding it looses nothing until the release; (d) V is the bow strike and hurts a slime 1.5 m away;
 # (e) B is the camera view (and V is not), an old settings file with view on V is migrated; (f) a Swordsman keeps the combo, V does nothing.
 # Screenshots (side and 3/4 views) go to <dir>. Run: godot --path godot -s res://tests/staffbowtest.gd -- <dir>
 const Monster := preload("res://scripts/monster.gd")
@@ -255,16 +255,23 @@ func _run() -> void:
 	check(p.stats.sp >= 50.0, "...for no stamina (sp %.1f)" % p.stats.sp)
 	await wait(0.8)
 	check(sl4.stats.hp < hp4, "the arrow hits the locked-on slime")
-	# held: a steady stream
+	# held: the string stays drawn, one arrow on the release
+	sl4.set_physics_process(false)                             # a bite would flinch the draw away
 	spawned.clear()
 	key(KEY_F, true)
 	await wait(1.6)
-	key(KEY_F, false)
 	arrows = 0
 	for s in spawned:
 		if s.kind == "arrow":
 			arrows += 1
-	check(arrows >= 3 and arrows <= 6, "holding LMB keeps firing at a steady rate (%d arrows in 1.6 s)" % arrows)
+	check(arrows == 0, "holding LMB looses nothing (%d arrows in 1.6 s)" % arrows)
+	key(KEY_F, false)
+	await wait(0.4)
+	arrows = 0
+	for s in spawned:
+		if s.kind == "arrow":
+			arrows += 1
+	check(arrows == 1, "the release looses one (%d)" % arrows)
 	check(p.stats.sp >= 50.0, "...still no stamina spent")
 	await wait(0.6)
 	# Charged Shot still works on 1

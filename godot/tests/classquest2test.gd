@@ -78,7 +78,9 @@ func to_fire_line(i := 0) -> void:
 func shoot(at: Vector3) -> void:
 	await aim_at(at)
 	p.stats.full()
-	await tap(KEY_F)
+	key(KEY_F, true)                                        # the range is 12-20 m off: a full draw (a tap falls short)
+	await until(func() -> bool: return p.atk_kind == "shot" and p.atk_t >= 0.85, 600)
+	key(KEY_F, false)
 	await frames(75)
 
 func start_round() -> bool:

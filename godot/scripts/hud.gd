@@ -156,6 +156,8 @@ var aim_ui: Node2D
 var aim_on := false
 var aim_key := 0
 var aim_has := false
+var aim_draw := -1                        # the draw shown on the reticle: 0..20 of the way back (-1: nothing drawn)
+var aim_stage := -1                       # Charged Shot's stage on it (-1: a plain draw)
 var aim_rot := 0.0
 var aim_shown := false                    # the aiming reticle is on screen this frame
 var shot := false                          # ?shot=1: no click-to-play box or hint, for screenshots
@@ -207,7 +209,7 @@ var sb_cap: StyleBoxFlat
 
 const BASICS := {
 	"attack": {"name": "Attack", "col": Color("d9573a"), "desc": "Strike with your weapon. Keep pressing to chain a combo."},
-	"shoot": {"name": "Shoot", "col": Color("d9573a"), "desc": "A quick aimed arrow: no stamina. Hold to keep firing."},
+	"shoot": {"name": "Shoot", "col": Color("d9573a"), "desc": "Hold to draw, release to loose: a full draw hits hardest and reaches farthest. No stamina."},
 	"strike": {"name": "Bow strike", "col": Color("c98a3a"), "desc": "A blunt swing with the bow for enemies in your face."},
 	"block": {"name": "Block", "col": Color("4f86d8"), "desc": "Hold to guard the front. Blows cost stamina; a well-timed block parries."},
 	"dodge": {"name": "Dodge", "col": Color("b4bccc"), "desc": "Roll out of the way: you cannot be hit for a moment. Costs 20 stamina."},
@@ -2014,22 +2016,49 @@ func _draw_hint(vs: Vector2) -> void:
 	var a := clampf(hint_t / 1.5, 0.0, 1.0) * clampf((HINT_SECONDS - hint_t) / 0.6, 0.0, 1.0)
 	var wasd := _key("fwd") + _key("left") + _key("back") + _key("right")
 	var bow: bool = Icons.Classes.is_bow(str(player.stats.weapon_kind))
-	var parts := ["%s move" % wasd, "Mouse look", ("LMB shoot  ·  %s bow strike" % _key("bow_strike")) if bow else "LMB attack", "1-9 skills", "Esc menu & controls"]
-	var txt := "  ·  ".join(parts)
-	var fs := int(round(17.0 * u))
-	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var w := tw + 64.0 * u
-	var r := Rect2(vs.x * 0.5 - w * 0.5, vs.y - 236.0 * u, w, 36.0 * u)
+	var parts := ["%s move" % wasd, "Mouse look", ("Hold LMB to draw, release to shoot  ·  %s bow strike" % _key("bow_strike")) if bow else "LMB attack", "1-9 skills", "Esc menu & controls"]
+	var lines: Array = ["  ·  ".join(parts)]
+	var r := _place_hint(vs, lines)
+	if not r.has_area():                                                 # too wide for the free strips: two shorter lines
+		lines = ["  ·  ".join(parts.slice(0, 3)), "  ·  ".join(parts.slice(3))]
+		r = _place_hint(vs, lines)
+	if not r.has_area():                                                 # nowhere clear of the player: better unseen than over them
+		return
 	hint_rect = r
 	var sb := sb_panel.duplicate() as StyleBoxFlat
 	sb.bg_color = Color(0.03, 0.05, 0.12, 0.62 * a)
 	sb.border_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.45 * a)
 	sb.shadow_color.a = 0.35 * a
 	cv.draw_style_box(sb, r)
-	_t(Vector2(r.position.x + 18.0 * u, r.position.y + 24.0 * u), txt, 17.0 * u, Color(0.95, 0.97, 1.0, a))
+	for i in lines.size():
+		_t(Vector2(r.position.x + 18.0 * u, r.position.y + (24.0 + 22.0 * i) * u), lines[i], 17.0 * u, Color(0.95, 0.97, 1.0, a))
 	var xc := Vector2(r.end.x - 18.0 * u, r.position.y + 18.0 * u)
 	cv.draw_line(xc + Vector2(-4, -4) * u, xc + Vector2(4, 4) * u, Color(1, 1, 1, 0.55 * a), 1.6 * u, true)
 	cv.draw_line(xc + Vector2(-4, 4) * u, xc + Vector2(4, -4) * u, Color(1, 1, 1, 0.55 * a), 1.6 * u, true)
+
+# the hint's box: low down when the player is not there, else the highest free strip above their head (under the target frame and
+# the messages); empty when nothing is free
+func _place_hint(vs: Vector2, lines: Array) -> Rect2:
+	var tw := 0.0
+	for l in lines:
+		tw = maxf(tw, font.get_string_size(str(l), HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(17.0 * u))).x)
+	var sz := Vector2(tw + 64.0 * u, (14.0 + 22.0 * lines.size()) * u)
+	var rects := ui_rects()
+	rects.erase("prompt")                                                  # the prompt keeps off the hint, not the other way round
+	var taken: Array = rects.values()
+	var body := Screen.body_rect(get_viewport().get_camera_3d(), player, 1.9)
+	if body.has_area():
+		taken.append(body.grow(8.0 * u))
+	var low := vs.y - 236.0 * u
+	var tops: Array = [14.0 * u]
+	for t in taken:
+		tops.append((t as Rect2).end.y + 8.0 * u)
+	tops.sort()
+	for y in [low] + tops:
+		var r := Rect2(Vector2(vs.x * 0.5 - sz.x * 0.5, y), sz)
+		if float(y) <= low and Screen.clear(r, taken):
+			return r
+	return Rect2()
 
 # the tutorial's current step in words, with the live key name
 func _tutorial_text() -> String:
@@ -2149,7 +2178,7 @@ func _update_tip(vs: Vector2) -> void:
 				desc = str(a.get("desc", a.get("text", "")))
 		"basic":
 			title = BASICS[hover.id].name
-			meta = {"attack": "Left mouse button", "shoot": "Left mouse button  ·  hold to keep firing", "strike": "%s  ·  short range" % _key("bow_strike"), "block": "Right mouse button", "dodge": "%s  ·  20 SP" % _key("dodge")}[hover.id]
+			meta = {"attack": "Left mouse button", "shoot": "Left mouse button  ·  hold to draw, release to loose", "strike": "%s  ·  short range" % _key("bow_strike"), "block": "Right mouse button", "dodge": "%s  ·  20 SP" % _key("dodge")}[hover.id]
 			desc = BASICS[hover.id].desc
 		"menu":
 			title = str(hover.name)
@@ -2417,14 +2446,23 @@ func _aim_update(dt: float) -> void:
 	aim_rot += dt * (0.6 if on else 0.25)
 	aim_root.position = c
 	aim_root.rotation = aim_rot
-	if on != aim_on:
+	var ds: Array = player.draw_state()
+	var k := int(float(ds[1]) * 20.0) if not ds.is_empty() else -1
+	var stage := int(ds[2]) if ds.size() > 2 else -1
+	if k >= 0:
+		aim_root.rotation = 0.0                              # a drawn reticle holds still: the ring and pips read
+	if on != aim_on or k != aim_draw or stage != aim_stage:
 		aim_on = on
+		aim_draw = k
+		aim_stage = stage
 		aim_ui.queue_redraw()
 
 # the reticle shows in combat or while an art key is held, for classes with aimed arts
 func _aim_wanted() -> bool:
 	if not playing or ui_open() or player.dead_t >= 0.0:
 		return false
+	if not player.draw_state().is_empty():               # a drawn bow always has its reticle
+		return true
 	var key := hash([str(player.stats.cls), int(player.stats.level), int(player.tier_override), int(player.skill_rev), player.perks.size()])      # the bar changes with these only
 	if key != aim_key:
 		aim_key = key
@@ -2447,6 +2485,13 @@ func _draw_aim() -> void:
 	var on := aim_on
 	var col := Color(1.0, 0.82, 0.38, 1.0) if on else Color(0.92, 0.97, 1.0, 0.92)
 	var r := 16.0 if on else 19.5                                                    # 1.5x the first size
+	var f := maxf(aim_draw, 0) / 20.0
+	var full := aim_draw >= 20 and aim_stage < 0
+	if aim_draw >= 0:
+		r = lerpf(34.0, 12.0, f)                                                     # closes in as the string comes back
+		col = Color(1.0, 0.82, 0.3, 1.0) if full else Color(0.92, 0.97, 1.0, 0.92)   # white while drawing, gold when ready
+		if aim_stage > 0:
+			col = Color(1.0, 0.95 - aim_stage * 0.12, 0.7 - aim_stage * 0.18)
 	var dark := Color(0.05, 0.04, 0.1, 0.6)
 	aim_ui.draw_arc(c, r + 3.0, 0, TAU, 32, Color(0.0, 0.0, 0.0, 0.2), 4.5)           # a faint shadow so it reads on bright sky
 	for pass_i in 2:                                                                 # a thin dark outline first, then the bright arcs on it
@@ -2455,6 +2500,11 @@ func _draw_aim() -> void:
 			aim_ui.draw_arc(c, r, a0, a0 + PI * 0.38, 10, dark if pass_i == 0 else col, 5.0 if pass_i == 0 else 2.6)
 	aim_ui.draw_circle(c, 4.2, dark)
 	aim_ui.draw_circle(c, 2.6, col)
+	if full:                                                                         # ready: a closed gold ring
+		aim_ui.draw_arc(c, r + 6.0, 0, TAU, 40, Color(1.0, 0.8, 0.28, 0.95), 3.0)
+	for i in maxi(aim_stage, 0):                                                     # Charged Shot: a ring a stage, growing
+		aim_ui.draw_arc(c, r + 7.0 + i * 6.0, 0, TAU, 40, Color(0.05, 0.04, 0.1, 0.55), 5.0)
+		aim_ui.draw_arc(c, r + 7.0 + i * 6.0, 0, TAU, 40, col, 2.8)
 
 # the lock-on mark over the target
 func _draw_lock() -> void:
@@ -2586,6 +2636,10 @@ func _beside(r: Rect2, sz: Vector2, vs: Vector2) -> Vector2:
 		return tip_at
 	var win := status_box.get_global_rect()
 	var hud_rects: Array = [_player_frame_rect(vs), gold_rect]
+	for dict in [node_btns, skill_btns]:                                # every row and node, scrolled out of sight too
+		for id in dict:
+			if (dict[id] as Button).is_visible_in_tree():
+				hud_rects.append((dict[id] as Button).get_global_rect())
 	if map.visible:
 		hud_rects.append(map.get_global_rect())
 	for h in hits_ui:

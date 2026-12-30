@@ -13,6 +13,7 @@ class Dummy extends Node3D:
 	var stats
 	var spec := {"h": 1.0}
 	var radius := 0.4
+	var last_by := ""
 	var crits := 0
 	var hits := 0
 	func take_hit(_d, crit: bool, _from, _type, _push, _lift) -> void:

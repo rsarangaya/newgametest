@@ -30,6 +30,9 @@ var pierce := false
 var gravity := 0.0
 var struck: Array = []
 var crit_bonus := 0.0
+var far_bonus := 0.0                                    # Aimed Shot: this much more damage on a target `far_dist` or farther from the bow
+var far_dist := 20.0
+var tint := Color(0, 0, 0, 0)                           # an arrow art's own colour (Pinning Shot); clear: the usual
 var _spin: Node3D                                       # turns about the flight line (flames, the ice shard)
 var _pulse: Array = []                                  # [node, base scale, amount, speed]: things that throb
 var _age := 0.0
@@ -42,6 +45,8 @@ func launch(from: Vector3, dir: Vector3) -> void:
 	global_position = from
 	vel = dir.normalized() * speed
 	var col: Color = COLORS.get(kind, Color.WHITE)
+	if tint.a > 0.0:
+		col = tint
 	if kind == "arrow":                                    # the real arrow, head first (turned round and moved so the tip sits at the origin, shaft trailing along +Z)
 		var ar: Node3D = ARROW.instantiate()
 		ar.rotation.y = PI                                     # the glb has the head at +Z (0.48 m out) and the fletching at the origin: turn it round so the head leads
@@ -51,8 +56,10 @@ func launch(from: Vector3, dir: Vector3) -> void:
 		var charged := pierce and speed >= 50.0            # Charged Shot: a brighter, longer streak
 		var sk := MeshInstance3D.new()
 		_streak_len = 3.6 if charged else 1.5
-		sk.mesh = SFX.streak(_streak_len, 0.11 if charged else 0.04,
-			Color(1.0, 0.9, 0.55, 0.95) if charged else Color(1.0, 0.97, 0.88, 0.6))
+		var sc := Color(1.0, 0.9, 0.55, 0.95) if charged else Color(1.0, 0.97, 0.88, 0.6)
+		if tint.a > 0.0:
+			sc = Color(tint.r, tint.g, tint.b, 0.85)
+		sk.mesh = SFX.streak(_streak_len, 0.11 if charged else (0.07 if tint.a > 0.0 else 0.04), sc)
 		sk.material_override = SFX.vcol_mat(true)
 		sk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(sk)
@@ -212,7 +219,8 @@ func _touch(next: Vector3) -> bool:
 		if c.distance_to(p) < float(m.radius) + maxf(0.35, float(m.spec.h) * 0.45):
 			struck.append(m)
 			if caster:
-				var dealt: float = caster._hit(m, mult, push, 0.6, dtype if dtype != "" else ("pierce" if kind == "arrow" else kind), crit_bonus, src if src != "" else ("arrow" if kind == "arrow" else "spell"))
+				var k := mult * (1.0 + far_bonus) if far_bonus > 0.0 and m.global_position.distance_to(_from) >= far_dist else mult
+				var dealt: float = caster._hit(m, k, push, 0.6, dtype if dtype != "" else ("pierce" if kind == "arrow" else kind), crit_bonus, src if src != "" else ("arrow" if kind == "arrow" else "spell"))
 				if drain > 0.0:
 					caster.drain_heal(dealt * drain)
 			if on_hit.is_valid():

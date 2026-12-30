@@ -704,7 +704,8 @@ func _bow_pose(dt: float) -> void:
 		bow_moved = false
 	var kind := str(driver.get("atk_kind"))
 	var at := float(driver.get("atk_t"))
-	var on: bool = is_visible_in_tree() and at >= 0.0 and (kind == "shot" or kind == "aim")
+	var on: bool = is_visible_in_tree() and at >= 0.0 and (kind == "shot" or kind == "aim" or kind == "charge")
+	var held: bool = driver.get("bow_hold") == true                # a held draw: the pull follows the hold until the release
 	dw = move_toward(dw, 1.0 if on else 0.0, dt * (14.0 if on else 6.0))
 	var draws := int(driver.get("bow_draws"))
 	var loosed := int(driver.get("bow_loosed"))
@@ -716,7 +717,7 @@ func _bow_pose(dt: float) -> void:
 		drel = -1.0                                                # a new draw
 	if drel >= 0.0:
 		drel = minf(drel + dt, 9.0)
-	if dw <= 0.001 and dpull <= 0.001 and drel >= 0.6:
+	if dw <= 0.001 and dpull <= 0.001 and (drel >= 0.6 or (drel < 0.0 and not on)):
 		# at rest: the bow as it was held, the string straight (drawn once)
 		offhand.global_basis = old.scaled(bsc)
 		nock.visible = false
@@ -737,8 +738,8 @@ func _bow_pose(dt: float) -> void:
 	var tgt := 0.0
 	if on and drel < 0.0:
 		var sn := minf(at / rel, 1.0)
-		tgt = full * smoothstep(0.1, 0.9, sn) * smoothstep(0.5, 0.95, dw)
-		if full > 1.0 and sn > 0.7:
+		tgt = full * (lerpf(0.25, 1.0, smoothstep(0.0, 1.0, sn)) if held else smoothstep(0.1, 0.9, sn)) * smoothstep(0.5, 0.95, dw)
+		if full > 1.0 and sn > 0.7 or held and sn >= 1.0:
 			tgt += sin(t * 45.0) * 0.012 * smoothstep(0.7, 1.0, sn)       # a held draw trembles
 	elif drel < 0.0 and dpull > 0.05:
 		drel = 0.0                                                 # cut short (a death, a swing): the string lets go

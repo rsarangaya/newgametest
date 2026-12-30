@@ -180,6 +180,21 @@ var bow_rel := 0.28                    # this draw: seconds from the press to th
 var bow_full := 1.0
 var bow_flat := true
 var bow_live := false                  # a plain shot's draw: the aim follows the crosshair until the release
+var bow_hold := false                  # the draw is held (a plain shot, Charged Shot): character.gd keeps the string back until the release
+var draw_key := ""                     # the class and bow the draw began with: a change drops it
+var draw_captured := false             # the draw began with the mouse captured: losing it drops the draw
+var draw_cued := false                 # the "ready" cue of a full draw has played
+var shot_art := ""                     # the bow art on the string (aimed_shot, pinning_shot): _strike looses it
+var charge_key := ""                   # Charged Shot: the art key held, and the stage reached (0..3)
+var charge_stage := 0
+var charge_glow: MeshInstance3D
+var recover_t := 0.0                   # after a plunge or a swing cut by a landing: no attack, no move
+var air_hits_n := 0                    # air swings used since leaving the ground
+var air_held := 0.0                    # seconds the fall has been held since then (never more than AIR_HANG_MAX)
+var art_hang := 0.0                    # an art in the air holds the fall for this long, once per spell
+var air_art_used := false
+var air_press := false                 # attack went down in the air and is still held: at PLUNGE_HOLD it plunges
+var air_hold_t := 0.0
 var charge_t := -1.0                   # >= 0: charging a spin
 var charge_k := -1
 var plunging := false
@@ -275,6 +290,7 @@ func respawn() -> void:
 	roll_t = 0.0
 	charge_t = -1.0
 	plunging = false
+	_halt_actions()
 	sweep_t = 0.0
 	buff_atk_t = 0.0
 	buff_def_t = 0.0
@@ -402,6 +418,12 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 		_after_move(vy0, ch)
 	_unstick(dt)
+	if st != AIR:                                  # no air state carries onto the ground
+		air_hits_n = 0
+		air_held = 0.0
+		air_art_used = false
+		art_hang = 0.0
+		air_press = false
 	var h := Vector2(velocity.x, velocity.z)
 	if h.length() > MAX_H:
 		h = h.normalized() * MAX_H
@@ -441,7 +463,19 @@ func _ground(dt: float, ch: bool, ctap: bool) -> void:
 			move_target = 0.0
 		return
 	if atk_t >= 0.0:
-		target *= _cast_move() if not cast.is_empty() else 0.15
+		if not cast.is_empty():
+			target *= _cast_move()
+		elif atk_kind == "shot" or (atk_kind == "aim" and shot_art == "aimed_shot"):
+			target = minf(target, RUN * DRAW_WALK * stats.move_mult())      # walking with the string drawn, no sprint
+			sprint = false
+		elif _charging():
+			target = 0.0                                                   # rooted while the shot charges
+			jump_buf = 0.0
+		else:
+			target *= 0.15
+	if recover_t > 0.0:                                    # getting up from a plunge or a cut swing
+		target = 0.0
+		jump_buf = 0.0
 	if roll_exit > 0.0:
 		roll_exit -= dt
 		if wish.length() > 0.01 and atk_t < 0.0 and jump_buf <= 0.0:          # a jump goes through the normal path below
@@ -519,7 +553,12 @@ func _slide(dt: float, ch: bool) -> void:
 			_set_crouch(false)
 
 func _air(dt: float, ch: bool) -> void:
-	velocity.y -= GRAV * dt
+	var g := GRAV
+	if air_held < AIR_HANG_MAX and (art_hang > 0.0 or (atk_kind == "air" and atk_t >= 0.0 and atk_t < AIR_HOLD)):
+		g *= 0.5                                             # a swing (or an art's first moments) holds the fall
+		air_held += dt
+	art_hang -= dt
+	velocity.y -= g * dt
 	if wish.length() > 0.05:
 		_accel(wish.normalized(), AIR_CAP, AIR_ACCEL, dt)      # air strafing: little control, but turning into it keeps your speed
 	if jump_buf > 0.0 and coyote > 0.0:
@@ -582,6 +621,11 @@ func _after_move(vy0: float, ch: bool) -> void:
 			step_d = 0.0
 			if -vy0 > 2.5:
 				_snd("land", clampf(-14.0 + -vy0 * 1.2, -14.0, 2.0), randf_range(0.9, 1.05))
+			if atk_t >= 0.0 and atk_kind == "air":            # landed mid-swing: it ends here, a moment to recover
+				atk_t = -1.0
+				atk_queued = false
+				whip_k = -1
+				recover_t = LAND_CUT
 			if plunging:
 				_plunge_land()
 			elif -vy0 > 14.0 and not godded():    # a long fall hurts
@@ -889,6 +933,11 @@ func _halt_actions() -> void:
 	charge_t = -1.0
 	atk_queued = false
 	bow_live = false
+	bow_hold = false
+	shot_art = ""
+	recover_t = 0.0
+	air_press = false
+	art_hang = 0.0
 	art_buf_t = 0.0
 	_cancel_cast(false)
 
@@ -1027,10 +1076,12 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		_chant_hit(dmg)
 		# flinch: interrupts a swing that has not landed yet, then a moment before the next one; at most once every 1.2 s
 		# (poise), so a crowd cannot stun-lock you. Rolls, charges, plunges and spins carry on through it.
-		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "rising_cut", "sweeping_cut", "palm", "whirlwind", "bash", "cry", "stance", "counter", "cast", "aim", "shot", "rush", "backstab"]   # arts and the spin power through
+		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "rising_cut", "sweeping_cut", "palm", "whirlwind", "bash", "cry", "stance", "counter", "cast", "aim", "rush", "backstab"]   # arts and the spin power through; a held bowstring does not
 		if poise_t <= 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and not armoured and not (atk_t >= 0.0 and atk_hit):
 			atk_t = -1.0
 			atk_queued = false
+			bow_live = false
+			bow_hold = false
 			hurt_stun = 0.2
 			poise_t = 1.2
 			_act("hit_big" if dmg > stats.max_hp() * 0.15 else "hit")      # a heavy blow knocks you back
@@ -1128,6 +1179,7 @@ func _combat(dt: float) -> void:
 	click_grace -= dt
 	counter_t -= dt
 	block_t += dt
+	recover_t -= dt
 	hurt_stun -= dt
 	poise_t -= dt
 	_tick_cast(dt)
@@ -1164,6 +1216,11 @@ func _combat(dt: float) -> void:
 		block_t = 0.0
 	atk_held = atk_held + dt if atk_down else 0.0
 	iframe -= dt
+	if attack_pressed and not bow and st == AIR:           # a press in the air held on turns into a plunge
+		air_press = true
+		air_hold_t = 0.0
+	if not atk_down:
+		air_press = false
 	face_dir = Vector3.ZERO
 	if lock_target and (not is_instance_valid(lock_target) or not lock_target.alive() or lock_target.global_position.distance_to(global_position) > 28.0):
 		lock_target = null
@@ -1192,10 +1249,14 @@ func _combat(dt: float) -> void:
 	# dodge roll: brief invulnerability; it also cancels the end of a swing or a charge
 	if roll_t > 0.0:
 		roll_t -= dt
-	elif Input.is_action_just_pressed("dodge") and not ui_lock and (st == GROUND or st == SLIDE) and stats.sp >= 20.0 and (atk_t < 0.0 or atk_hit) and not plunging:
+	elif Input.is_action_just_pressed("dodge") and not ui_lock and (st == GROUND or st == SLIDE) and stats.sp >= 20.0 and recover_t <= LAND_CUT \
+			and (atk_t < 0.0 or atk_hit or atk_kind == "shot" or _charging()) and not plunging:      # a drawn string is simply let down
 		atk_t = -1.0
 		charge_t = -1.0
 		atk_queued = false
+		bow_live = false
+		bow_hold = false
+		recover_t = 0.0
 		_pay_sp(20.0)
 		play.dodges += 1
 		roll_dir = wish.normalized() if wish.length() > 0.2 else -(Basis(Vector3.UP, yaw) * Vector3.FORWARD)
@@ -1211,7 +1272,7 @@ func _combat(dt: float) -> void:
 			if InputMap.has_action("art%d" % s) and Input.is_action_just_pressed("art%d" % s):
 				art_buf = s
 				art_buf_t = 0.4
-	if art_buf_t > 0.0 and not ui_lock and atk_t < 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and hurt_stun <= 0.0 and (st == GROUND or st == SLIDE):
+	if art_buf_t > 0.0 and not ui_lock and atk_t < 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and hurt_stun <= 0.0 and recover_t <= 0.0 and (st == GROUND or st == SLIDE or st == AIR):
 		if st == SLIDE:
 			st = GROUND
 		art_buf_t = 0.0
@@ -1238,12 +1299,28 @@ func _combat(dt: float) -> void:
 		plunging = false                                   # caught a ledge instead
 	if plunging:
 		return                                             # lands in _after_move
+	if air_press and st == AIR:
+		air_hold_t += dt
+		if air_hold_t >= PLUNGE_HOLD and (atk_t < 0.0 or atk_kind == "air") and hurt_stun <= 0.0 and roll_t <= 0.0 and _can_plunge():
+			_start_plunge()
+			return
 	if atk_t >= 0.0:
 		atk_t += dt
-		if bow_live and atk_kind == "shot" and not atk_hit:
-			_aim_art()                                  # the bow follows the crosshair through the draw (the release takes it again)
-		if strike_pressed and atk_kind == "shot" and stats.sp >= 5.0:      # an enemy in your face: the draw is dropped for a swing of the bow
-			_start_bowstrike()
+		if atk_kind == "shot" and not atk_hit:
+			_tick_draw(atk_down, strike_pressed)
+			return
+		if _charging():
+			_tick_charge()
+			return
+		if atk_kind == "shot":                              # the recovery after a release; a new press is kept for it
+			if attack_pressed:
+				atk_queued = true
+			if atk_t >= atk_dur:
+				atk_t = -1.0
+				bow_hold = false
+				if atk_queued and bow and (st == GROUND or st == AIR) and hurt_stun <= 0.0:
+					_start_shot()
+				atk_queued = false
 			return
 		if attack_pressed and atk_t > atk_hit_at * 0.5:
 			atk_queued = true
@@ -1268,11 +1345,16 @@ func _combat(dt: float) -> void:
 			atk_hit = true
 			_strike()
 		if atk_queued and atk_hit and atk_t >= atk_dur * 0.6 and (atk_kind == "light" or atk_kind == "air"):
-			_start_attack(st == AIR, true)                 # mashing: straight into the next hit
-			return
-		if atk_kind == "shot" and atk_hit and atk_t >= atk_dur * 0.75 and (atk_queued or atk_down):
-			_start_shot()                                  # held (or pressed again): the next arrow at a steady rate
-			return
+			if not _airborne():
+				_start_attack(false, true)                 # mashing: straight into the next hit
+				return
+			if air_hits_n < AIR_HITS and stats.sp >= 8.0:
+				_start_attack(true, true)
+				return
+			atk_queued = false                             # the air hits are spent: the press is a plunge, if there is room
+			if _can_plunge():
+				_start_plunge()
+				return
 		if atk_t >= atk_dur:
 			atk_t = -1.0
 			combo_t = 0.5
@@ -1283,15 +1365,18 @@ func _combat(dt: float) -> void:
 	if strike_pressed and roll_t <= 0.0 and hurt_stun <= 0.0 and (st == GROUND or st == AIR) and stats.sp >= 5.0:
 		_start_bowstrike()
 		return
-	if (attack_pressed or (bow and atk_down and atk_held > 0.25)) and roll_t <= 0.0 and hurt_stun <= 0.0:
+	if attack_pressed and roll_t <= 0.0 and hurt_stun <= 0.0 and recover_t <= 0.0:
 		if bow and (st == GROUND or st == AIR):
 			_start_shot()                                  # archers: LMB is the bow, not the sword combo
-		elif st == AIR and _height() > 1.8 and stats.sp >= 10.0:
-			_start_plunge()
 		elif st == SLIDE and stats.sp >= 8.0:
 			_start_sweep()
+		elif _airborne():
+			if air_hits_n < AIR_HITS and stats.sp >= 8.0:
+				_start_attack(true, false)
+			elif _can_plunge():
+				_start_plunge()
 		elif (st == GROUND or st == AIR) and stats.sp >= 8.0:
-			_start_attack(st == AIR, false)
+			_start_attack(false, false)
 
 # ── arts (class skills on 1, 2, 3; data in arts.gd) ──────────────────────────────
 
@@ -1314,6 +1399,9 @@ func _use_art(slot: int) -> void:
 		return
 	if a.get("todo", false):
 		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "%s: not awakened yet" % a.name, Color(0.7, 0.75, 0.85), 0.8)
+		return
+	if a.get("ground", false) and st == AIR:
+		_refuse_art("On the ground only", "%s works on the ground only" % a.name)
 		return
 	if id == "sneak" and sneak_t > 0.0:                      # a second press ends it (the cooldown runs on)
 		sneak_t = 0.0
@@ -1372,6 +1460,11 @@ func _use_art(slot: int) -> void:
 	atk_queued = false
 	atk_target = _pick_target()
 	aim_hold = 0.0
+	shot_art = ""
+	if st == AIR and not air_art_used and not id in BOW_ARTS and air_held < AIR_HANG_MAX:     # a blade or cast art holds the fall a moment, once
+		air_art_used = true
+		art_hang = ART_HANG
+		velocity.y = maxf(velocity.y, 1.0)
 	if id in AIMED_ARTS:                         # bolts, arrows and ground spells go where the crosshair is, not where the body faces
 		_aim_art()
 	if id == "calm_beast":
@@ -1418,15 +1511,15 @@ func _use_art(slot: int) -> void:
 			FX.ring(get_parent(), global_position, Color(0.45, 0.75, 1.0), 5.0, 0.5)
 			_snd("parry", -4.0, 0.7)
 		"charged_shot":
-			_heavy_arrow(3.0, true, 6.0)
+			_start_charge(slot)
 		"aimed_shot":
-			_heavy_arrow(float(a.mult), false, 4.0)
+			_start_art_shot(id, float(a.draw))
 		"rising_cut":
 			_art_swing("rising_cut", float(a.mult) * (1.0 + node_mod("rising_cut_dmg")), 0.75, 0.32, 4.0, 5.0, 1.25, "finisher", 5.0)
 		"sweeping_cut":
 			_art_swing("sweeping_cut", float(a.mult), 0.6, 0.22, 4.0, 0.5, 0.0, "finisher", 2.0)
 		"pinning_shot":
-			_heavy_arrow(float(a.mult), false, 2.0, float(a.slow))
+			_start_art_shot(id, float(a.draw))
 		"shadow_step":
 			_shadow_step()
 		"palm_strike":
@@ -1443,7 +1536,7 @@ func _use_art(slot: int) -> void:
 			_snd("parry", -5.0, 0.6)
 		"multishot":
 			_bow_draw(0.15, 0.85, false)
-			_art_swing("shot", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
+			_art_swing("aim", 0.0, 0.55, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
 			_after(0.15, func():
 				_act("shoot")
 				var from := _bow_from(_attack_dir())
@@ -1474,24 +1567,100 @@ func _use_art(slot: int) -> void:
 			Tamer.command(self)
 			skill_grow("tame")
 
-# a heavy arrow (Charged Shot, Aimed Shot): a long draw, a glow, then the release
-func _heavy_arrow(mult: float, pierce: bool, push: float, slow := 0.0) -> void:
-	_bow_draw(0.5, 1.2, true)
-	_art_swing("aim", 0.0, 0.85, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
-	FX.ring(get_parent(), global_position, Color(1.0, 0.9, 0.6), 1.6, 0.5)
-	FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.6, 0.45)
-	SFX.gather(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, Color(1.0, 0.85, 0.5), 0.5, 12)
-	_snd("parry", -9.0, 1.5)
-	_after(0.5, func():
-		_act("shoot")
-		var from := _bow_from(_attack_dir())
-		var aim := bow_dir(from)                                # flat when nobody is picked out, mostly flat onto a low target (see bow_dir)
-		var pr := _arrow(aim, mult, atk_target, 0.25 if slow <= 0.0 else 0.0, pierce, 55.0, push, from)
-		if slow > 0.0:
-			pr.on_hit = func(m): m.status("slow", slow, 0.5)
-		bow_loosed += 1
-		FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.9, 0.6), 1.2, 0.15)
-		shake = maxf(shake, 0.2))
+# Aimed Shot (a quick snap: sure crit, harder from far) and Pinning Shot (slows): a short draw, loosed by _strike
+func _start_art_shot(id: String, draw: float) -> void:
+	_bow_draw(draw, 1.0, true)
+	_art_swing("aim", 0.0, draw + 0.3, draw, 0.0, 0.0, 0.0, "aim", 0.0)
+	shot_art = id
+	var col: Color = PIN_TINT if id == "pinning_shot" else Color(1.0, 0.95, 0.75)
+	FX.flash(get_parent(), global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7, col, 0.5, draw)
+	_snd("parry", -10.0, 2.0 if id == "aimed_shot" else 1.2)
+
+func _loose_art() -> void:
+	var a: Dictionary = Arts.ARTS[shot_art]
+	_aim_art()
+	_act("shoot")
+	var from := _bow_from(_attack_dir())
+	var aim := bow_dir(from)                                    # flat when nobody is picked out, mostly flat onto a low target (see bow_dir)
+	if shot_art == "aimed_shot":
+		var pr := _arrow(aim, float(a.mult), atk_target, 1.0, false, float(a.speed), 1.5, from)
+		pr.far_bonus = float(a.far_bonus)
+		pr.far_dist = float(a.far)
+		FX.flash(get_parent(), from + aim * 0.4, Color(1.0, 1.0, 0.9), 1.8, 0.18)
+		FX.ring(get_parent(), global_position, Color(1.0, 0.95, 0.75), 1.4, 0.2)
+		_snd("parry", -4.0, 1.8)
+	else:
+		var slow := float(a.slow)
+		var pr := _arrow(aim, float(a.mult), atk_target, 0.0, false, 55.0, 2.0, from, PIN_TINT)
+		pr.on_hit = func(m): m.status("slow", slow, 0.5)
+		FX.flash(get_parent(), from + aim * 0.3, PIN_TINT, 1.0, 0.15)
+	shot_art = ""
+	bow_loosed += 1
+	shake = maxf(shake, 0.2)
+
+# Charged Shot: the art key is held to charge (rooted), released (or full for too long) to loose
+func _start_charge(slot: int) -> void:
+	_bow_draw(float(Arts.ARTS.charged_shot.times[2]), 1.2, true)
+	bow_hold = true
+	_art_swing("charge", 0.0, 99.0, 99.0, 0.0, 0.0, 0.0, "draw", 0.0)
+	charge_key = "art%d" % slot
+	charge_stage = 0
+	draw_key = _draw_id()
+	FX.ring(get_parent(), global_position, Color(1.0, 0.9, 0.6), 1.2, 0.4)
+	_snd("parry", -12.0, 1.1)
+
+func _charging() -> bool:
+	return atk_t >= 0.0 and atk_kind == "charge" and not atk_hit
+
+func _tick_charge() -> void:
+	if ui_lock or not _bow() or draw_key != _draw_id():
+		_drop_draw()
+		return
+	combat_t = 8.0
+	sprint = false
+	face_dir = _attack_dir()
+	_aim_art()
+	var a: Dictionary = Arts.ARTS.charged_shot
+	var stage := 0
+	for t in a.times:
+		if atk_t >= float(t):
+			stage += 1
+	if stage > charge_stage:                           # each stage: the ring and glow grow, the note rises
+		charge_stage = stage
+		var at := global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7
+		var col := Color(1.0, 0.95 - stage * 0.12, 0.7 - stage * 0.18)
+		FX.ring(get_parent(), global_position, col, 1.2 + stage * 0.7, 0.35)
+		FX.flash(get_parent(), at, col, 0.4 + stage * 0.35, 0.25)
+		SFX.gather(get_parent(), at, col, 0.35 + stage * 0.15, 8 + stage * 4)
+		_snd("parry", -11.0 + stage * 2.0, 1.1 + stage * 0.3)
+	if atk_t >= float(a.hold) or (atk_t >= CHARGE_TAP and not Input.is_action_pressed(charge_key)):
+		_loose_charged()
+
+func _loose_charged() -> void:
+	var a: Dictionary = Arts.ARTS.charged_shot
+	var stage := maxi(charge_stage, 1)
+	_aim_art()
+	_act("shoot")
+	var from := _bow_from(_attack_dir())
+	var aim := bow_dir(from)
+	_arrow(aim, float(a.stages[stage - 1]), atk_target, 0.0, true, 60.0, 9.0, from)
+	bow_loosed += 1
+	atk_hit = true
+	atk_t = 0.0
+	atk_dur = 0.35
+	FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.9, 0.6), 1.2 + stage * 0.4, 0.18)
+	_snd("swing", -2.0, 0.6)
+	shake = maxf(shake, 0.2 + stage * 0.12)
+
+# what the HUD's reticle shows: ["shot", how far drawn] or ["charge", how far, stage]; empty when nothing is drawn
+func draw_state() -> Array:
+	if atk_t < 0.0 or atk_hit:
+		return []
+	if atk_kind == "shot":
+		return ["shot", clampf(atk_t / DRAW_TIME, 0.0, 1.0)]
+	if atk_kind == "charge":
+		return ["charge", clampf(atk_t / float(Arts.ARTS.charged_shot.times[2]), 0.0, 1.0), charge_stage]
+	return []
 
 # an art says no before anything is spent
 func _refuse_art(short: String, line: String) -> void:
@@ -1988,7 +2157,7 @@ func _aim_art() -> void:
 	aim_hold = 0.8                                      # the body turns through _attack_dir; the camera stays where the player put it
 
 # an arrow from the bow toward `dir` (homing a little on `t`): pierce damage, a slight drop; `pierce` flies through them all
-func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := false, speed := 42.0, push := 2.5, from := Vector3.INF) -> Node3D:
+func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := false, speed := 42.0, push := 2.5, from := Vector3.INF, tint := Color(0, 0, 0, 0)) -> Node3D:
 	var pr: Node3D = Projectile.new()
 	get_parent().add_child(pr)
 	pr.caster = self
@@ -2001,6 +2170,7 @@ func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := f
 	pr.life = 1.1
 	pr.target = t
 	pr.crit_bonus = crit_bonus
+	pr.tint = tint
 	pr.launch(from if from != Vector3.INF else global_position + Vector3.UP * 1.35 + Vector3(dir.x, 0, dir.z).normalized() * 0.6, dir)
 	_snd("swing", -6.0, 1.9)
 	return pr
@@ -2289,17 +2459,27 @@ const CHARGE_FULL := 0.9
 func _bow() -> bool:
 	return Stats.Classes.is_bow(stats.weapon_kind)
 
-const SHOT_DUR := 0.46                                 # draw, release, recover; the arrow leaves SHOT_LOOSE after the press
-const SHOT_LOOSE := 0.28
+# hold to draw, release to loose: the draw fraction f = held / DRAW_TIME sets damage, speed and reach (a tap is the weakest)
+const DRAW_TIME := 0.8
+const TAP_MIN := 0.1                                   # the shortest draw: an earlier release looses at this
+const DRAW_MULT := [0.6, 2.4]                         # damage of a tap .. a full draw
+const DRAW_SPEED := [22.0, 55.0]
+const DRAW_LIFE := [0.45, 1.1]                         # seconds in flight: a tap drops short (about 10 m)
+const DRAW_CRIT := 0.1                                 # extra crit chance of a full draw
+const SHOT_RECOVER := 0.25                             # after the release, before the next draw
+const DRAW_WALK := 0.6                                 # walking speed (of RUN) while drawing
+const CHARGE_TAP := 0.2                                # Charged Shot: a tap still draws this long
+const PIN_TINT := Color(0.35, 1.0, 0.85)
+const BOW_ARTS := ["charged_shot", "aimed_shot", "pinning_shot", "multishot"]     # they hold no fall in the air
 
-# a quick aimed shot: no stamina, aimed like the spells (the crosshair, with the aim assist, or the lock-on)
+# the draw begins: no stamina, no time limit, aimed like the spells (the crosshair, with the aim assist, or the lock-on)
 func _start_shot() -> void:
 	atk_kind = "shot"
 	atk_t = 0.0
 	atk_hit = false
-	atk_mult = 1.1
-	atk_dur = SHOT_DUR
-	atk_hit_at = SHOT_LOOSE
+	atk_mult = DRAW_MULT[0]
+	atk_dur = SHOT_RECOVER
+	atk_hit_at = 99.0
 	atk_push = 2.0
 	atk_lift = 0.0
 	atk_tilt = 0.0
@@ -2309,23 +2489,74 @@ func _start_shot() -> void:
 	sprint = false
 	atk_target = _pick_target()
 	_aim_art()
-	_bow_draw(SHOT_LOOSE, 1.0, true)
+	_bow_draw(DRAW_TIME, 1.0, true)
 	bow_live = true
+	bow_hold = true
+	shot_art = ""
+	draw_cued = false
+	draw_key = _draw_id()
+	draw_captured = Pointer.mode() == Input.MOUSE_MODE_CAPTURED
 	_act("draw")
+
+func _draw_id() -> String:
+	return "%s|%s" % [stats.cls, offhand_model]
+
+# a held draw, one physics step: released (at least TAP_MIN), V (the bow strike), or dropped (a window, another class or bow, the pointer lost)
+func _tick_draw(down: bool, strike: bool) -> void:
+	if ui_lock or not _bow() or draw_key != _draw_id() or (draw_captured and Pointer.mode() != Input.MOUSE_MODE_CAPTURED):
+		_drop_draw()
+		return
+	if strike and stats.sp >= 5.0:                       # an enemy in your face: the draw is dropped for a swing of the bow
+		bow_live = false
+		bow_hold = false
+		_start_bowstrike()
+		return
+	combat_t = 8.0
+	sprint = false
+	face_dir = _attack_dir()
+	_aim_art()                                           # the bow follows the crosshair through the draw (the release takes it again)
+	if not draw_cued and atk_t >= DRAW_TIME:
+		draw_cued = true
+		_snd("ui_hover", 6.0, 1.5)
+	if not down and atk_t >= TAP_MIN - 0.001:
+		_loose()
+
+# the pause menu (Esc, or the browser taking the pointer) lets the string down too: nothing looses when the game goes on
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and atk_t >= 0.0 and not atk_hit and (atk_kind == "shot" or atk_kind == "charge"):
+		_drop_draw()
+
+# let the string down: no arrow
+func _drop_draw() -> void:
+	atk_t = -1.0
+	atk_queued = false
+	bow_live = false
+	bow_hold = false
+	shot_art = ""
 
 # the arrow leaves (the aim is taken again: the camera may have moved while the string was drawn)
 func _loose() -> void:
+	var f := clampf(atk_t / DRAW_TIME, 0.0, 1.0)
+	var k := clampf((f - TAP_MIN / DRAW_TIME) / (1.0 - TAP_MIN / DRAW_TIME), 0.0, 1.0)     # 0 for a tap, 1 for a full draw
 	_aim_art()
 	_act("shoot")
 	var from := _bow_from(_attack_dir())
 	var aim := bow_dir(from)
-	_arrow(aim, atk_mult, atk_target, 0.0, false, 46.0, atk_push, from)
+	var pr := _arrow(aim, lerpf(DRAW_MULT[0], DRAW_MULT[1], k), atk_target, DRAW_CRIT if f >= 1.0 else 0.0, false,
+		lerpf(DRAW_SPEED[0], DRAW_SPEED[1], k), atk_push, from)
+	pr.life = lerpf(DRAW_LIFE[0], DRAW_LIFE[1], k)
 	bow_loosed += 1
-	FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.95, 0.8), 0.5, 0.1)
+	bow_live = false
+	bow_hold = false
+	atk_hit = true
+	atk_t = 0.0
+	atk_queued = false
+	FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.95, 0.8), 0.3 + 0.3 * k, 0.1)
 
 # a draw begins (character.gd pulls the string by these): the arrow goes `rel` s after the press, the string is pulled `full`
 # times the usual way back, `flat` = the arrow flies flatter than the line to the target (as the shots always did)
 func _bow_draw(rel: float, full: float, flat: bool) -> void:
+	bow_hold = false
 	bow_draws += 1
 	bow_rel = rel
 	bow_full = full
@@ -2386,6 +2617,23 @@ func _start_bowstrike() -> void:
 	velocity.x += dir.x * 1.8
 	velocity.z += dir.z * 1.8
 
+const AIR_HITS := 3                                    # air swings per spell off the ground
+const AIR_DUR := 0.36
+const AIR_HOLD := 0.26                                 # the part of an air swing that holds the fall
+const AIR_HANG_MAX := 0.8                              # seconds of held fall in all
+const ART_HANG := 0.3
+const PLUNGE_HOLD := 0.25                              # holding attack in the air this long plunges
+const PLUNGE_MIN := 0.6                                # metres above the ground a plunge needs
+const PLUNGE_RECOVER := 0.3
+const LAND_CUT := 0.15                                 # recovery of a swing cut by the landing; a plunge can be rolled out of after PLUNGE_RECOVER - this
+
+# off the ground for real (a dip down a slope is not: that stays a ground swing)
+func _airborne() -> bool:
+	return st == AIR and (velocity.y > 1.0 or _height() > 0.3)
+
+func _can_plunge() -> bool:
+	return not plunging and stats.sp >= 10.0 and _height() >= PLUNGE_MIN
+
 const COMBO_MULT := [1.0, 1.1, 1.25, 2.0]
 const COMBO_DUR := [0.42, 0.42, 0.46, 0.72]
 const COMBO_HIT := [0.15, 0.15, 0.17, 0.3]
@@ -2422,6 +2670,7 @@ func _start_attack(air: bool, chained: bool) -> void:
 		atk_lift = 2.5
 		atk_tilt = 0.0
 	elif air:
+		air_hits_n += 1
 		atk_kind = "air"
 		atk_mult = 1.1
 		atk_dur = 0.4
@@ -2429,7 +2678,9 @@ func _start_attack(air: bool, chained: bool) -> void:
 		atk_push = 2.0
 		atk_lift = 4.5                                     # keeps a juggled enemy up
 		atk_tilt = COMBO_TILT[combo]
-		velocity.y = maxf(velocity.y, 2.5)                 # hang in the air a moment
+		atk_dur = AIR_DUR
+		if air_held < AIR_HANG_MAX:
+			velocity.y = maxf(velocity.y, 1.0)             # hang in the air a moment
 	elif whip:
 		atk_kind = "finisher" if combo == 2 else "light"
 		atk_mult = WHIP_MULT[combo]
@@ -2535,8 +2786,8 @@ func _attack_dir() -> Vector3:
 	return Basis(Vector3.UP, yaw) * Vector3.FORWARD
 
 func _strike() -> void:
-	if atk_kind == "shot":
-		_loose()
+	if atk_kind == "aim" and shot_art != "":
+		_loose_art()
 		return
 	if whip_k >= 0 and _whip() and atk_kind in ["light", "finisher", "air", "dash"]:
 		_whip_strike()
@@ -2737,6 +2988,9 @@ func _start_plunge() -> void:
 
 func _plunge_land() -> void:
 	plunging = false
+	recover_t = PLUNGE_RECOVER
+	velocity.x = 0.0
+	velocity.z = 0.0
 	var hits := 0
 	for m in _monsters_near(5.5):
 		var d: Vector3 = m.global_position - global_position
@@ -2805,6 +3059,7 @@ func _process(_dt: float) -> void:
 		bubble.position = Vector3.UP * 0.95
 		add_child(bubble)
 	bubble.visible = barrier_hp > 0.0
+	_charge_fx()
 	block_flash = maxf(block_flash - real * 5.0, 0.0)
 	var ts := 1.0
 	if slow_left > 0.0:
@@ -2814,6 +3069,27 @@ func _process(_dt: float) -> void:
 	if ui_lock or dead_t >= 0.0:
 		ts = 1.0
 	Engine.time_scale = ts
+
+# the light gathering on the arrow while Charged Shot charges: bigger with each stage
+func _charge_fx() -> void:
+	var on := _charging()
+	if charge_glow == null:
+		if not on:
+			return
+		charge_glow = MeshInstance3D.new()
+		charge_glow.mesh = SFX.quad(1.0)
+		charge_glow.material_override = SFX.add_mat(Color(1.0, 0.8, 0.4, 0.8))
+		charge_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		charge_glow.top_level = true
+		add_child(charge_glow)
+	charge_glow.visible = on
+	if not on:
+		return
+	var at: Vector3 = global_position + Vector3.UP * 1.35 + _attack_dir() * 0.7
+	if rig != null and is_instance_valid(rig) and rig.nock_tip() != Vector3.INF:
+		at = rig.nock_tip()
+	charge_glow.global_position = at
+	charge_glow.scale = Vector3.ONE * (0.25 + 0.3 * charge_stage) * (1.0 + 0.08 * sin(Time.get_ticks_msec() * 0.03))
 
 func _snd(n: String, db := 0.0, pitch := 1.0) -> void:
 	if sfx and n != "":

@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed, real keys: the Warrior's and the Knight's arts (1, 2, 3) against spawned enemies on the south road.
 # Warrior: Power Slash (big hit, cooldown), Whirlwind (hits all round), War Cry (attack buff, enemies turn); a second press
 # during the cooldown does nothing. Knight: Shield Bash (stuns), Parry Counter (a bite is answered, no damage), Rally (defence

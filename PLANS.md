@@ -693,7 +693,7 @@ Files: `skills.gd`, `arts.gd`, `player.gd` (growth hooks, new arts), `monster.gd
 Regression risks: the Tamer class (Tame, Command, partner AI, whip) must not change for a Tamer; contract targets and bosses refused by Beast Ally; escorts and clients never allied; Backstab landing (stucktest); class arts still need proficiency while tree arts do not; the apply window (applytest); old saves (savetest).
 Edge cases: Beast Ally's beast dies, the player dies or enters a building mid-ally (it ends cleanly); allying a monster another quest counts (kill counts go to the player as normal); Shadow Step with no space behind the target (land beside it, never inside rock or under the floor); registration with a debug-raised skill already above 3.
 
-#### M4.8s Archer draw and aerial attacks (owner play-test 2026-12-30)
+#### M4.8s Archer draw and aerial attacks: done 2026-12-30, approved
 
 Owner, 2026-12-30: "archer is too strong. need lmb to not instantly shoot arrow. instead, need to hold and release (draw bow and release). charged shot and aimed shot have 0 difference. need aerial combat too. meaning should be able to jump and attack while mid-air".
 

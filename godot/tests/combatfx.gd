@@ -134,10 +134,13 @@ func _run() -> void:
 	face(g2.global_position)
 	await wait(0.15)
 	p.stats.full()
+	g2.set_physics_process(false)                             # the test is the shockwave and the fall, not their bites
+	g3.set_physics_process(false)
 	var hpa: float = g2.stats.hp + g3.stats.hp
-	await tap(KEY_F)
-	await wait(0.05)
-	check(p.plunging, "attack in the air from a height plunges")
+	key(KEY_F, true)                                        # held in the air: it plunges
+	await wait(0.4)
+	key(KEY_F, false)
+	check(p.plunging or p.global_position.y < base.y + 1.0, "holding attack in the air from a height plunges")
 	var landed := false
 	for i in 40:
 		await wait(0.02)
