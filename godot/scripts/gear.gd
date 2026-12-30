@@ -73,6 +73,7 @@ static func _add(id: String, d: Dictionary) -> void:
 static func _build() -> void:
 	# ---- swords ----
 	_w("wanderer_sword", "Traveller's sword", "main", "sword", "sword_2", 1, 0, {}, "sword", IRON, "The plain blade you woke up with. It has seen little use.", {"start": true, "wanderer": true})
+	_w("training_sword", "Training sword", "main", "sword", "sword", 1, 0, {"atk": 3}, "sword", IRON, "A dulled sword for practice. Anyone can hold one.")
 	_w("iron_sword", "Iron sword", "main", "sword", "sword", 1, 0, {}, "sword", IRON, "A plain iron sword, standard issue for new swordsmen.", {"start": true})
 	_w("steel_sword", "Steel sword", "main", "sword", "sword_2", 4, 1, {"atk": 12}, "sword", STEEL, "A well-balanced steel blade with a keen edge.")
 	_w("knight_sword", "Knight's sword", "main", "sword", "sword_big", 9, 2, {"atk": 24}, "sword", Color(0.7, 0.82, 1.0), "A broad blade carried by knights of the old order.")
@@ -100,6 +101,7 @@ static func _build() -> void:
 	_w("wooden_bow", "Wooden bow", "main", "bow", "bow_wooden", 1, 0, {}, "bow", WOOD, "A simple bow of seasoned wood. It takes both hands.", {"start": true, "two": true, "hand": "L"})
 	_w("yew_longbow", "Yew longbow", "main", "bow", "bow_wooden2", 5, 1, {"atk": 12}, "bow", Color(0.78, 0.6, 0.34), "A tall yew bow with a long, steady pull. It takes both hands.", {"two": true, "hand": "L"})
 	_w("golden_bow", "Golden bow", "main", "bow", "bow_golden", 12, 3, {"atk": 30, "crit": 0.02}, "bow", GOLD, "A gilded bow strung with spun gold. It takes both hands.", {"two": true, "hand": "L"})
+	_w("hunting_bow", "Hunting bow", "main", "bow", "bow_wooden", 1, 0, {"atk": 3}, "bow", WOOD, "A plain bow for hunting rabbits. Anyone can hold one. It takes both hands.", {"two": true, "hand": "L"})
 	_w("shortbow", "Shortbow", "main", "shortbow", "bow_wooden2", 1, 0, {}, "shortbow", WOOD, "A short, quick bow for riders and rogues. It takes both hands.", {"start": true, "two": true, "hand": "L"})
 	_w("gilded_shortbow", "Gilded shortbow", "main", "shortbow", "bow_golden", 10, 2, {"atk": 20, "crit": 0.02}, "shortbow", GOLD, "A short bow with golden limbs. It takes both hands.", {"two": true, "hand": "L"})
 	# ---- casting ----

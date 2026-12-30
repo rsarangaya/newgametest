@@ -265,6 +265,7 @@ func data() -> void:
 		has_shield = has_shield or d.get("wk", "") == "shield"
 		if (d.tags as Array).has("cloth") or (d.tags as Array).has("cloak") or (d.tags as Array).has("accessory") or d.get("wk", "") in ["staff", "wand", "tome"]:
 			wrong_smith.append(id)
+	check(smith.has("hunting_bow") and smith.has("training_sword") and Shops.buy_price("hunting_bow") <= 22 and Shops.buy_price("training_sword") <= 22, "and a cheap bow and sword anyone can hold (%d, %d G)" % [Shops.buy_price("hunting_bow"), Shops.buy_price("training_sword")])
 	check(wrong_smith.is_empty() and has_shield, "Ironhand Smithy sells weapons, shields and light, medium and heavy armour, nothing magic or cloth (%s)" % str(wrong_smith))
 	var kinds := {}
 	for id in smith:

@@ -655,7 +655,7 @@ Acceptance criteria:
 Regression risks: escort contracts (client, ambushes, `Quests.fail`) if escort.gd changes; the church interior (Anselm's talk during the well chain, healing/respec, the discount); skeleton kill counts for bounties (Old Rattlebones) and contracts; `player._arrow` damage for everyone (Multishot, Charged Shot, Aimed Shot); `_heal_self` for Minor Heal; the board hiding `trial_adv`; `Classes.trial_for` for thief and tamer.
 Edge cases: abandoning part 2 mid-way (poachers, dead, escort despawn; `black_letter` only after follow); a range round when a window opens, the player dies or enters a building (round ends); Ysolde and an escort contract both taken (one escort at a time: the mentor refuses or escort.gd prefers the class quest; say which); a promoted Hunter/Priest talking to their mentor; dying at the camp (step kept, Hask respawns at full HP).
 
-#### M4.8r Beginner skill rework and guild building fixes (owner-approved 2026-12-26; in progress)
+#### M4.8r Beginner skill rework and guild building fixes: done 2026-12-30, approved
 
 Owner play-test, 2026-12-26: "adventuresr guild looks like it has 2 doors, and the quest board is just a sign post. need to rework beginner class system. I got A beast tamer, but only available skill is calm enemy. and only gives a little utility and xp per use. so its stupidly grindy and not fun at all to try to get beast tamer lvl 5". Cause: Taming grows only from Tame, Command and Calm Beast (2 XP, Calm Beast 8 MP and a 15 s cooldown, no damage); Faith (Minor Heal only) and Archery (no bow in the tutorial) have the same problem in milder form; Swordsmanship gets nothing from the tutorial dagger. DESIGN "Skills, the crystal and applying for a class" (the M4.8r paragraph).
 
@@ -692,6 +692,16 @@ Acceptance criteria:
 Files: `skills.gd`, `arts.gd`, `player.gd` (growth hooks, new arts), `monster.gd` (ally state), `tamer.gd` (valid), `guild.gd` (register, lines, board), `savegame.gd` (load fix-up), `gear.gd`/`shops.gd` (bow, sword), `quests.gd` (tut_shop), `interior.gd` (door), `hud.gd` (Skill page layout), tests.
 Regression risks: the Tamer class (Tame, Command, partner AI, whip) must not change for a Tamer; contract targets and bosses refused by Beast Ally; escorts and clients never allied; Backstab landing (stucktest); class arts still need proficiency while tree arts do not; the apply window (applytest); old saves (savetest).
 Edge cases: Beast Ally's beast dies, the player dies or enters a building mid-ally (it ends cleanly); allying a monster another quest counts (kill counts go to the player as normal); Shadow Step with no space behind the target (land beside it, never inside rock or under the floor); registration with a debug-raised skill already above 3.
+
+#### M4.8s Archer draw and aerial attacks (owner play-test 2026-12-30; plan with /milestone-start)
+
+Owner, 2026-12-30: "archer is too strong. need lmb to not instantly shoot arrow. instead, need to hold and release (draw bow and release). charged shot and aimed shot have 0 difference. need aerial combat too. meaning should be able to jump and attack while mid-air".
+
+Requirements (detail them at the start):
+1. **Bow draw:** with a bow or shortbow, LMB no longer looses at once: hold to draw (the draw shown on the body and on the crosshair), release to loose; damage and arrow speed scale with the draw time (a tap is weak and short, full draw after about 0.8 s). Rebalance so the Archer is no longer the strongest first class (a test compares damage per second with the Swordsman on the same targets).
+2. **Charged Shot vs Aimed Shot:** clearly different roles (for example Charged Shot a long draw that pierces and knocks back; Aimed Shot a quick precise shot with a sure crit or a long-range bonus), with numbers and effects a test can tell apart.
+3. **Aerial attacks:** attacking in mid-air works for every weapon: a short air combo for melee (a brief hang), a plunge on a held attack, arrows and spells while airborne; no endless hover, never stuck in the air (stucktest), a landing recovery.
+Size: Milestone (`player.gd` combat). Regression risks: roll, slide, mantle, Backstab landing, the range objective, Multishot, class-quest arrow counts.
 
 #### M4.8c Thief and Tamer (plan after M4.8b)
 

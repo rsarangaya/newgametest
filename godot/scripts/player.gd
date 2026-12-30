@@ -117,6 +117,12 @@ var sneak_scan := 0.0                  # the stealth growth's clock: next look, 
 var sneak_acc := 0.0
 var brace_t := 0.0                     # Brace
 var calm_target: Node3D = null         # Calm Beast: who the cast is on
+var ally_target: Node3D = null         # Beast Ally: who the cast is on
+var step_target: Node3D = null         # Shadow Step: who you step behind
+var beast_ally: Node3D = null          # the beast fighting for you (monster.gd start_ally)
+var step_t := 0.0                      # Shadow Step: the next dagger hit within this many seconds is a backstab
+var chase_t := 9.0                     # seconds since a monster within 20 m was last after you (Minor Heal's "in combat")
+var chase_scan := 0.0
 var quests := Quests.blank()           # the quest log (quests.gd); saved
 var relations := {}                    # the people met (relations.gd: id -> affinity, how met, note); saved
 var perks: Array = []                  # ids from the class quests (classquests.gd PERKS); saved
@@ -161,7 +167,7 @@ var aim_hold := 0.0                     # seconds an aimed art keeps its aim (se
 var aim_pt := Vector3.ZERO              # where the crosshair pointed then, and the ray that found it
 var aim_ray := Vector3.FORWARD
 var aim_mon: Node3D = null              # the monster the aim assist snapped to (set by _aim_point)
-const AIMED_ARTS := ["fire_bolt", "ice_lance", "thunder", "holy_smite", "charged_shot", "multishot", "ki_blast", "tame", "command", "blast", "aimed_shot", "calm_beast"]
+const AIMED_ARTS := ["fire_bolt", "ice_lance", "thunder", "holy_smite", "charged_shot", "multishot", "ki_blast", "tame", "command", "blast", "aimed_shot", "calm_beast", "pinning_shot", "sacred_spark"]
 var atk_target: Node3D = null          # who this swing goes for (lock-on or the one in front)
 var whip_k := -1                       # the whip swing in hand: 0 right to left, 1 left to right, 2 overhead (-1: none); character.gd draws the lash by it
 var whip_pt := Vector3.ZERO            # where the lash goes (the target's middle, or the crosshair's way), and the longest it may get (m from the hand)
@@ -273,6 +279,9 @@ func respawn() -> void:
 	buff_atk_t = 0.0
 	buff_def_t = 0.0
 	brace_t = 0.0
+	step_t = 0.0
+	chase_t = 9.0
+	end_ally()
 	sneak_t = 0.0
 	sneak_acc = 0.0
 	counter_stance_t = 0.0
@@ -637,6 +646,7 @@ func _die() -> void:
 	stats.hp = 0.0
 	dead_t = 0.0
 	atk_t = -1.0
+	end_ally()
 	_cancel_cast(false)
 	lock_target = null
 	_act("death")
@@ -768,6 +778,13 @@ func learn_node(id: String) -> String:
 # the stealth growth, and Sneak's and Brace's clocks
 func _tick_skills(dt: float) -> void:
 	sneak_t = maxf(sneak_t - dt, 0.0)
+	step_t = maxf(step_t - dt, 0.0)
+	chase_t += dt
+	chase_scan -= dt
+	if chase_scan <= 0.0:
+		chase_scan = 0.5
+		if _chased():
+			chase_t = 0.0
 	if brace_t > 0.0:
 		brace_t -= dt
 		if brace_t <= 0.0:
@@ -785,6 +802,33 @@ func _tick_skills(dt: float) -> void:
 	if sneak_acc >= Skills.SNEAK_EVERY:
 		sneak_acc -= Skills.SNEAK_EVERY
 		skill_grow("sneak")
+
+# a monster after you within 20 m
+func _chased() -> bool:
+	return _monsters_near(20.0).any(func(m): return m.state == "chase")
+
+# hit or chased in the last 5 s
+func in_combat() -> bool:
+	return hurt_t < 5.0 or chase_t < 5.0 or _chased()
+
+# a monster died (monster.gd _die): Beast Taming from your ally's kills and, with Calm Beast, your own kills of beasts
+func beast_kill(m: Node3D) -> void:
+	if m.last_by == "ally":
+		skill_grow("ally_kill")
+	elif m.last_by == "player" and skill_nodes.has("calm_beast") and Tamer.refusal(m) == "":
+		skill_grow("beast_kill")
+
+# is a beast you allied or calmed alive within 12 m (your blows then feed Beast Taming)?
+func _beside_beast() -> bool:
+	if Tamer.valid(beast_ally) and beast_ally.alive() and beast_ally.global_position.distance_to(global_position) <= 12.0:
+		return true
+	return _monsters_near(12.0).any(func(m): return m.calmed_by_me and m.soothed_t > 0.0)
+
+# the alliance ends (death, a building, a load): the beast goes back to being itself
+func end_ally() -> void:
+	if Tamer.valid(beast_ally):
+		beast_ally.end_ally()
+	beast_ally = null
 
 # events the quests count (quests.gd): a monster of this kind died by your hand, something entered the bag, you talked to this person
 func quest_kill(kind: String) -> void:
@@ -983,7 +1027,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		_chant_hit(dmg)
 		# flinch: interrupts a swing that has not landed yet, then a moment before the next one; at most once every 1.2 s
 		# (poise), so a crowd cannot stun-lock you. Rolls, charges, plunges and spins carry on through it.
-		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "rising_cut", "palm", "whirlwind", "bash", "cry", "stance", "counter", "cast", "aim", "shot", "rush", "backstab"]   # arts and the spin power through
+		var armoured := atk_t >= 0.0 and atk_kind in ["spin", "power_slash", "rising_cut", "sweeping_cut", "palm", "whirlwind", "bash", "cry", "stance", "counter", "cast", "aim", "shot", "rush", "backstab"]   # arts and the spin power through
 		if poise_t <= 0.0 and roll_t <= 0.0 and charge_t < 0.0 and not plunging and not armoured and not (atk_t >= 0.0 and atk_hit):
 			atk_t = -1.0
 			atk_queued = false
@@ -1295,13 +1339,23 @@ func _use_art(slot: int) -> void:
 			system(why)
 			_snd("ui_back", -6.0)
 			return
-	if id == "aimed_shot" and not _bow():
+	if id in ["aimed_shot", "pinning_shot"] and not _bow():
 		_refuse_art("%s needs a bow" % a.name, "%s needs a bow in hand: a bow, shortbow or crossbow" % a.name)
 		return
 	if id == "calm_beast":
 		calm_target = _calm_pick()
 		if calm_target == null:
 			_refuse_art("No beast to calm", "No beast to calm within %d m" % int(a.range))
+			return
+	if id == "shadow_step":
+		step_target = _step_pick()
+		if step_target == null:
+			_refuse_art("No target to step to", "No target within %d m" % int(a.range))
+			return
+	if id == "beast_ally":
+		ally_target = _ally_pick()
+		if ally_target == null:
+			_refuse_art("No beast to call", "No beast to befriend within %d m (not a boss, person or contract target)" % int(a.range))
 			return
 	var mp_need: float = art_mp(a)
 	if godded():
@@ -1322,6 +1376,10 @@ func _use_art(slot: int) -> void:
 		_aim_art()
 	if id == "calm_beast":
 		atk_target = calm_target
+	if id == "beast_ally":
+		atk_target = ally_target
+	if id == "shadow_step":
+		atk_target = step_target
 	if id == "tame":
 		atk_target = tame_target                 # the locked one first (Tamer.check), not the lock-on-only rule above
 	FX.popup(get_parent(), global_position + Vector3.UP * 2.3, a.name, Color(1.0, 0.85, 0.45), 1.0)
@@ -1365,6 +1423,12 @@ func _use_art(slot: int) -> void:
 			_heavy_arrow(float(a.mult), false, 4.0)
 		"rising_cut":
 			_art_swing("rising_cut", float(a.mult) * (1.0 + node_mod("rising_cut_dmg")), 0.75, 0.32, 4.0, 5.0, 1.25, "finisher", 5.0)
+		"sweeping_cut":
+			_art_swing("sweeping_cut", float(a.mult), 0.6, 0.22, 4.0, 0.5, 0.0, "finisher", 2.0)
+		"pinning_shot":
+			_heavy_arrow(float(a.mult), false, 2.0, float(a.slow))
+		"shadow_step":
+			_shadow_step()
 		"palm_strike":
 			_art_swing("palm", float(a.mult), 0.5, 0.18, 4.0, 0.0, 0.0, "hook", 3.0)
 		"sneak":
@@ -1411,7 +1475,7 @@ func _use_art(slot: int) -> void:
 			skill_grow("tame")
 
 # a heavy arrow (Charged Shot, Aimed Shot): a long draw, a glow, then the release
-func _heavy_arrow(mult: float, pierce: bool, push: float) -> void:
+func _heavy_arrow(mult: float, pierce: bool, push: float, slow := 0.0) -> void:
 	_bow_draw(0.5, 1.2, true)
 	_art_swing("aim", 0.0, 0.85, 99.0, 0.0, 0.0, 0.0, "aim", 0.0)
 	FX.ring(get_parent(), global_position, Color(1.0, 0.9, 0.6), 1.6, 0.5)
@@ -1422,7 +1486,9 @@ func _heavy_arrow(mult: float, pierce: bool, push: float) -> void:
 		_act("shoot")
 		var from := _bow_from(_attack_dir())
 		var aim := bow_dir(from)                                # flat when nobody is picked out, mostly flat onto a low target (see bow_dir)
-		_arrow(aim, mult, atk_target, 0.25, pierce, 55.0, push, from)
+		var pr := _arrow(aim, mult, atk_target, 0.25 if slow <= 0.0 else 0.0, pierce, 55.0, push, from)
+		if slow > 0.0:
+			pr.on_hit = func(m): m.status("slow", slow, 0.5)
 		bow_loosed += 1
 		FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.9, 0.6), 1.2, 0.15)
 		shake = maxf(shake, 0.2))
@@ -1547,13 +1613,44 @@ func _release_spell(id: String) -> void:
 		"heal":
 			_heal_self(0.35)
 		"minor_heal":
+			var full: bool = stats.hp >= stats.max_hp() - 0.5     # (judged before the heal)
+			var fight := in_combat()
 			_heal_self(float(Arts.ARTS.minor_heal.heal))
+			if full:
+				skill_grow("heal_full")
+			else:
+				skill_grow("minor_heal")
+				if fight:
+					skill_grow("heal_fight")
+		"arc_burst":
+			_arc_burst()
+		"sacred_spark":
+			var sp := _bolt("holy", float(Arts.ARTS.sacred_spark.mult), Callable())
+			sp.src = "holy"
+			sp.dtype = "light"
+			sp.drain = float(Arts.ARTS.sacred_spark.drain)
+		"beast_ally":
+			if not Tamer.allyable(ally_target) or ally_target.global_position.distance_to(global_position) > float(Arts.ARTS.beast_ally.range) + 3.0:
+				FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "It got away", Color(0.8, 0.8, 0.85), 0.9)
+				stats.mp = minf(stats.max_mp(), stats.mp + art_mp(Arts.ARTS.beast_ally))
+				art_cd[id] = 1.5
+				return
+			end_ally()                                            # one ally at a time
+			beast_ally = ally_target
+			beast_ally.start_ally(self, float(Arts.ARTS.beast_ally.dur))
+			FX.popup(get_parent(), beast_ally.global_position + Vector3.UP * (float(beast_ally.spec.h) + 0.5), "Ally!", Color(0.6, 1.0, 0.7), 1.2)
+			FX.ring(get_parent(), beast_ally.global_position, Color(0.55, 1.0, 0.65), 1.8, 0.4)
+			_snd("tame", -4.0)
 		"blast":
 			_bolt("arcane", blast_mult(), Callable())
 		"calm_beast":
 			if not Tamer.valid(calm_target) or not calm_target.alive():
 				return
+			var fresh: bool = calm_target.soothed_t <= 0.0
 			calm_target.calm(float(Arts.ARTS.calm_beast.dur) + node_mod("calm_time"))
+			calm_target.calmed_by_me = true
+			if fresh:
+				skill_grow("calm")
 			FX.popup(get_parent(), calm_target.global_position + Vector3.UP * (float(calm_target.spec.h) + 0.5), "Calmed", Color(0.6, 1.0, 0.7), 1.1)
 			FX.ring(get_parent(), calm_target.global_position, Color(0.55, 1.0, 0.65), 1.8, 0.4)
 			_snd("tame", -6.0)
@@ -1579,7 +1676,7 @@ func _release_spell(id: String) -> void:
 			Tamer.tame(self)
 		"beast_heal":
 			Tamer.heal(self)
-	if id != "tame":                                       # (Tame counts itself, when the roll is made)
+	if id != "tame" and id != "minor_heal" and id != "calm_beast":     # (these count themselves)
 		skill_grow(str(Skills.CAST_EVENT.get(id, "spell")))
 
 func _heal_self(frac: float) -> void:
@@ -1592,6 +1689,101 @@ func _heal_self(frac: float) -> void:
 	FX.burst(get_parent(), global_position + Vector3.UP * 1.0, Color(0.6, 1.0, 0.6), 18, 2.5)
 	hurt_flash = 0.0
 	_snd("levelup", -6.0, 1.3)
+# Arc Burst: everything around you is struck and thrown back
+func _arc_burst() -> void:
+	var a: Dictionary = Arts.ARTS.arc_burst
+	var r := float(a.range)
+	for m in _monsters_near(r + 4.0):
+		var d: Vector3 = m.global_position - global_position
+		if absf(d.y) < 2.6 and Vector2(d.x, d.z).length() < r + float(m.radius) * 0.5:
+			_hit(m, float(a.mult), 9.0, 2.0, "arcane", 0.0, "spell")
+	var col := Color(0.65, 0.6, 1.0)
+	FX.ring(get_parent(), global_position, col, r, 0.4)
+	FX.burst(get_parent(), global_position + Vector3.UP * 0.8, col, 30, 7.0)
+	FX.flash(get_parent(), global_position + Vector3.UP * 1.0, col, 2.0, 0.2)
+	_snd("slam", -6.0, 1.5)
+	shake = maxf(shake, 0.35)
+
+# Shadow Step's target: the locked or aimed one, else the nearest in front of the camera
+func _step_pick() -> Node3D:
+	var reach := float(Arts.ARTS.shadow_step.range)
+	var m: Node3D = Tamer.pick_target(self)
+	if m != null and m.global_position.distance_to(global_position) <= reach + float(m.radius):
+		return m
+	var fwd := Basis(Vector3.UP, yaw) * Vector3.FORWARD
+	var best: Node3D = null
+	var bd := 1e9
+	for o in _monsters_near(reach + 1.0):
+		var d: Vector3 = o.global_position - global_position
+		d.y = 0.0
+		if d.length() > reach + float(o.radius) or fwd.dot(d.normalized()) < 0.2:
+			continue
+		if d.length() < bd:
+			bd = d.length()
+			best = o
+	return best
+
+# blink behind the target, else beside it (never into rock or under the floor); the next dagger hit within 2 s is a backstab
+func _shadow_step() -> void:
+	var t := step_target
+	if not Tamer.valid(t) or not t.alive():
+		return
+	var from := global_position
+	var to := _step_spot(t)
+	for p in [from, to]:
+		FX.burst(get_parent(), p + Vector3.UP * 1.0, Color(0.35, 0.2, 0.5), 20, 3.0)
+		FX.flash(get_parent(), p + Vector3.UP * 1.0, Color(0.5, 0.3, 0.8), 1.8, 0.25)
+	global_position = to
+	velocity = Vector3.ZERO
+	var d: Vector3 = t.global_position - global_position
+	d.y = 0.0
+	if d.length() > 0.05:
+		face_dir = d.normalized()
+		yaw = atan2(-d.x, -d.z)
+	step_t = float(Arts.ARTS.shadow_step.window)
+	_snd("swing", -4.0, 0.6)
+	skill_grow("step")
+
+func _step_spot(t: Node3D) -> Vector3:
+	var back := -Vector3(sin(t.yaw), 0, cos(t.yaw))
+	var side := Vector3(back.z, 0, -back.x)
+	for off in [back, side, -side]:
+		var at: Vector3 = t.global_position + off * (float(t.radius) + 0.9)
+		at.y = maxf(at.y, t.global_position.y - 1.0)
+		if not _ray(t.global_position + Vector3.UP * 0.9, at + Vector3.UP * 0.9).is_empty():
+			continue                                       # a wall between the target and the spot
+		var top := at + Vector3.UP * 1.5
+		var roof := _ray(at + Vector3.UP * 0.9, top)
+		if not roof.is_empty():
+			top = roof.position - Vector3.UP * 0.05
+		var hit := _ray(top, top + Vector3.DOWN * 4.0)
+		if hit.is_empty():
+			continue
+		var y := _rest_y(hit)
+		if absf(y - t.global_position.y) > 1.5:
+			continue
+		at.y = y
+		if _fits(at):
+			return at
+	return global_position
+
+# the beast for Beast Ally: the locked or aimed one, else a calmed one, else the nearest
+func _ally_pick() -> Node3D:
+	var reach := float(Arts.ARTS.beast_ally.range)
+	var m: Node3D = Tamer.pick_target(self)
+	if Tamer.allyable(m) and m.global_position.distance_to(global_position) <= reach + float(m.radius):
+		return m
+	var best: Node3D = null
+	var bs := 1e9
+	for o in _monsters_near(reach + 3.0):
+		if not Tamer.allyable(o) or o.global_position.distance_to(global_position) > reach + float(o.radius):
+			continue
+		var sc: float = o.global_position.distance_to(global_position) + (0.0 if o.soothed_t > 0.0 else 100.0)
+		if sc < bs:
+			bs = sc
+			best = o
+	return best
+
 # run `f` after `sec` seconds (a spell released once its circle has formed)
 func _after(sec: float, f: Callable) -> void:
 	get_tree().create_timer(sec).timeout.connect(func():
@@ -1599,7 +1791,7 @@ func _after(sec: float, f: Callable) -> void:
 			f.call())
 
 # a spell bolt from the casting hand toward the art's target (or straight ahead); `effect(monster)` runs on a hit
-func _bolt(kind: String, mult: float, effect: Callable) -> void:
+func _bolt(kind: String, mult: float, effect: Callable) -> Node3D:
 	var pr: Node3D = Projectile.new()
 	get_parent().add_child(pr)
 	pr.caster = self
@@ -1613,6 +1805,7 @@ func _bolt(kind: String, mult: float, effect: Callable) -> void:
 	var aim := _aim_at(atk_target, 1.35, from)             # from the staff's head to what the crosshair is on
 	pr.launch(from, aim)
 	_snd("swing", -4.0, 1.6 if kind == "ice" else 1.3)
+	return pr
 
 # where a ground spell lands: on the target, else the ground under the crosshair (at most 14 m out), else `ahead` metres in front
 func _spell_point(ahead: float) -> Vector3:
@@ -1795,7 +1988,7 @@ func _aim_art() -> void:
 	aim_hold = 0.8                                      # the body turns through _attack_dir; the camera stays where the player put it
 
 # an arrow from the bow toward `dir` (homing a little on `t`): pierce damage, a slight drop; `pierce` flies through them all
-func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := false, speed := 42.0, push := 2.5, from := Vector3.INF) -> void:
+func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := false, speed := 42.0, push := 2.5, from := Vector3.INF) -> Node3D:
 	var pr: Node3D = Projectile.new()
 	get_parent().add_child(pr)
 	pr.caster = self
@@ -1810,6 +2003,7 @@ func _arrow(dir: Vector3, mult: float, t: Node3D, crit_bonus := 0.0, pierce := f
 	pr.crit_bonus = crit_bonus
 	pr.launch(from if from != Vector3.INF else global_position + Vector3.UP * 1.35 + Vector3(dir.x, 0, dir.z).normalized() * 0.6, dir)
 	_snd("swing", -6.0, 1.9)
+	return pr
 
 # Rush Combo: one punch of the flurry (alternating fists); the last is a heavy blow that launches
 func _rush_hit(last: bool) -> void:
@@ -2348,7 +2542,8 @@ func _strike() -> void:
 		_whip_strike()
 		return
 	var dir := _attack_dir()
-	var wide := atk_kind in ["finisher", "dash", "power_slash", "rising_cut", "counter", "backstab"]
+	var wide := atk_kind in ["finisher", "dash", "power_slash", "rising_cut", "counter", "backstab", "sweeping_cut"]
+	var sweep := atk_kind == "sweeping_cut"
 	var short := atk_kind == "bash"
 	var hits := 0
 	for m in _monsters_near(7.0):
@@ -2356,10 +2551,10 @@ func _strike() -> void:
 		if absf(d.y) > 2.6:
 			continue
 		d.y = 0
-		var reach := (1.5 if short or atk_kind == "palm" else (2.0 if wide else (1.9 if atk_kind == "bowstrike" else 1.75))) + float(m.radius)          # sword reach past the monster's body
+		var reach := (1.5 if short or atk_kind == "palm" else (float(Arts.ARTS.sweeping_cut.range) if sweep else (2.0 if wide else (1.9 if atk_kind == "bowstrike" else 1.75)))) + float(m.radius)          # sword reach past the monster's body
 		if d.length() < reach and (d.length() < 0.9 or dir.dot(d.normalized()) > (-0.1 if wide else 0.25)):
 			_hit(m, atk_mult, atk_push, atk_lift, "pierce" if atk_kind == "backstab" else ("blunt" if atk_kind == "bowstrike" or atk_kind == "palm" else _wtype()), 0.0,
-				"fist" if atk_kind == "palm" else "")
+				"fist" if atk_kind == "palm" else "", str(Skills.ART_GROW.get(atk_kind, "")))
 			if atk_kind == "bowstrike":
 				m.stagger = maxf(m.stagger, 0.35)
 			if atk_kind == "palm" and not m.spec.get("big", false):
@@ -2376,7 +2571,7 @@ func _strike() -> void:
 		FX.slash(get_parent(), global_position + Vector3.UP * 1.0, dir, Color(0.9, 0.78, 0.55, 0.9), 1.5, 130.0, atk_tilt, 0.12)
 		_snd("block", -4.0, 0.9)
 		return
-	if _unarmed() or atk_kind == "palm":                    # fists: a burst of force at the knuckles, no blade arc
+	if (_unarmed() and not sweep) or atk_kind == "palm":     # fists: a burst of force at the knuckles, no blade arc
 		var at := global_position + Vector3.UP * 1.2 + dir * 1.0
 		FX.flash(get_parent(), at, Color(1.0, 0.85, 0.5) if wide else Color(0.85, 0.9, 1.0), 1.4 if wide else 0.8, 0.12)
 		if wide:
@@ -2384,7 +2579,7 @@ func _strike() -> void:
 		return
 	var gold := atk_kind in ["power_slash", "rising_cut", "counter", "backstab"]
 	FX.slash(get_parent(), global_position + Vector3.UP * (1.0 if atk_kind != "air" else 0.9), dir, Color(1.0, 0.8, 0.35, 0.95) if gold else Color(0.75, 0.9, 1.0, 0.95),
-		2.0 if wide else 1.75, 200.0 if wide else 150.0, atk_tilt)
+		3.0 if sweep else (2.0 if wide else 1.75), 220.0 if sweep else (200.0 if wide else 150.0), atk_tilt)
 	if hits == 0 and atk_kind == "finisher":
 		shake = maxf(shake, 0.15)
 
@@ -2459,12 +2654,17 @@ func lucky_crit(dmg: float, crit: bool) -> Array:
 
 # one blow landing on a monster: damage (a counter crits), knockback and launch, sparks, sound, hit-stop and shake
 # `src` names the skill it belongs to (skills.gd DAMAGE); "" reads the weapon in hand, "none" belongs to no skill
-func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", crit_bonus := 0.0, src := "") -> void:
+# `grow` is the growth event a tree art's blow counts for (Skills.ART_GROW), "" for the source's own. Returns the damage dealt.
+func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", crit_bonus := 0.0, src := "", grow := "") -> float:
 	var counter := counter_t > 0.0
 	if src == "":
 		src = "backstab" if atk_kind == "backstab" and atk_t >= 0.0 else str(Skills.WEAPON_SRC.get(stats.weapon_kind, ""))
+	var stepped := step_t > 0.0 and src == "dagger"      # Shadow Step: the first dagger hit counts as a backstab
+	if stepped:
+		step_t = 0.0
+		src = "backstab"
 	var r: Array = Stats.roll(stats, m.stats, mult * (1.5 if counter else 1.0) * skill_mult(src), type)
-	var sure := counter or (atk_kind == "backstab" and atk_t >= 0.0) or (crit_bonus > 0.0 and randf() < crit_bonus)   # counters, backstabs, aimed shots
+	var sure := counter or stepped or (atk_kind == "backstab" and atk_t >= 0.0) or (crit_bonus > 0.0 and randf() < crit_bonus)   # counters, backstabs, aimed shots
 	var crit: bool = r[1] or sure
 	var dmg: float = r[0] * (1.6 if sure and not r[1] else 1.0)
 	if counter:
@@ -2472,12 +2672,18 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", cri
 	var lc := lucky_crit(dmg, crit)
 	dmg = lc[0]
 	crit = lc[1]
+	m.last_by = "player"
+	var hp_was: float = m.stats.hp
 	m.take_hit(round(dmg), crit, global_position, type, push, lift)
 	last_hit = m
 	last_hit_t = Time.get_ticks_msec() * 0.001
 	play.hits += 1
-	if Skills.GROW_ON_HIT.has(src):
+	if grow != "":
+		skill_grow(grow)
+	elif Skills.GROW_ON_HIT.has(src):
 		skill_grow(src)
+	if skill_nodes.has("calm_beast") and _beside_beast():
+		skill_grow("beast_fight")
 	chain_n += 1
 	chain_t = 2.5
 	var heavy := crit or push > 6.0
@@ -2487,6 +2693,15 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", cri
 	_snd("hit", -2.0 if heavy else -5.0, randf_range(0.85, 1.1) * (0.8 if heavy else 1.0))
 	hitstop(0.1 if heavy else 0.05)
 	shake = maxf(shake, 0.5 if heavy else 0.28)
+	return minf(round(dmg), maxf(hp_was, 0.0))
+
+# Sacred Spark's draw: part of what it dealt comes back as HP
+func drain_heal(amount: float) -> void:
+	var v: float = round(amount)
+	if v <= 0.0 or dead_t >= 0.0:
+		return
+	stats.hp = minf(stats.max_hp(), stats.hp + v)
+	FX.popup(get_parent(), global_position + Vector3.UP * 1.6, "+%d" % int(v), Color(1.0, 0.92, 0.5), 1.1)
 
 func _spin(power: float) -> void:
 	_pay_sp(15.0)

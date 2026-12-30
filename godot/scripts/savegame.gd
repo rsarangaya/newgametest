@@ -147,7 +147,11 @@ static func load_into(player) -> bool:
 		player.equip_class()
 	s.hp = minf(float(d.get("hp", s.max_hp())), s.max_hp())         # the gear's HP and MP count: set again now that it is on
 	s.mp = minf(float(d.get("mp", s.max_mp())), s.max_mp())
+	# M4.8r: a registered Adventurer whose crystal woke a class skill has it at level 3 with its root learned (never lowered, no point spent)
+	if player.guild.has("rank") and s.cls == "wanderer":
+		Skills.awaken(player.skills, player.skill_nodes, str(player.guild.get("awakened", "")))
 	player.fog = MapDraw.fog_unpack(str(d.get("fog", "")))          # an older save has no fog: Aldwick revealed, the rest blank
+	player.end_ally()
 	var pd = d.get("partner", {})                                   # version 8: the Tamer's partner (an older save has none); it appears with the next sync
 	if is_instance_valid(player.partner):
 		player.partner.remove_from_group("allies")

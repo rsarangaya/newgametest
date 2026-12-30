@@ -79,6 +79,13 @@ func _front_door(b: Dictionary) -> void:
 	b["face_out"] = f
 	var n := Node3D.new()
 	add_child(n)
+	# The 8 m kit houses have their own doorway a metre to the side (no middle piece in a four-piece wall), so with ours there were two
+	# doors, and ours cut across the window on the other side: wall both up with the same rubble stone, just behind our door.
+	if Level.HOUSES.has(b.kit) and int(Level.HOUSES[b.kit][0]) == 8:
+		var wall := _box(n, door + face.x * 0.35 + face.z * -0.02 + Vector3.UP * 1.33, Vector3(2.6, 2.68, 0.08), face, _mat("stone"), null)
+		wall.name = "doorway_wall"
+		# the window beside it has a frame that stands further out: a shallow stone pier over it
+		_box(n, door + face.x * -1.27 + face.z * 0.09 + Vector3.UP * 1.33, Vector3(0.66, 2.68, 0.22), face, _mat("stone"), null)
 	_box(n, door + Vector3.UP * 1.15, Vector3(1.5, 2.3, 0.12), face, _mat("wood_dark"), null)
 	_box(n, door + Vector3.UP * 2.36, Vector3(1.8, 0.16, 0.2), face, _mat("wood"), null)
 	for s in [-1.0, 1.0]:
@@ -885,6 +892,7 @@ func enter(id: String) -> void:
 		var r: Dictionary = rooms[id]
 		if id == "church":
 			_sync_church()
+		player.end_ally()                                    # an ally does not come in
 		hidden.clear()
 		for c in main.get_children():
 			if c is Node3D and not _keep(c):

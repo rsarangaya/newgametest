@@ -297,7 +297,7 @@ func quest_path() -> void:
 	check(feed_has("Received %d gold from Garrick" % Relations.POCKET), "the feed says so")
 	check(Relations.known(p, "garrick") and int(p.relations.garrick.aff) == 1, "Garrick an acquaintance")
 	check(not p.ui_lock and not vet().scene_on() and not vet().box.visible, "the player is free")
-	check(p.st == p.GROUND and hud.tut_text.begins_with("Buy a dagger"), "no jump from the last Space, next banner '%s'" % hud.tut_text)
+	check(p.st == p.GROUND and hud.tut_text.begins_with("Buy a weapon"), "no jump from the last Space, next banner '%s'" % hud.tut_text)
 	check(vet().state == "leaving" or vet().state == "gone", "he heads for the door")
 	check(await until(func() -> bool: return vet().state == "gone", 3000) and not man().visible, "and is gone")
 	# the desk has its turn-in flow again, he is back at his spot on the next visit

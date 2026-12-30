@@ -150,13 +150,16 @@ func _reply(kind: String) -> void:
 
 # ---------- the guided shopping (M4.6d) ----------
 
-# what the tutorial sends you here for: "dagger" at the smithy, "potion" at Aldwick Goods, "" when the shop is as usual. The potion also
+# the weapons the tutorial's first buy accepts, the default (a dagger) first
+const FIRST_WEAPONS := ["dagger", "bow", "sword"]
+
+# what the tutorial sends you here for: "weapon" at the smithy, "potion" at Aldwick Goods, "" when the shop is as usual. The potion also
 # when the last step is waiting and you have none to drink.
 func guide() -> String:
 	var pl = hud.player
 	var step := Quests.tutorial_step(pl.quests)
 	if shop_id == "ironhand_smithy" and step == "buy_dagger":
-		return "dagger"
+		return "weapon"
 	if shop_id == "aldwick_goods" and (step == "buy_potion" or (step == "potion" and pl.inv.count_all("potion_hp") == 0 and pl.stats.hp < pl.stats.max_hp() - 0.5)):
 		return "potion"
 	return ""
@@ -175,7 +178,7 @@ func guide_note() -> String:
 		return ""
 	if short():
 		return "Short? Pay what you can, newcomer."
-	return "Garrick said a dagger first." if g == "dagger" else "Garrick said a potion, too."
+	return "Garrick said a dagger; a bow or sword suits some skills." if g == "weapon" else "Garrick said a potion, too."
 
 # ---------- the list ----------
 
@@ -202,8 +205,9 @@ func _build_list() -> void:
 	var g := guide()
 	if tab == 0 and g != "":
 		var want: Array = ["potion_hp"]
-		if g == "dagger":
-			want = Shops.stock(shop_id).filter(func(x): return Gear.wkind(str(x)) == "dagger" and Gear.lv(str(x)) <= hud.player.stats.level)
+		if g == "weapon":
+			want = Shops.stock(shop_id).filter(func(x): return FIRST_WEAPONS.has(Gear.wkind(str(x))) and Gear.lv(str(x)) <= hud.player.stats.level)
+			want.sort_custom(func(x, y): return FIRST_WEAPONS.find(Gear.wkind(str(x))) < FIRST_WEAPONS.find(Gear.wkind(str(y))))
 		for id in want:
 			list.append({"key": "shop|" + str(id), "id": str(id), "src": "shop", "n": 0, "price": _guided_price(str(id))})
 	elif tab == 0:
@@ -365,7 +369,7 @@ func buy(id: String, n: int, unit: int) -> Dictionary:
 		text += " The bag is full: %d went to the Item Box." % left
 	_snd("buy")
 	_reply("buy")
-	if g == "dagger" and Gear.wkind(id) == "dagger":
+	if g == "weapon" and FIRST_WEAPONS.has(Gear.wkind(id)):
 		say_line = "Put it on: open your bag [%s]." % Settings.key_name("bag").to_upper()
 	elif g == "potion" and id == "potion_hp" and pl.quick == "":
 		pl.quick = id

@@ -12,7 +12,7 @@ const PEOPLE := {
 		"notes": {"desk": "Keeps the guild's books. Hand in jobs and apply for a class at her desk."}},
 	"garrick": {"name": "Garrick", "where": "The Adventurer's Guild, Aldwick", "tag": "Rank C veteran", "col": Color(0.45, 0.55, 0.35),
 		"met": {"pocket": "Congratulated you on registering and gave you pocket money."},
-		"notes": {"veteran": "Watches the hall with his arms folded. Says to buy a dagger and a potion before anything else."}},
+		"notes": {"veteran": "Watches the hall with his arms folded. Says to buy a weapon and a potion before anything else."}},
 	"brann": {"name": "Brann the Boulder", "where": "The Sleeping Slime, Aldwick", "tag": "Rank D brawler", "col": Color(0.7, 0.35, 0.3),
 		"met": {"callout": "Called you out in The Sleeping Slime."},
 		"notes": {"rival": "Says a Novice is nobody and wants you to step outside.",
@@ -75,7 +75,7 @@ const PEOPLE := {
 const POCKET := 70
 const GARRICK_LINES := [
 	"Hold up. That's a fresh card in your hand, isn't it? Congratulations.",
-	"A word of advice: buy a dagger at the smithy. It's light, and anyone can use one.",
+	"A word of advice: buy a dagger at the smithy, or a bow or sword if your skill wants one.",
 	"Then a healing potion at Aldwick Goods. Armour when there's coin to spare.",
 	"Here, take this. Call it a welcome from an old hand.",
 ]

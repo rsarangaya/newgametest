@@ -2043,9 +2043,9 @@ func _tutorial_text() -> String:
 	var room := _room()
 	match step:
 		"buy_dagger":
-			return "Ask the blacksmith for a dagger" if room == "smithy" else "Buy a dagger at Ironhand Smithy (marked on your map [%s])" % map_k
+			return "Ask the blacksmith: a dagger, or a bow or sword" if room == "smithy" else "Buy a weapon at Ironhand Smithy (marked on your map [%s])" % map_k
 		"equip_dagger":
-			return "Open your bag [%s] and equip the dagger (double-click it)" % Settings.key_name("bag")
+			return "Open your bag [%s] and equip the weapon (double-click it)" % Settings.key_name("bag")
 		"buy_potion":
 			return "Ask the shopkeeper for a healing potion" if room == "shop" else "Buy a healing potion at Aldwick Goods (marked on your map [%s])" % map_k
 		"board_open":

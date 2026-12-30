@@ -99,9 +99,9 @@ static var DEFS := {                                # a var, not a const, so a t
 	# M4.6d: the shopping trip and the first job. "need": the step is done as soon as the player has that (see _met); "before": the tracker's
 	# words until the world starts the step (live[id].ambush); "end": the tutorial's closing message
 	"tut_shop": {"title": "Gearing Up", "giver": "Yourself", "rank": "F", "repeatable": false, "tutorial": true,
-		"desc": "Garrick had a point: an empty hand and an empty belt are a poor start. Buy a dagger and a healing potion.",
-		"objectives": [{"type": "flag", "key": "buy_dagger", "text": "Buy a dagger at Ironhand Smithy", "at": Vector2(6.9, 26.0), "need": "owns:dagger"},
-			{"type": "flag", "key": "equip_dagger", "text": "Equip the dagger", "need": "wields:dagger"},
+		"desc": "Garrick had a point: an empty hand and an empty belt are a poor start. Buy a weapon (a dagger, or a bow or a sword if your skill wants one) and a healing potion.",
+		"objectives": [{"type": "flag", "key": "buy_dagger", "text": "Buy a weapon at Ironhand Smithy", "at": Vector2(6.9, 26.0), "need": "owns:dagger|bow|sword"},
+			{"type": "flag", "key": "equip_dagger", "text": "Equip the weapon", "need": "wields:dagger|bow|sword"},
 			{"type": "flag", "key": "buy_potion", "text": "Buy a healing potion at Aldwick Goods", "at": Vector2(18.9, -1.0), "need": "owns:potion_hp"}],
 		"next": "tut_job",
 		"reward": {"gold": 0, "xp": 10, "points": 0, "items": []}},
@@ -700,22 +700,28 @@ static func advance(pl) -> void:
 		if i >= 0 and objectives(str(id))[i].has("need") and _met(pl, str(objectives(str(id))[i].need)):
 			flag(pl, str(objectives(str(id))[i].key))
 
+# the weapon kind of a piece the tutorial counts: the blade you woke up with is not a purchase
+static func _bought_kind(id: String, kinds: PackedStringArray) -> bool:
+	return id != "" and not bool(Gear.info(id).get("wanderer", false)) and kinds.has(Gear.wkind(id))
+
+# "a|b" means any of the alternatives
 static func _met(pl, need: String) -> bool:
 	var what := need.get_slice(":", 1)
 	match need.get_slice(":", 0):
 		"active":
 			return is_active(pl.quests, what)
 		"wields":
-			return Gear.wkind(str(pl.eq.get_id("main"))) == what
+			return _bought_kind(str(pl.eq.get_id("main")), what.split("|"))
 		"owns":
-			if what != "dagger":
+			var kinds := what.split("|")
+			if not kinds.has("dagger"):                        # an item id (a potion)
 				return pl.inv.count_all(what) > 0
-			if Gear.wkind(str(pl.eq.get_id("main"))) == what or Gear.wkind(str(pl.eq.get_id("off"))) == what:
+			if _bought_kind(str(pl.eq.get_id("main")), kinds) or _bought_kind(str(pl.eq.get_id("off")), kinds):
 				return true
 			for s in pl.inv.slots:
-				if s != null and Gear.wkind(str(s.id)) == what:
+				if s != null and _bought_kind(str(s.id), kinds):
 					return true
-			return pl.inv.box_ids().any(func(x): return Gear.wkind(str(x)) == what)
+			return pl.inv.box_ids().any(func(x): return _bought_kind(str(x), kinds))
 	return false
 
 # true while the tutorial's "take the herbs job" step is open: nothing else on the board can be taken

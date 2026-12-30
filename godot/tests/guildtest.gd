@@ -120,6 +120,15 @@ func _run() -> void:
 	# in through the guild hall's front door, then walk up to the desk
 	var I = main.interior_node
 	var hall: Dictionary = I.buildings[0]
+	# M4.8r: one door on the front (the kit's own doorway a metre to the side is walled up), and a notice board for a quest board
+	var walls: Array = I.find_children("doorway_wall*", "MeshInstance3D", true, false)
+	var walled: bool = walls.any(func(w):
+		var d: Vector3 = w.global_position - hall.door_out
+		var across := Vector3(hall.face_out.z, 0, -hall.face_out.x)
+		return d.length() < 4.0 and absf(absf(d.dot(across)) - 0.35) < 0.1)
+	check(walls.size() == 2 and walled and I.buildings[0].kit == "house_hall", "the guild and shop kit doorways are walled up (%d)" % walls.size())
+	var boards: Array = main.find_children("quest_board*", "MeshInstance3D", true, false)
+	check(boards.size() == 1 and boards[0].mesh.get_surface_count() == 1, "the quest board is one notice-board mesh")
 	p.global_position = hall.door_out + hall.face_out * 1.0 + Vector3.UP * 0.2
 	p.yaw = atan2(hall.face_out.x, hall.face_out.z)
 	await wait(0.5)
@@ -418,7 +427,7 @@ func _run() -> void:
 	await click("Become Knight")
 	await wait(0.3)
 	check(p.stats.cls == "knight" and p.stats.has_passive("battle_spirit") and (p.stats.weapon_kind == "greatsword" or p.stats.weapon_kind == "sword"), "promoted: Knight, keeps Battle Spirit, the sword is kept or the greatsword is taken")
-	check(p.arts_bar().size() == 6 and p.arts_bar()[0][0] == "power_slash", "the Knight keeps the Swordsman's arts (hotbar of 6)")
+	check(p.arts_bar().size() == 6 + p.skill_nodes.size() and p.skill_nodes.size() == 1 and p.arts_bar()[0][0] == "power_slash", "the Knight keeps the Swordsman's arts (hotbar of 6, the awakened art after them)")
 	await shot("14_knight")
 	await click("Close")
 	await wait(0.6)

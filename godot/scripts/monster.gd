@@ -145,6 +145,17 @@ var slow_t := 0.0                  # chilled: moves at 45% (Ice Lance)
 var slow_tick := 0.0
 var blind_t := 0.0                 # in smoke (Smoke Bomb): cannot see the player, so no chasing or attacking
 var soothed_t := 0.0               # calmed (Calm Beast): no chasing or attacking until it runs out or a blow lands
+var calmed_by_me := false          # the calm came from the player's Calm Beast (fighting beside it feeds Beast Taming)
+var slow_mult := 0.45              # the speed kept while chilled (Pinning Shot: 0.5)
+# Beast Ally (M4.8r): a beast that fights for the player for a while; not the Tamer's partner (`tamed`), only out of "monsters" meanwhile
+var ally_t := 0.0
+var ally_foe: Node3D = null
+var ally_scan := 0.0
+var ally_home := Vector3.ZERO
+var ally_tag: Label3D
+var ally_bar_col := Color.WHITE
+var last_by := "player"            # who dealt the last blow: "player", "partner" or "ally" (Beast Taming's XP on death)
+const ALLY_CALM := 3.0             # calm after the alliance ends
 var dead_t := -1.0
 var yaw := 0.0
 var aggro := false
@@ -678,7 +689,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 	bar_t = 4.0 if tamed else 6.0
 	if prey != null:
 		prey_free = true                                    # hit by the player's side: it may turn on the player (whichever is nearer)
-	if not tamed:
+	if not tamed and ally_t <= 0.0:
 		aggro = true
 		state = "chase"
 	else:
@@ -760,6 +771,7 @@ func status(kind: String, secs: float, power := 0.0) -> void:
 	elif kind == "slow":
 		slow_t = maxf(slow_t, secs)
 		slow_tick = 0.0
+		slow_mult = power if power > 0.0 else 0.45
 	elif kind == "blind":
 		if blind_t <= 0.0 and state == "chase":
 			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.35), "?", Color(0.8, 0.8, 0.85), 1.2)
@@ -895,6 +907,8 @@ func _name_plate() -> void:
 	add_child(name_lbl)
 
 func _die() -> void:
+	if ally_t > 0.0:                                       # an ally that dies ends the alliance cleanly
+		_drop_ally_marks()
 	dead_t = 0.0
 	stats.hp = 0.0
 	collision_layer = 0
@@ -905,6 +919,8 @@ func _die() -> void:
 	_anim("death", 1.0, true)
 	if player and player.has_method("gain_xp"):
 		player.gain_xp(spec.xp, spec.money, global_position + Vector3.UP * spec.h)
+		if player.has_method("beast_kill"):
+			player.beast_kill(self)
 		var qk := _quest_kind()
 		if qk != "" and player.has_method("quest_kill"):
 			player.quest_kill(qk)
@@ -992,6 +1008,9 @@ func _physics_process(dt: float) -> void:
 	blind_t -= dt
 	soothed_t -= dt
 	bar_t -= dt
+	if ally_t > 0.0:
+		_temp_ally_step(dt)
+		return
 	if tamed:
 		_ally_step(dt)
 		return
@@ -1123,7 +1142,7 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 	var grip := 8.0 if stagger <= 0.0 else 2.5                # staggered: the knockback slides them further
 	if not is_on_floor() and not spec.has("fly"):
 		grip = 0.5                                             # launched: carried by the blow
-	var h := Vector3(velocity.x, 0, velocity.z).lerp(want * speed * (0.45 if slow_t > 0.0 else 1.0), 1.0 - exp(-dt * grip))
+	var h := Vector3(velocity.x, 0, velocity.z).lerp(want * speed * (slow_mult if slow_t > 0.0 else 1.0), 1.0 - exp(-dt * grip))
 	velocity.x = h.x
 	velocity.z = h.z
 	if spec.has("fly"):
@@ -1219,6 +1238,169 @@ func bar_rect(vcam: Camera3D) -> Rect2:
 		return Rect2()
 	var k := bar.global_basis.get_scale().x * Screen.factor(vcam) / maxf(Screen.depth(vcam, bar.global_position), 0.05)
 	return Screen.world_rect(vcam, bar.global_position, Vector2(bar_w + 0.04, 0.12) * k)
+
+# ---------- Beast Ally (player.gd "beast_ally") ----------
+
+func start_ally(plr: Node3D, secs: float) -> void:
+	player = plr
+	ally_t = secs
+	ally_home = home
+	ally_foe = null
+	ally_scan = 0.0
+	calmed_by_me = false
+	soothed_t = 0.0
+	aggro = false
+	ally_hit = false
+	prey = null
+	atk_t = -1.0
+	state = "ally"
+	if is_in_group("monsters"):
+		remove_from_group("monsters")                      # the player's blows, arrows, spells and lock-on pass it by
+	add_to_group("allies")
+	if plr.get("lock_target") == self:
+		plr.lock_target = null
+	if plr.get("aim_mon") == self:
+		plr.aim_mon = null
+	collision_layer = 8                                    # like the partner: the player walks through it
+	collision_mask = 1 | 4
+	if bar_fg != null:
+		var m := bar_fg.material_override as StandardMaterial3D
+		ally_bar_col = m.albedo_color
+		m.albedo_color = Color(0.3, 0.85, 0.4)
+	ally_tag = Label3D.new()
+	ally_tag.text = "Ally"
+	ally_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	ally_tag.no_depth_test = true
+	ally_tag.fixed_size = true
+	ally_tag.pixel_size = 0.0009
+	ally_tag.font_size = 40
+	ally_tag.outline_size = 10
+	ally_tag.outline_modulate = Color(0.03, 0.06, 0.04)
+	ally_tag.modulate = Color(0.65, 1.0, 0.7)
+	ally_tag.render_priority = 15
+	ally_tag.outline_render_priority = 14
+	ally_tag.position.y = float(spec.h) + 0.72
+	ally_tag.add_to_group("plate")                         # popups keep off it
+	add_child(ally_tag)
+
+# the tag and the green bar go; used when the alliance ends and when the ally dies
+func _drop_ally_marks() -> void:
+	ally_t = 0.0
+	ally_foe = null
+	if is_in_group("allies"):
+		remove_from_group("allies")
+	if ally_tag != null and is_instance_valid(ally_tag):
+		ally_tag.queue_free()
+	ally_tag = null
+	if bar_fg != null:
+		(bar_fg.material_override as StandardMaterial3D).albedo_color = ally_bar_col
+	if player != null and is_instance_valid(player) and player.get("beast_ally") == self:
+		player.beast_ally = null
+
+# back to being a monster: calm for a few seconds, then itself again
+func end_ally() -> void:
+	if ally_t <= 0.0:
+		return
+	_drop_ally_marks()
+	atk_t = -1.0
+	stagger = 0.0
+	home = ally_home
+	collision_layer = 4
+	collision_mask = 1 | 2 | 4
+	add_to_group("monsters")
+	calm(ALLY_CALM)
+
+# every physics step of an ally: fight the player's enemies, else stay near the player
+func _temp_ally_step(dt: float) -> void:
+	ally_t -= dt
+	if ally_t <= 0.0 or player == null or not is_instance_valid(player) or not player.is_alive() \
+			or global_position.distance_to(player.global_position) > Tamer.FAR:
+		ally_t = maxf(ally_t, 0.001)
+		end_ally()
+		return
+	bar_t = 0.5
+	ally_scan -= dt
+	if ally_scan <= 0.0:
+		ally_scan = 0.25
+		_pick_ally_foe()
+	var fw: bool = Tamer.valid(ally_foe) and ally_foe.alive() and ally_foe.is_in_group("monsters")
+	var to_f := Vector3.ZERO
+	var df := 0.0
+	var pp: Vector3 = player.global_position
+	if fw:
+		to_f = ally_foe.global_position - global_position
+		to_f.y = 0.0
+		df = to_f.length()
+		home.y = ally_foe.global_position.y
+	else:
+		home.y = pp.y                                      # a flier keeps its height over the ground by the player
+	var want := Vector3.ZERO
+	var speed: float = spec.walk
+	if atk_t >= 0.0:
+		pass
+	elif fw:
+		state = "chase"
+		var reach: float = float(spec.range) + float(ally_foe.radius)
+		if df <= reach and atk_cd <= 0.0 and stagger <= 0.0:
+			atk_t = 0.0
+			atk_hit = false
+			atk_cd = 1.1 + rng.randf() * 0.5
+			if clips.has("attack"):
+				_anim("attack", float(spec.get("atk_speed", 1.0)), true)
+			else:
+				_bite()
+			if spec.get("lunge", false):
+				lunge = 0.25
+		elif df > reach * 0.8:
+			want = to_f.normalized()
+			speed = spec.run
+	else:
+		state = "ally"
+		var to_p := pp - global_position
+		to_p.y = 0.0
+		if to_p.length() > 3.0:
+			want = to_p.normalized()
+			speed = spec.run
+	if atk_t >= 0.0:                                       # wind-up, strike at 45%, recover
+		atk_t += dt
+		if fw and df > 0.1:
+			yaw = lerp_angle(yaw, atan2(to_f.x, to_f.z), 1.0 - exp(-dt * 8.0))
+		if lunge > 0.0:
+			lunge -= dt
+			if fw:
+				want = to_f.normalized() * 2.2
+				speed = spec.run
+		var dur := 0.9 if not spec.get("big", false) else 1.4
+		if not atk_hit and atk_t > dur * 0.45:
+			atk_hit = true
+			if fw and df < (float(spec.range) + float(ally_foe.radius)) * 1.3:
+				var r: Array = Stats.roll(stats, ally_foe.stats, float(spec.mult), "blunt")
+				var f: Node3D = ally_foe
+				f.last_by = "ally"
+				f.take_hit(r[0], r[1], global_position, "blunt", 3.5)
+				if player.has_method("_snd"):
+					player._snd("hit", -9.0, 1.15)
+		if atk_t > dur:
+			atk_t = -1.0
+	_locomote(dt, want, speed)
+
+# the player's enemies: the locked one first, else the nearest that is after the player, was hit by them or hit them in the last 10 s
+func _pick_ally_foe() -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var best: Node3D = null
+	var bd := 1e9
+	for c in get_tree().get_nodes_in_group("monsters"):
+		if c == self or not c.alive() or _spares(c) or c.global_position.distance_to(player.global_position) > Tamer.FIGHT_NEAR:
+			continue
+		var foe_of_player: bool = c == player.lock_target or c.state == "chase" or c.aggro \
+			or (c == player.last_hit and now - float(player.last_hit_t) < 10.0) or (c == player.last_hurter and now - float(player.last_hurter_t) < 10.0)
+		if not foe_of_player:
+			continue
+		var d: float = c.global_position.distance_to(global_position) - (100.0 if c == player.lock_target else 0.0)
+		if d < bd:
+			bd = d
+			best = c
+	ally_foe = best
 
 # ---------- the partner (tamer.gd) ----------
 
@@ -1640,7 +1822,7 @@ func _choose_foe(dpl: float) -> void:
 	var ppos: Vector3 = player.global_position
 	for e in [[player.last_hit, player.last_hit_t], [player.last_hurter, player.last_hurter_t], [attacked_by, attacked_t]]:
 		var c = e[0]
-		if Tamer.valid(c) and c.alive() and not c.tamed and not _spares(c) and now - float(e[1]) < 10.0 and float(e[1]) > bt and c.global_position.distance_to(ppos) <= Tamer.FIGHT_NEAR:
+		if Tamer.valid(c) and c.alive() and not c.tamed and not c.ally_t > 0.0 and not _spares(c) and now - float(e[1]) < 10.0 and float(e[1]) > bt and c.global_position.distance_to(ppos) <= Tamer.FIGHT_NEAR:
 			foe = c
 			bt = float(e[1])
 
@@ -1653,6 +1835,7 @@ func _ally_strike() -> void:
 		k *= 1.2
 	var r: Array = Stats.roll(stats, foe.stats, float(spec.mult) * k, "blunt")
 	var f: Node3D = foe
+	f.last_by = "partner"
 	f.take_hit(r[0], r[1], global_position, "blunt", 3.5)
 	if is_instance_valid(f) and f.alive():
 		f.ally_hit = true

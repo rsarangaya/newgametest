@@ -9,7 +9,7 @@ extends Node3D
 const FX := preload("res://scripts/fx.gd")
 const SFX := preload("res://scripts/spellfx.gd")
 const Stats := preload("res://scripts/stats.gd")
-const COLORS := {"fire": Color(1.0, 0.45, 0.12), "ice": Color(0.55, 0.85, 1.0), "ki": Color(0.75, 0.55, 1.0), "arcane": Color(0.65, 0.6, 1.0), "arrow": Color(1.0, 0.95, 0.85)}
+const COLORS := {"holy": Color(1.0, 0.86, 0.45), "fire": Color(1.0, 0.45, 0.12), "ice": Color(0.55, 0.85, 1.0), "ki": Color(0.75, 0.55, 1.0), "arcane": Color(0.65, 0.6, 1.0), "arrow": Color(1.0, 0.95, 0.85)}
 const ARROW := preload("res://assets/weapons/arrow.glb")
 const ARROW_LEN := 1.5                                 # the arrow model is stretched this much along its shaft: it spans a drawn bow
 
@@ -24,6 +24,8 @@ var push := 2.0
 var on_hit: Callable
 var life := 1.6
 var dtype := ""
+var src := ""                                           # the skill source (skills.gd DAMAGE) when not the kind's own
+var drain := 0.0                                        # Sacred Spark: this share of the damage comes back to the caster
 var pierce := false
 var gravity := 0.0
 var struck: Array = []
@@ -65,6 +67,8 @@ func launch(from: Vector3, dir: Vector3) -> void:
 			_fire_visual()
 		"ice":
 			_ice_visual()
+		"holy":
+			_holy_visual(col)
 		_:
 			_ki_visual(col)
 	look_at(global_position + vel, Vector3.UP)
@@ -126,6 +130,14 @@ func _ki_visual(col: Color) -> void:
 	w.local_coords = false
 	var c := SFX.particles(self, global_position, 5, 0.6, SFX.cloud_mat(Color(0.55, 0.3, 1.0), 0.5, 0.3), 0.6, 0.2, 0.8, Vector3(0, 0.5, 0), "puff", Vector3(0, 0, 1), 40.0, false)
 	c.local_coords = false
+
+# a small gold spark of light with a soft halo and glitter trailing it
+func _holy_visual(col: Color) -> void:
+	_pulse.append([_add_quad(self, 0.9, SFX.add_mat(Color(1.0, 0.95, 0.75, 0.9))), 1.0, 0.12, 24.0])
+	_add_quad(self, 1.7, SFX.add_mat(Color(col.r, col.g, col.b, 0.35)))
+	_add_quad(self, 1.6, SFX.tex_mat("star_06", Color(1.0, 0.9, 0.55, 0.9), 1.0, 2.0, 0.0))
+	var g := SFX.sparkles(self, global_position, col, 10, 0.5, 0.25, 0.3, 1.2, Vector3.ZERO, 60.0, Vector3(0, 0, 1), false)
+	g.local_coords = false
 
 # sparks left behind in world space
 func _trail(col: Color, size: float, n: int) -> void:
@@ -200,7 +212,9 @@ func _touch(next: Vector3) -> bool:
 		if c.distance_to(p) < float(m.radius) + maxf(0.35, float(m.spec.h) * 0.45):
 			struck.append(m)
 			if caster:
-				caster._hit(m, mult, push, 0.6, dtype if dtype != "" else ("pierce" if kind == "arrow" else kind), crit_bonus, "arrow" if kind == "arrow" else "spell")
+				var dealt: float = caster._hit(m, mult, push, 0.6, dtype if dtype != "" else ("pierce" if kind == "arrow" else kind), crit_bonus, src if src != "" else ("arrow" if kind == "arrow" else "spell"))
+				if drain > 0.0:
+					caster.drain_heal(dealt * drain)
 			if on_hit.is_valid():
 				on_hit.call(m)
 			if pierce:                                    # on through to the next one

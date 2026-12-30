@@ -123,6 +123,61 @@ func _shots(tag: String) -> void:
 	await create_timer(0.15).timeout
 	await shot("09_blast_bolt_" + tag)
 	await create_timer(1.5).timeout
+	# M4.8r: the four-node trees, the hover over the second art, and a Beast Ally fight
+	for m2 in get_nodes_in_group("monsters"):
+		m2.queue_free()
+	p.stats.set_class("wanderer")
+	p.equip_class()
+	p.eq.slots["main"] = "iron_dagger"
+	p.refresh_gear()
+	p.skills = {}
+	p.skill_nodes = []
+	for id in Skills.class_skills():
+		Skills.set_level(p.skills, id, 3)
+		p.skill_nodes.append(Skills.SKILLS[id].tree[0])
+	p.skill_pts = 3
+	p.skill_rev += 1
+	await tap(KEY_TAB)
+	for id in Skills.class_skills():
+		hud.open_skill("sk_" + id)
+		await frames(8)
+		await shot("11_tree_%s_%s" % [id, tag])
+	hud.open_skill("sk_taming")
+	await frames(8)
+	await mouse_to(hud.node_btns["beast_ally"].get_global_rect().get_center())
+	await shot("12_ally_tooltip_" + tag)
+	await tap(KEY_TAB)
+	await mouse_to(Vector2(20, 200))
+	p.skill_nodes = ["calm_beast", "beast_ally"]
+	p.skill_rev += 1
+	p.global_position = base
+	p.yaw = 0.0
+	p.pitch = -0.3
+	p.stats.full()
+	p.art_cd = {}
+	var wolf: Node3D = Monster.new()
+	main.add_child(wolf)
+	wolf.setup("wolf", base + Vector3(-2.0, 0, -5.0), 5)
+	wolf.player = p
+	var prey: Node3D = Monster.new()
+	main.add_child(prey)
+	prey.setup("slime", base + Vector3(2.0, 0, -8.0), 7)
+	prey.player = p
+	prey.stats.base.VIT = 4000
+	prey.stats.full()
+	prey.state = "chase"
+	p.lock_target = wolf
+	await frames(10)
+	await tap(KEY_2)
+	await create_timer(2.5).timeout
+	p.lock_target = null
+	await shot("13_beast_ally_" + tag)
+	await create_timer(1.5).timeout
+	await shot("14_beast_ally_fight_" + tag)
+	p.end_ally()
+	wolf.queue_free()
+	prey.queue_free()
+
 	# a full column: a master with every skill
 	p.stats.set_class("archmage")
 	p.equip_class()

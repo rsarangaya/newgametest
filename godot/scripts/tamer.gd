@@ -90,6 +90,10 @@ static func refusal(m) -> String:
 
 # ---------- the arts' own checks (before anything is spent): "" when the art may go ahead ----------
 
+# may Beast Ally take it? A wild beast, alive, not already a friend, not a person, boss, named or contract target
+static func allyable(m) -> bool:
+	return valid(m) and m.alive() and not m.tamed and m.ally_t <= 0.0 and refusal(m) == "" and not m.spec.get("yield", false)
+
 # the target of Tame or Command: the locked one, else the one the crosshair is on (aim assist), else null
 static func pick_target(p) -> Node3D:
 	p._aim_point()

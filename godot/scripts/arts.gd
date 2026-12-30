@@ -100,13 +100,27 @@ const ARTS := {
 	"sneak": {"tree": true, "skill": "stealth", "class": "", "slot": 0, "name": "Sneak", "icon": "shadow_cloak", "sp": 0, "mp": 0, "cd": 20.0,
 		"dur": 15.0, "notice": 0.45, "desc": "Crouch unseen for a while. Press again to stop.",
 		"text": "Crouch and move quietly for 15 s: monsters notice you only at under half their usual distance. Press again to stop."},
-	"calm_beast": {"tree": true, "skill": "taming", "class": "", "slot": 0, "tier": 1, "name": "Calm Beast", "icon": "lullaby", "sp": 0, "mp": 8, "cd": 15.0,
+	"calm_beast": {"tree": true, "skill": "taming", "class": "", "slot": 0, "tier": 1, "name": "Calm Beast", "icon": "lullaby", "sp": 0, "mp": 6, "cd": 6.0,
 		"dur": 6.0, "range": 12.0, "desc": "A beast stops chasing you for a while.",
 		"text": "A monster within 12 m (not a boss or a person) stops chasing you for 6 s."},
 	"brace": {"tree": true, "skill": "defence", "class": "", "slot": 0, "name": "Brace", "icon": "rally", "sp": 15, "mp": 0, "cd": 15.0,
 		"dur": 6.0, "def": 0.2, "desc": "More defence for a few seconds.", "text": "+20% defence for 6 s."},
 	"palm_strike": {"tree": true, "skill": "martial", "class": "", "slot": 0, "name": "Palm Strike", "icon": "rush_combo", "sp": 12, "mp": 0, "cd": 4.0,
 		"mult": 1.5, "desc": "An open-hand strike that staggers.", "text": "An unarmed strike (x1.5) that staggers what it hits."},
+	# the second art of each class skill (M4.8r), learned at skill level 2
+	"sweeping_cut": {"tree": true, "skill": "sword", "class": "", "slot": 0, "name": "Sweeping Cut", "icon": "whirlwind", "sp": 16, "mp": 0, "cd": 6.0,
+		"mult": 1.2, "range": 3.0, "desc": "A wide arc in front.", "text": "A wide arc (x1.2) with any weapon that hits everything in front within 3 m."},
+	"pinning_shot": {"tree": true, "skill": "archery", "class": "", "slot": 0, "name": "Pinning Shot", "icon": "trap", "sp": 14, "mp": 0, "cd": 6.0,
+		"mult": 1.0, "slow": 3.0, "desc": "An arrow that slows. Needs a bow.", "text": "An arrow (x1.0) that halves its target's speed for 3 s. Needs a bow in hand."},
+	"arc_burst": {"tree": true, "skill": "magic", "class": "", "slot": 0, "tier": 1, "name": "Arc Burst", "icon": "war_cry", "sp": 0, "mp": 10, "cd": 6.0,
+		"mult": 1.2, "range": 4.0, "desc": "A burst of mana around you.", "text": "A burst of mana (x1.2 magic attack) around you, 4 m, that knocks enemies back."},
+	"sacred_spark": {"tree": true, "skill": "faith", "class": "", "slot": 0, "tier": 1, "name": "Sacred Spark", "icon": "holy_smite", "sp": 0, "mp": 8, "cd": 5.0,
+		"mult": 1.2, "drain": 0.5, "desc": "A holy bolt that heals you.", "text": "A holy bolt (x1.2 magic attack) that heals you for half the damage it deals."},
+	"shadow_step": {"tree": true, "skill": "stealth", "class": "", "slot": 0, "name": "Shadow Step", "icon": "backstab", "sp": 10, "mp": 0, "cd": 10.0,
+		"range": 8.0, "window": 2.0, "desc": "Blink behind a target.", "text": "Blink behind a target within 8 m. A dagger hit within 2 s counts as a backstab."},
+	"beast_ally": {"tree": true, "skill": "taming", "class": "", "slot": 0, "tier": 1, "name": "Beast Ally", "icon": "beast_rage", "sp": 0, "mp": 12, "cd": 20.0,
+		"dur": 15.0, "range": 12.0, "desc": "A beast fights beside you for a while.",
+		"text": "A beast within 12 m (not a boss, person or contract target) fights beside you for 15 s, then stays calm 3 s. One at a time."},
 }
 
 # the cast time an art sets itself, in seconds (0: the tier's own)

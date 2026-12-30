@@ -10,6 +10,7 @@ const Quests := preload("res://scripts/quests.gd")
 const Relations := preload("res://scripts/relations.gd")
 const Shops := preload("res://scripts/shops.gd")
 const Farm := preload("res://scripts/farm.gd")
+const Gear := preload("res://scripts/gear.gd")
 
 var out := "user://test/tutend_out"
 var fails := 0
@@ -220,6 +221,7 @@ func _run() -> void:
 	farm = main.get_children().filter(func(c): return c.get_script() == Farm)[0]
 	p.cheat = "lucky"
 	await shopping()
+	await bow_path()
 	await the_job()
 	await edges()
 	await banners()
@@ -238,6 +240,58 @@ func new_card() -> void:
 	p.quick = ""
 	Quests.accept(p, "tut_guild")
 
+# M4.8r: a bow does the first two steps too, and Garrick's money covers it with a hide piece and a potion
+func bow_path() -> void:
+	var light := 1000000
+	for id in Shops.stock("ironhand_smithy"):
+		if Gear.weight(str(id)) == "light":
+			light = mini(light, Shops.buy_price(str(id)))
+	var cost := Shops.buy_price("hunting_bow") + light + Shops.buy_price("potion_hp")
+	check(cost <= Relations.POCKET, "pocket %d covers bow %d + light %d + potion %d" % [Relations.POCKET, Shops.buy_price("hunting_bow"), light, Shops.buy_price("potion_hp")])
+	check(Shops.stock("ironhand_smithy").has("hunting_bow") and Shops.stock("ironhand_smithy").has("training_sword"), "the smithy sells the hunting bow and the training sword")
+	if I.inside != "":
+		await leave()
+	var keep: Dictionary = p.quests
+	var eq0: Dictionary = p.eq.slots.duplicate(true)
+	var pots: int = p.inv.count("potion_hp")      # (one from the shopping would finish the quest behind the step we look at)
+	p.inv.remove("potion_hp", pots)
+	p.quests = Quests.blank()
+	p.quests.done["tut_guild"] = 1
+	for id in ["hunting_knife", "hunting_bow", "training_sword"]:
+		p.inv.remove(id, p.inv.count(id))
+	p.eq.slots["main"] = "wanderer_sword"
+	p.eq.slots["off"] = ""
+	p.refresh_gear()
+	Quests.accept(p, "tut_shop")
+	check(step() == "buy_dagger", "the starting sword does not count (%s)" % step())
+	p.money = Relations.POCKET
+	await enter(3)
+	await talk_shop("smithy")
+	var sv = hud.shopview
+	await click_at((sv.row_rect(1) as Rect2).get_center())
+	await tap(KEY_ENTER)
+	await frames(10)
+	check(p.inv.count("hunting_bow") == 1 and step() == "equip_dagger", "bought the bow: next step (%s)" % step())
+	await tap(KEY_ESCAPE)
+	await leave()
+	await tap(KEY_I)
+	var bv = hud.bagview
+	var idx := -1
+	for i in p.inv.slots.size():
+		if p.inv.slots[i] != null and str(p.inv.slots[i].id) == "hunting_bow":
+			idx = i
+	await click_at(bv.bag_slot_rect(idx).get_center())
+	await click_at(bv.bag_slot_rect(idx).get_center(), true)
+	await frames(10)
+	check(p.eq.get_id("main") == "hunting_bow" or p.eq.get_id("off") == "hunting_bow", "the bow is worn (%s %s)" % [p.eq.get_id("main"), p.eq.get_id("off")])
+	await tap(KEY_I)
+	check(step() == "buy_potion", "the equip step is done with a bow (%s)" % step())
+	p.inv.remove("hunting_bow", p.inv.count("hunting_bow"))
+	p.inv.add("potion_hp", pots)
+	p.eq.slots = eq0
+	p.refresh_gear()
+	p.quests = keep
+
 # ---------- criterion 1: shopping ----------
 
 func shopping() -> void:
@@ -249,15 +303,15 @@ func shopping() -> void:
 	check(p.money == Relations.POCKET and Quests.times_done(p.quests, "tut_guild") == 1, "tut_guild done, money = pocket %d" % p.money)
 	check(Quests.is_active(p.quests, "tut_shop") and step() == "buy_dagger", "tut_shop active, first step (%s)" % step())
 	await leave()
-	check(banner_up() and hud.tut_text == "Buy a dagger at Ironhand Smithy (marked on your map [M])", "banner '%s'" % hud.tut_text)
+	check(banner_up() and hud.tut_text == "Buy a weapon at Ironhand Smithy (marked on your map [M])", "banner '%s'" % hud.tut_text)
 	check(map_at().distance_to(door(3)) < 1.0, "the map marks the smithy door (%s, door %s)" % [map_at(), door(3)])
 	await enter(3)
 	await talk_shop("smithy")
 	var sv = hud.shopview
-	check(hud.shop_open and sv.guide() == "dagger", "the smithy is guided")
-	check(ids() == ["hunting_knife"], "only wearable daggers: %s" % [ids()])
+	check(hud.shop_open and sv.guide() == "weapon", "the smithy is guided")
+	check(ids() == ["hunting_knife", "hunting_bow", "training_sword"], "the first weapons, the dagger first: %s" % [ids()])
 	check(not banner_up(), "no banner over the window")
-	check(sv.guide_note() == "Garrick said a dagger first." and sv._chips().is_empty(), "the gold note, no chips")
+	check(sv.guide_note() == "Garrick said a dagger; a bow or sword suits some skills." and sv._chips().is_empty(), "the gold note, no chips")
 	await tap(KEY_RIGHT)
 	check(sv.tab == 0, "arrow keys: the other tabs are shut")
 	for i in [1, 2, 3]:
@@ -267,7 +321,7 @@ func shopping() -> void:
 	await tap(KEY_ESCAPE)
 	check(not hud.shop_open and step() == "buy_dagger" and not p.ui_lock, "closed: step kept, free")
 	await talk_shop("smithy")
-	check(ids() == ["hunting_knife"], "guided again")
+	check(ids() == ["hunting_knife", "hunting_bow", "training_sword"], "guided again")
 	await tap(KEY_ENTER)
 	await frames(10)
 	check(p.inv.count("hunting_knife") == 1 and p.money == Relations.POCKET - 21, "bought the knife (money %d)" % p.money)
@@ -276,7 +330,7 @@ func shopping() -> void:
 	await tap(KEY_RIGHT)
 	check(sv.tab == 1, "and Sell opens")
 	await tap(KEY_ESCAPE)
-	check(banner_up() and hud.tut_text == "Open your bag [I] and equip the dagger (double-click it)", "banner '%s'" % hud.tut_text)
+	check(banner_up() and hud.tut_text == "Open your bag [I] and equip the weapon (double-click it)", "banner '%s'" % hud.tut_text)
 	await leave()
 	await tap(KEY_I)
 	check(hud.bag_open and not banner_up(), "bag open, no banner")

@@ -121,6 +121,11 @@ func _run() -> void:
 		g.veteran.box.finish()
 		await frames(40)
 		await shot("08_dialogue" + s)
+		g.veteran.line = 1
+		g.veteran._say()
+		g.veteran.box.finish()
+		await frames(10)
+		await shot("08b_dialogue_advice" + s)
 		g.veteran.line = 3
 		g.veteran._say()
 		g.veteran.box.finish()

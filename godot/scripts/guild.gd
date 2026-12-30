@@ -89,9 +89,7 @@ func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font, at: Vector3, toward
 	_label3d("ADVENTURER'S GUILD", _o(20.82) + Vector3.UP * 3.22, face, 72, Color(1.0, 0.84, 0.48), false)
 	# the quest board: the talk key opens its window (boardview.gd)
 	var qb := _o(19.9) - side * 3.4
-	_box(qb + Vector3.UP * 0.8, Vector3(0.12, 1.6, 0.12), face, Color("5a3d24"), body)
-	_box(qb + Vector3.UP * 1.7, Vector3(1.6, 1.0, 0.1), face, Color("7a5a3a"), null)
-	_label3d("QUEST\nBOARD", qb + Vector3.UP * 1.7 + out * -0.07, face, 40, Color(0.15, 0.1, 0.05), false)
+	_notice_board(qb, face, body)
 	# the appraisal crystal on its pedestal, in front of the desk to one side
 	var cp := _o(18.5) + side * 2.6
 	_cyl(cp + Vector3.UP * 0.5, 0.32, 0.4, 1.0, Color("b9b2a6"), body)
@@ -170,6 +168,72 @@ func setup(p: Node3D, h: Node, s: Node, th: Theme, fh: Font, at: Vector3, toward
 	veteran.setup(self, theme_.default_font if theme_ and theme_.default_font else font_head, font_head)
 	veteran.shape = shapes[onlookers[0]]
 	veteran.door = Vector3(0, 0, -5.8)
+
+# the quest board: a framed cork board on two legs with a carved "QUESTS" header and pinned papers, all one mesh with vertex colours
+# (a draw call and the header's text). `face`'s +Z is its front, towards the door.
+func _notice_board(at: Vector3, face: Basis, body: StaticBody3D) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wood := Color("5a3d24")
+	var trim := Color("8a6440")
+	var cork := Color("a9784a")
+	for s in [-1.0, 1.0]:                                             # legs and their feet
+		_vbox(st, Vector3(s * 0.98, 1.2, -0.02), Vector3(0.14, 2.4, 0.12), wood)
+		_vbox(st, Vector3(s * 0.98, 0.04, 0.0), Vector3(0.24, 0.08, 0.5), wood)
+	_vbox(st, Vector3(0, 1.55, 0.0), Vector3(1.86, 1.2, 0.05), cork)
+	for y in [0.93, 2.17]:                                            # the frame
+		_vbox(st, Vector3(0, y, 0.015), Vector3(2.02, 0.1, 0.09), trim)
+	for s in [-1.0, 1.0]:
+		_vbox(st, Vector3(s * 0.94, 1.55, 0.015), Vector3(0.1, 1.3, 0.09), trim)
+	_vbox(st, Vector3(0, 2.43, 0.02), Vector3(1.24, 0.34, 0.09), wood)      # the carved header
+	for y in [2.62, 2.24]:
+		_vbox(st, Vector3(0, y, 0.025), Vector3(1.34, 0.04, 0.11), trim)
+	for s in [-1.0, 1.0]:
+		_vbox(st, Vector3(s * 0.66, 2.43, 0.03), Vector3(0.05, 0.34, 0.11), Color("e0b050"))
+	# the notices: [x, y, width, height, tilt (degrees), paper, pin]
+	var papers := [[-0.64, 1.87, 0.3, 0.38, -6, "efe4c8", "c0392b"], [-0.28, 1.91, 0.26, 0.3, 4, "d9c9a3", "2e6fb0"],
+		[0.1, 1.82, 0.34, 0.42, -2, "f4efe0", "e0b050"], [0.54, 1.88, 0.3, 0.34, 7, "e6d2b0", "c0392b"],
+		[-0.62, 1.37, 0.24, 0.32, 3, "cfe0d0", "e0b050"], [-0.3, 1.3, 0.32, 0.4, -5, "f0dcc0", "c0392b"],
+		[0.11, 1.23, 0.26, 0.28, 6, "d6dce8", "2e6fb0"], [0.44, 1.32, 0.3, 0.44, -4, "efe4c8", "c0392b"],
+		[0.74, 1.46, 0.14, 0.24, 10, "e8c9b0", "2e6fb0"], [0.75, 1.17, 0.2, 0.22, -8, "f4efe0", "e0b050"]]
+	for p in papers:
+		var b := Basis(Vector3(0, 0, 1), deg_to_rad(float(p[4])))
+		var c := Vector3(p[0], p[1], 0.036)
+		_vbox(st, c, Vector3(p[2], p[3], 0.006), Color(p[5]), b)
+		for k in 3:                                                   # a few lines of writing
+			var w: float = float(p[2]) * (0.72 if k < 2 else 0.45)
+			_vbox(st, c + b * Vector3(-(float(p[2]) * 0.72 - w) * 0.5, float(p[3]) * (0.1 - 0.19 * k), 0.005), Vector3(w, 0.018, 0.002), Color(0.3, 0.24, 0.18), b)
+		_vbox(st, c + b * Vector3(0, float(p[3]) * 0.38, 0.012), Vector3(0.05, 0.05, 0.02), Color(p[6]), b)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.9
+	var mi := MeshInstance3D.new()
+	mi.name = "quest_board"
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.transform = Transform3D(face, at)
+	add_child(mi)
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(2.05, 2.5, 0.14)
+	var cs := CollisionShape3D.new()
+	cs.shape = bs
+	cs.transform = Transform3D(face, at + Vector3.UP * 1.25)
+	body.add_child(cs)
+	var front: Vector3 = face.z
+	_label3d("QUESTS", at + Vector3.UP * 2.43 + front * 0.075, face, 52, Color(1.0, 0.86, 0.5), true)
+
+# a box's faces added to `st`, coloured, at `c` in the mesh's own space
+func _vbox(st: SurfaceTool, c: Vector3, size: Vector3, col: Color, b := Basis()) -> void:
+	var m := BoxMesh.new()
+	m.size = size
+	var arr: Array = m.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	for i in (arr[Mesh.ARRAY_INDEX] as PackedInt32Array):
+		st.set_color(col)
+		st.set_normal(b * n[i])
+		st.add_vertex(c + b * v[i])
 
 # a point `d` along the old outdoor layout (metres from the fountain, the wall behind the counter at 21.5), now measured from the anchor
 func _o(d: float) -> Vector3:
@@ -599,7 +663,7 @@ func _ask_crystal() -> void:
 	player.player_name = n if n != "" else "Traveller"
 	_clear()
 	_title("Receptionist")
-	_text("%s... got it. Now place your hand on the appraisal crystal. It shows how quickly each of your skills will grow, and wakes the brightest one." % player.player_name)
+	_text("%s... got it. Now place your hand on the appraisal crystal. It shows how quickly each of your skills will grow, and wakes the brightest of the skills that open a class." % player.player_name)
 	_buttons([["Back", _ask_name, true], ["Touch the crystal", _touch]])
 	_place.call_deferred()
 
@@ -617,7 +681,7 @@ func _touch() -> void:
 func _results() -> void:
 	_clear()
 	_title("Appraisal")
-	_text("The crystal shows how quickly each skill will grow: the higher the grade, the faster. It wakes the brightest one.", 17)
+	_text("The crystal shows how quickly each skill will grow: the higher the grade, the faster. It wakes the brightest class skill.", 17)
 	var wake: String = Skills.awaken_pick(apt, int(player.guild.get("apt_seed", 0)))
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -642,10 +706,10 @@ func _results() -> void:
 	_buttons([["Receive guild card", _register]])
 	_show()
 
-# the card: no class yet, the crystal's skill wakes a level
+# the card: no class yet, the crystal wakes a class skill to the level a class asks, with its first art
 func _register() -> void:
 	var id: String = Skills.awaken_pick(apt, int(player.guild.apt_seed))
-	Skills.set_level(player.skills, id, Skills.level(player.skills, id) + 1)
+	var learned: String = Skills.awaken(player.skills, player.skill_nodes, id)
 	player.skill_rev += 1
 	player.guild["name"] = player.player_name
 	player.guild["rank"] = "F"
@@ -654,13 +718,15 @@ func _register() -> void:
 	player.guild["awakened"] = id
 	player.guild["registered"] = Time.get_date_string_from_system()
 	player.guild["branch"] = "Aldwick"
-	player.system("Skill awakened: %s" % Skills.SKILLS[id].name)
+	player.system("Skill awakened: %s (level %d)" % [Skills.SKILLS[id].name, Skills.level(player.skills, id)])
+	if learned != "":
+		player.system("Learned: %s" % Skills.NODES[learned].name)
 	player.system("Guild card obtained: Rank F")
 	Relations.meet(player, "elise", "registered", 1)
 	Quests.flag(player, "register")
 	_snd("levelup", -4.0)
 	receptionist.act("talk")
-	_card("Congratulations, %s, you're an adventurer now! Rank F to start: take quests, earn points and you'll climb. When you are level %d and a skill reaches level %d, come back and apply for a class." % [player.player_name, int(Classes.APPLY_REQ.level), int(Classes.APPLY_REQ.skill)])
+	_card("Congratulations, %s, you're an adventurer now! Rank F to start: take quests, earn points and you'll climb. Your %s already stands at level %d. Come back once you are level %d and apply for a class." % [player.player_name, Skills.SKILLS[id].name, Skills.level(player.skills, id), int(Classes.APPLY_REQ.level)])
 
 # ---------- applying for a first class (a registered Adventurer) ----------
 

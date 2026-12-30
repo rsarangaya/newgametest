@@ -238,13 +238,14 @@ func _register() -> void:
 	var wl: Label = g.box.find_child("grade_" + wake, true, false)
 	check(wl != null and wl.text.ends_with("(awakened)") and panel_text().contains("Skill awakened: %s" % Skills.SKILLS[wake].name), "the best skill is shown awakened (%s %s)" % [wake, want[wake]])
 	var best := 99
-	for id in want:
+	for id in Skills.class_skills():
 		best = mini(best, Classes.GRADES.find(want[id]))
-	check(Classes.GRADES.find(want[wake]) == best, "and it has the best grade")
+	check(Skills.class_skills().has(wake) and Classes.GRADES.find(want[wake]) == best, "and it has the best grade of the six class skills")
 	check(find_button("class_swordsman") == null and find_button("class_mage") == null, "no class is offered")
 	await click("Receive guild card")
 	check(p.stats.cls == "wanderer" and p.guild.rank == "F" and p.guild.name == "Aria" and int(p.guild.points) == 0, "registered: still an Adventurer, rank F, card in Aria's name")
-	check(p.skills.size() == 1 and Skills.level(p.skills, wake) == 1 and p.guild.awakened == wake and p.guild.grade == want[wake], "the awakened skill is level 1 and stored (%s)" % [p.skills])
+	check(p.skills.size() == 1 and Skills.level(p.skills, wake) == 3 and p.guild.awakened == wake and p.guild.grade == want[wake], "the awakened skill is level 3 and stored (%s)" % [p.skills])
+	check(p.skill_nodes == [Skills.SKILLS[wake].tree[0]], "and its first art is learned (%s)" % [p.skill_nodes])
 	check(p.guild.skill_apt == want and int(p.guild.apt_seed) == seed and not p.guild.has("apt"), "the eight grades are stored from the seed")
 	check(p.eq.slots == gear0 and JSON.stringify(p.inv.to_dict()) == bag0, "no class gear was given")
 	check(said("Skill awakened: %s" % Skills.SKILLS[wake].name), "the feed: Skill awakened")
@@ -265,17 +266,18 @@ func _refused() -> void:
 	await talk()
 	await click("Apply for a class")
 	var say: Label = g.box.find_child("apply_say", true, false)
-	check(say != null and say.text == "You need to be level 5 (you are 3), and one of your skills at level 3 for its class.", "the refusal names level and skill: '%s'" % (say.text if say else ""))
+	check(say != null and say.text == "You need to be level 5 (you are 3).", "the refusal names the level (the awakened skill is already 3): '%s'" % (say.text if say else ""))
 	var rows_ok := true
 	var disabled := 0
 	for id in Classes.base_ids():
 		var rl: Label = g.box.find_child("req_level_" + id, true, false)
 		var rs: Label = g.box.find_child("req_skill_" + id, true, false)
-		rows_ok = rows_ok and rl != null and rs != null and rl.text == "[ ]  Character level 5 (you are 3)" and rs.text.begins_with("[ ]  %s level 3 (you are " % Skills.SKILLS[Skills.key_skill(id)].name)
+		var skill_row := "[x]  %s level 3" if Skills.key_skill(id) == p.guild.awakened else "[ ]  %s level 3 (you are "
+		rows_ok = rows_ok and rl != null and rs != null and rl.text == "[ ]  Character level 5 (you are 3)" and rs.text.begins_with(skill_row % Skills.SKILLS[Skills.key_skill(id)].name)
 		var b := find_button("apply_" + id)
 		if b != null and b.disabled:
 			disabled += 1
-	check(rows_ok and disabled == 6, "six classes, both rows crossed, every Apply disabled (%d)" % disabled)
+	check(rows_ok and disabled == 6, "six classes, the level row crossed (the awakened skill ticked), every Apply disabled (%d)" % disabled)
 	var mb := find_button("apply_mage")
 	await click_at(mb.get_global_rect().get_center())
 	await frames(8)
@@ -300,7 +302,7 @@ func _blast_and_magic() -> void:
 	check(found, "the Magic page shows its grade %s" % mg)
 	await click_skill(hud.node_btns.get("blast"))
 	await click_skill(hud.learn_yes)
-	check(p.skill_nodes == ["blast"], "Blast learned")
+	check(p.skill_nodes == [Skills.SKILLS[p.guild.awakened].tree[0], "blast"], "Blast learned")
 	await tap(KEY_TAB)
 	check(not hud.status_box.visible, "the status window closed")
 	var base := Vector3(World.BASE.x, World.height(World.BASE.x, World.BASE.y) + 0.3, World.BASE.y)
@@ -322,7 +324,7 @@ func _blast_and_magic() -> void:
 		await ready_player()
 		p.lock_target = m
 		var x0 := Skills.xp(p.skills, "magic")
-		await tap(KEY_1)
+		await tap(blast_key())
 		await until(func() -> bool: return Skills.xp(p.skills, "magic") > x0, 120)
 		casts += 1
 		await frames(20)
@@ -332,6 +334,10 @@ func _blast_and_magic() -> void:
 		p.add_xp(p.stats.xp_next() - p.stats.xp)
 	check(p.stats.level >= 5, "level %d" % p.stats.level)
 	await clear()
+
+func blast_key() -> Key:
+	var bar: Array = p.arts_bar().map(func(e): return e[0])
+	return (KEY_1 + bar.find("blast")) as Key
 
 # ---------- 1d: apply ----------
 
@@ -361,7 +367,8 @@ func _apply_mage() -> void:
 	var bonus := 2 if grade in ["S", "A"] else 0
 	check(p.stats.base.INT == int0 + bonus, "S/A adds +2 to the main stat (%s: INT %d -> %d)" % [grade, int0, p.stats.base.INT])
 	var bar: Array = p.arts_bar().map(func(e): return e[0])
-	check(bar == ["fire_bolt", "ice_lance", "thunder", "blast"], "class arts on keys 1-3, Blast on 4 %s" % [bar])
+	var root: String = Skills.SKILLS[p.guild.awakened].tree[0]
+	check(bar == ["fire_bolt", "ice_lance", "thunder", root, "blast"], "class arts on keys 1-3, the awakened art and Blast after %s" % [bar])
 	check(p.stats.weapon_kind in ["staff", "wand", "tome"], "the class weapon is in hand (%s)" % p.stats.weapon_kind)
 	check(p.eq.get_id("body") == "" or not p.eq.get_id("body").ends_with("_light"), "no starter set given")
 	check(p.stats.hp >= p.stats.max_hp() - 0.1 and p.stats.mp >= p.stats.max_mp() - 0.1, "filled up")
@@ -379,9 +386,9 @@ func _apply_mage() -> void:
 	p.global_position = Vector3(World.BASE.x, World.height(World.BASE.x, World.BASE.y) + 0.3, World.BASE.y)
 	await ready_player()
 	var mp0: float = p.stats.mp
-	await tap(KEY_4)
+	await tap(blast_key())
 	await frames(10)
-	check(p.stats.mp < mp0 - 3.0, "key 4 casts Blast (%.1f MP)" % (mp0 - p.stats.mp))
+	check(p.stats.mp < mp0 - 3.0, "its key casts Blast (%.1f MP)" % (mp0 - p.stats.mp))
 	await frames(60)
 
 # ---------- 2: nudges, no reroll ----------
@@ -469,5 +476,5 @@ func _old_saves() -> void:
 	Skills.set_level(p.skills, "defence", 4 if wake != "defence" else 2)
 	g._register()
 	await frames(5)
-	check(Skills.level(p.skills, wake) == 3 and Skills.level(p.skills, "defence") >= 3, "trained skills stay; the awakened one gets +1 (%s)" % [p.skills])
+	check(Skills.level(p.skills, wake) == 3 and Skills.level(p.skills, "defence") >= 3, "trained skills stay; the awakened one rises to 3 (%s)" % [p.skills])
 	await tap(KEY_ESCAPE)
