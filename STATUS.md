@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**MX.1 Bigger world and terrain: not started.** Phase 4X moved ahead of M4.8c and M4.9 (owner 2026-12-30), MX.4 Equipment variety added; PLANS.md "Phase 4X".
+**MX.1 Bigger world and terrain: in progress (builder, stage A of B).** Phase 4X moved ahead of M4.8c and M4.9 (owner 2026-12-30), MX.4 Equipment variety added; PLANS.md "Phase 4X".
 
 ## Most recent approved milestone
 

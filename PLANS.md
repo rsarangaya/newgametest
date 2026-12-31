@@ -752,8 +752,44 @@ Owner, 2026-12-18: "map too small ... doesnt need the full map additions, just e
 
 Target (default, the owner may change it): the world grows from 480 x 480 m (`world.gd` HALF 240) to about 1 x 1 km, about four times the area, still one loaded level. Aldwick stays where it is.
 
-### MX.1 Bigger world and terrain
-Grow the terrain, sea edge, map and fog to the new size; new zones around the town (farmland and a lake to the south, forest edge to the west, rocky hills to the north-east past the den, coast to the east) with roads joining them. Criteria: no seams, holes or floating props at the old edge; minimap and full map match the world; web frame rate in town and in each new zone no worse than today beyond noise on Medium and Low; switched-on scatter MultiMeshes stay well under 600 (more draws a blank world on the web); old saves load and keep their position.
+### MX.1 Bigger world and terrain (in progress, planned 2026-12-30)
+Grow the terrain, sea edge, map and fog to the new size; new zones around the town with roads joining them. Built in two stages, each QA'd (the id MX.1b is the class rebalance, so the stages are A and B).
+
+**Layout (Opus 2026-12-30, replaces the first draft's "forest to the west, coast to the east").** The sea, beach, pier and coast road are in the west and the sealed Whisperwood (region 2, DESIGN.md) lies north behind the barrier at z -134, so the map grows east and south, not round the town evenly. New bounds: x -288 to 736, z -512 to 512 (1024 m square, 2 m cells, 513 x 513 nodes; offsets from the old origin are whole 8 m fog cells: 6 in x, 34 in z). Aldwick, every placed building, camp, quest spot and the cave keep their coordinates.
+- West: the existing coast, the beach running north to the forest and south to the edge; sea beyond x about -230. The castle island moves out to sea in the west (it now sits inside the bounds); the horizon mountains move out round the new map.
+- North (x < 230): the sealed Whisperwood, unreachable, trees deep enough to read as forest from the barrier; the invisible barrier wall reaches from the sea to a cliff ridge at x about 230 that runs from z -134 to the north edge.
+- North-east (x 150 to 700, z -134 to -480): the Crags, rocky hills past the den and ruins: steep outcrops, boulders, pines.
+- East (x 230 to 700, z -100 to 250): the Downs, rolling grassland and copses beyond the cave hill.
+- South (z 200 to 480): farmland grows on past the yeti meadow; a big lake (about 50-70 m across) in the south or south-east.
+- Rim: on the north-east, east and south edges a ridge falls to the sea outside (as today's rim); three low passes where later road exits go (Phase 6): north-east (Crags), east (Downs), south (farmland). Roads reach each pass and end at a barricade with a sign; nothing beyond.
+
+**Stage A: the bigger world (grid, edge, map, save).**
+- `world.gd`: bounds as above (constants for the origin and size instead of HALF; every `HALF` user in scripts and tests updated, also `mapdraw.gd`, `mapview.gd`, map shaders, contracttest); `cave_pit`/`cave_hole` written in metres; the road/field image keeps about 0.5 m per pixel (RS 2048).
+- Height field: inside r 180 of the fountain heights do not change (town, farms, river, lake, ruins, den); the cave hill (x 170-230, z -60 to 10) keeps its exact heights (the chamber must stay under 15 m of rock); the old ring ridge and sea ring go, the land runs on into the new area with generic rolling hills, the west beach is extended, and the new rim and passes are made. Stage B shapes the zones.
+- Terrain mesh: chunks with a coarser far level of detail (skirts or matched edges, no cracks); terrain triangles drawn from the town square no more than today (tricount); collider covers the whole grid.
+- Edge: the player cannot leave the playable area by any movement (climb, wall kick, swim, glide off a cliff): invisible walls just inside the rim crest and out in the sea in the west.
+- Scatter: grass, flowers, bushes, rocks, pebbles and trees cover the new land at today's density (lighter where unseen); old rim rocks and rim pines move to the new rim; nothing floats or sinks.
+- Map: the parchment map, minimap, labels and fog cover the new bounds (map texture at least 2 px per metre); the full map pans over all of it; fog grid 128 x 128 of 8 m cells.
+- Save: VERSION 9; a v8 save's 60 x 60 fog is copied into the new grid at offset (6, 34); positions are unchanged, and a saved position under the ground is lifted onto it (old sea or ridge spots), a position in the sea or out of bounds goes to the South Gate.
+- Load time: the level build on desktop rises no more than 2 s (report before/after); the web build loads and runs (webbench).
+
+**Stage B: the zones and roads.** Shape the Crags, Downs, southern farmland and lake, coast extension and Whisperwood edge as in the layout; roads: the east road goes on past the cave crossroads to the east pass, a branch from the den/ruins road into the Crags to the north-east pass, the south road past the farms to the south pass, the coast road along the beach; a few fenced fields, hedges and a farmhouse or two in the south (scenery only, no NPCs); new map labels for each zone and the lake; webbench and perfprobe spots for each zone. No monsters, chests or points of interest (MX.2, MX.3).
+
+**Acceptance criteria.**
+1. Heights inside r 180 and over the cave hill equal the old ones (a test compares sampled points against values recorded before the change); the cave chamber still has 15 m or more of rock above it.
+2. No seams, cracks or holes in the terrain, also between detail levels (screenshots from a hill top in each direction at the far detail distance).
+3. No floating or sunken props: every scatter instance and placed prop within 0.3 m of the ground at its foot (a test over all rocks and trees; screenshots at the old rim line in the south, east and north-east).
+4. The player cannot get out of bounds: a test walks/jumps/climbs into each edge and the passes and the sea in the west, and stays inside.
+5. Minimap and full map match the world: map markers for the guild, cave, den and a Stage B lake label sit on the right spot (maptest extended); the full map pans to every corner; mapshots at 1280x720 and 1920x1080, no label over another label or a marker.
+6. Old saves: a v8 save with fog and a position in town loads in place with its fog in the right place on the map; v8 saves at an old-ring spot (old sea in the south, old ridge in the east) load onto the ground (savetest).
+7. Performance: switched-on scatter MultiMeshes at most 400 at any of the probe spots (town square, each new zone, a pass, the beach); frame time (perfprobe) and terrain triangles in the town square no worse than before beyond noise on Medium and Low; each new zone's frame time no worse than today's worst outdoor spot (farwest/farsouth); webbench in the browser pane in town and two new zones.
+8. Load: desktop level build no more than 2 s slower; web loads.
+9. Stage B: each zone reachable on foot by road from the South Gate; roads have no breaks or steps; each pass has its barricade and sign; zone labels on the map; zoneshots (one per zone, at the game camera).
+10. `--all` passes (flaky reruns per CLAUDE.md).
+
+**Files:** world.gd, level.gd, outskirts.gd (rim rocks, tree spots, forest edge wall, coast), mapdraw.gd, mapview.gd, hud.gd (minimap and fog sizes), map shaders, savegame.gd, tests (maptest, savetest, contracttest, perf/perfprobe/webbench spots, a new worldtest and zoneshots).
+**Regression risks:** the cave chamber exposed or its pit indices off; contract and escort routes that cross the old ring (contracttest walks paths on the grid); monster wander and leash near the old rim; the map fog in old saves shifted; load time and web memory (bigger textures, 4x the grid); scatter node count blanking the web world; the tree-swap cell logic (treegrid); webbench/perf spots that assumed the old edge.
+**Edge cases:** a save made standing on the old south sea; the player in the sea at the west edge; the camera seeing past the edge (the far sea, the horizon); Low quality far forest end (380 m) now shorter than the map.
 
 ### MX.2 Things to fight
 Owner, 2026-12-23: "need more variety too of enemies". **At least 4 new species** (new model and behaviour, not a tint), picked from DESIGN.md "Bestiary direction": the level 1-8 and 8-15 rows (hobgoblins and orcs first), and the Hill Giant as the zone landmark if it fits. Free CC0 models need the owner's go-ahead before a download; otherwise build them in Blender. Each new kind gets loot, a Tamer entry, board hunts and a sound.
