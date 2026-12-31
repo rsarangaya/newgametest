@@ -32,14 +32,16 @@ float vnoise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 // how deep the water is: from the level's height field (the sea, the river and the lake are all one sheet at sea level; the ground
-// shows where it rises above it), and past the field's edge the old open-sea fall-off
-uniform sampler2D depth_tex : filter_linear, repeat_disable;     // r = depth / 12.75 on a 241 x 241 grid over -240..240 (0 where the ground is dry)
+// shows where it rises above it), and past the field's edge an open-sea fall-off
+uniform sampler2D depth_tex : filter_linear, repeat_disable;     // r = depth / 12.75 on the level's 2 m grid (0 where the ground is dry)
+uniform vec2 depth_origin = vec2(-288.0, -512.0);
+uniform float depth_size = 1024.0;
 float depth_at(vec2 p) {
-	float r = length(p);
-	float outside = 8.0 + clamp((r - 262.0) * 0.3, 0.0, 32.0);
-	vec2 uv = (p + vec2(241.0)) / 482.0;
-	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return outside;
-	return min(textureLod(depth_tex, uv, 0.0).r * 12.75, outside);
+	vec2 q = max(depth_origin - p, p - (depth_origin + vec2(depth_size)));
+	float past = max(max(q.x, q.y), 0.0);
+	if (past > 0.0) return 8.0 + clamp(past * 0.3, 0.0, 32.0);
+	vec2 uv = (p - depth_origin + vec2(1.0)) / (depth_size + 2.0);
+	return textureLod(depth_tex, uv, 0.0).r * 12.75;
 }
 vec3 sky_col(vec3 d) {
 	vec3 c = mix(hor_col, mid_col, smoothstep(-0.02, 0.22, d.y));

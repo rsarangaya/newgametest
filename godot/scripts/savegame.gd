@@ -3,7 +3,7 @@ extends RefCounted
 # money, class (with each class's level), the play counters the appraisal crystal reads, the name and the guild card. Grows with the game (inventory, quests...) — keep "version" up to date. Keys added later without a version bump ("spent", "respecs": the church; "skills", "skill_nodes", "skill_pts": M4.6e1) are optional: an older save loads without them.
 
 static var PATH: String = _path("save.json")
-const VERSION := 8                    # 8: the Tamer's partner; 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog; 6: the bag, the Item Box and the quick-use item; 7: the gear worn
+const VERSION := 9                    # 9: the bigger world (a 128 x 128 fog grid); 8: the Tamer's partner; 2: class, class levels, play counters; 3: name and guild card; 4: the class tree; 5: the map fog; 6: the bag, the Item Box and the quick-use item; 7: the gear worn
 const Classes := preload("res://scripts/classes.gd")
 const MapDraw := preload("res://scripts/mapdraw.gd")
 const Items := preload("res://scripts/items.gd")
@@ -14,6 +14,7 @@ const Relations := preload("res://scripts/relations.gd")
 const ClassQ := preload("res://scripts/classquests.gd")
 const Cheats := preload("res://scripts/cheats.gd")
 const Skills := preload("res://scripts/skills.gd")
+const World := preload("res://scripts/world.gd")
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -129,7 +130,7 @@ static func load_into(player) -> bool:
 	player.quest_rev += 1
 	var p: Array = d.get("pos", [])
 	if p.size() == 3:
-		player.global_position = Vector3(p[0], p[1] + 0.3, p[2])
+		player.global_position = settle(Vector3(p[0], p[1], p[2]), int(d.get("version", 1))) + Vector3.UP * 0.3
 		player.prev_pos = player.global_position
 		player.cur_pos = player.global_position
 		player.velocity = Vector3.ZERO
@@ -161,6 +162,20 @@ static func load_into(player) -> bool:
 	player.partner_sync()
 	Quests.grant_guild_step(player)                                 # a save from before the guild step, unregistered (M4.6c)
 	return true
+
+# where a saved position goes in the world as it is now (MX.1: the old sea and ring of hills are land): lifted onto the ground when it is under
+# it; in the sea or outside the walls, the South Gate
+static func settle(at: Vector3, ver := VERSION) -> Vector3:
+	World.ensure()
+	var g := World.height(at.x, at.z)
+	var moved_land := ver < 9 and Vector2(at.x, at.z).length() > 182.0 and at.x > -160.0          # the old ring of hills: that ground is new (the west coast is not)
+	if at.y < g - 0.3 or (moved_land and at.y > g + 1.5):
+		at.y = g
+	if not World.playable(at.x, at.z) or at.y < -1.0:
+		var x := World.GATE_S.x
+		var z := World.GATE_S.y - 4.0
+		return Vector3(x, World.height(x, z), z)
+	return at
 
 # ---------- export and import (M4.5ua): the save on disk as a JSON file the player can keep ----------
 

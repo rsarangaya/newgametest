@@ -159,8 +159,8 @@ func site_problem(pt: Vector2) -> String:
 		return "near the den or the cave"
 	if World.height(pt.x, pt.y) < 1.0:
 		return "low ground, water (%.1f)" % World.height(pt.x, pt.y)
-	var i := int((pt.x + World.HALF) / World.CELL)
-	var j := int((pt.y + World.HALF) / World.CELL)
+	var i := int((pt.x - World.X0) / World.CELL)
+	var j := int((pt.y - World.Z0) / World.CELL)
 	if World.shore[j * World.N + i] > 0.2:
 		return "on the shore"
 	for d in [Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3)]:
@@ -173,7 +173,7 @@ func walkable() -> PackedByteArray:
 	var n: int = World.N
 	var seen := PackedByteArray()
 	seen.resize(n * n)
-	var start: int = int((60.0 + World.HALF) / World.CELL) * n + int((0.0 + World.HALF) / World.CELL)
+	var start: int = int((60.0 - World.Z0) / World.CELL) * n + int((0.0 - World.X0) / World.CELL)
 	var stack: Array = [start]
 	seen[start] = 1
 	while not stack.is_empty():
@@ -193,7 +193,7 @@ func walkable() -> PackedByteArray:
 	return seen
 
 func reachable(seen: PackedByteArray, pt: Vector2) -> bool:
-	return seen[int((pt.y + World.HALF) / World.CELL) * World.N + int((pt.x + World.HALF) / World.CELL)] == 1
+	return seen[int((pt.y - World.Z0) / World.CELL) * World.N + int((pt.x - World.X0) / World.CELL)] == 1
 
 func without_recipe(d: Dictionary) -> Dictionary:
 	var c := d.duplicate(true)
@@ -351,8 +351,8 @@ func spot_problem(pt: Vector2) -> String:
 		return "near the town"
 	if World.height(pt.x, pt.y) < 1.0:
 		return "low ground"
-	var i := int((pt.x + World.HALF) / World.CELL)
-	var j := int((pt.y + World.HALF) / World.CELL)
+	var i := int((pt.x - World.X0) / World.CELL)
+	var j := int((pt.y - World.Z0) / World.CELL)
 	if World.shore[j * World.N + i] > 0.2:
 		return "on the shore"
 	for d in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:

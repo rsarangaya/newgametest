@@ -43,6 +43,9 @@ const SPOTS := {
 	"forestedge": [Vector3(-30, 0, -96), Vector3(-10, 4, -140), 0.0],
 	"farwest": [Vector3(-200, 0, 0), Vector3(-240, 0, -30), 0.0],
 	"farsouth": [Vector3(60, 0, 200), Vector3(60, 0, 160), 0.0],
+	"downs": [Vector3(450, 0, 60), Vector3(490, 2, 60), 0.0],             # MX.1: the new land (east, south, north-east)
+	"southland": [Vector3(120, 0, 340), Vector3(150, 2, 370), 0.0],
+	"crags": [Vector3(430, 0, -300), Vector3(400, 2, -340), 0.0],
 	"church": [Vector3(32, 0, -30.6), Vector3(32, 3, -42), -0.05],         # at the church's front door
 }
 

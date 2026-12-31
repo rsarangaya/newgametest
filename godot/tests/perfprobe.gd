@@ -1,5 +1,6 @@
 extends SceneTree
 # Windowed: measures frame time at a fixed busy view, then switches parts off one at a time to see what costs the most.
+const World := preload("res://scripts/world.gd")
 var main: Node
 var p
 func _initialize() -> void:
@@ -35,6 +36,11 @@ func _run() -> void:
 	p.yaw = 0.0
 	p.pitch = -0.1
 	await measure("everything")
+	for s in [["south", Vector2(120, 340)], ["east", Vector2(450, 60)], ["northeast", Vector2(430, -300)]]:          # the new land (MX.1)
+		var at: Vector2 = s[1]
+		p.global_position = Vector3(at.x, World.height(at.x, at.y) + 0.3, at.y)
+		await measure(s[0])
+	p.global_position = Vector3(10, 3, 30)
 	var ms0 := get_nodes_in_group("monsters")
 	for n in ms0:
 		if n.ap:

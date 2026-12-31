@@ -2,11 +2,25 @@ extends RefCounted
 # The shape of the Meadowlands, shared by the level, the townsfolk, the monster camps and the tests: one height field (rolling hills, a
 # flat town, a river and a lake carved below the sea level, a beach on the west, cliffs and a rim of hills round the rest), the roads and
 # the town wall polygon. Everything that stands on the ground asks World.height(x, z). x runs east, z south; Aldwick sits at the origin.
-# The height field is built once (a 241 x 241 grid, 2 m apart) and the level turns it into the mesh and a HeightMapShape3D collider.
+# The height field is built once (a 513 x 513 grid, 2 m apart, x -288 to 736, z -512 to 512: MX.1) and the level turns it into the mesh
+# and a HeightMapShape3D collider. Outside the old map (r 264 of the fountain) every other node is interpolated, so the far land is a 4 m field.
 
-const HALF := 240.0
+const X0 := -288.0                             # the grid's west and north edge; offsets from the first map (-240) are whole 8 m fog cells (6, 34)
+const Z0 := -512.0
+const SIZE := 1024.0
 const CELL := 2.0
-const N := 241
+const N := 513                                 # SIZE / CELL + 1
+const FINE_R := 264.0                          # heights are computed at every node inside this radius, at every other one beyond
+# the edge of the playable land, where the invisible walls stand (outskirts.gd _bounds): the west one in the sea, the others just inside the
+# rim's crest. North of the barrier the Whisperwood is sealed; a cliff ridge at CLIFF_X parts it from the Crags.
+const WALL_W := -250.0
+const WALL_E := 700.0
+const WALL_S := 476.0
+const WALL_N := -476.0
+const BARRIER_Z := -134.5
+const CLIFF_X := 236.0
+# low places in the rim (stage B's roads end at them): north-east, east, south
+const PASSES := [Vector2(520.0, -480.0), Vector2(704.0, 40.0), Vector2(60.0, 480.0)]
 const SEA_Y := -0.5
 const TOWN_FLAT := 72.0                        # the ground is exactly y = 0 inside this radius of the fountain
 
@@ -81,7 +95,11 @@ static var grid := PackedFloat32Array()          # heights, row by row (z), N x 
 static var shore := PackedFloat32Array()         # 1 at river, lake and beach sand, 0 away from water
 static var road_img := PackedByteArray()         # RS x RS, R: dirt, G: cobble; filled by stamp_roads()
 static var road_lines: Array = []                # [PackedVector2Array smoothed, width, kind, id]
-const RS := 1024                                 # 480 m over 1024 px
+const RS := 2186                                 # the road mask: the first map's pixel grid (480 m over 1024 px), carried out over the new bounds
+const ROAD_PX := 480.0 / 1024.0                  # (another pixel size would move road edges, and with them the old scatter)
+const ROAD_X0 := -240.0 - 103.0 * ROAD_PX
+const ROAD_Z0 := -240.0 - 581.0 * ROAD_PX
+const ROAD_SIZE := RS * ROAD_PX
 
 # a point of the den where nobody walks: the palisade (but not its gate), a tent, a crate or barrel, the totem, the fire. `pad` widens everything.
 static func den_blocked(p: Vector2, pad := 0.0) -> bool:
@@ -127,74 +145,161 @@ static func smooth(pts: Array, step := 1.5) -> PackedVector2Array:
 	out.append(pts[n - 1])
 	return out
 
+static func _noise(sd: int, freq: float) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = sd
+	n.frequency = freq
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	return n
+
 static func ensure() -> void:
 	if grid.size() > 0:
 		return
-	var n1 := FastNoiseLite.new()
-	n1.seed = 21
-	n1.frequency = 0.0058
-	n1.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	var n2 := FastNoiseLite.new()
-	n2.seed = 22
-	n2.frequency = 0.022
-	n2.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	var n3 := FastNoiseLite.new()
-	n3.seed = 23
-	n3.frequency = 0.012
-	n3.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	var n1 := _noise(21, 0.0058)
+	var n2 := _noise(22, 0.022)
+	var n3 := _noise(23, 0.012)
+	var n4 := _noise(24, 0.0075)
 	# distance to the river, by stamping discs along its line onto the grid
 	var rd := PackedFloat32Array()
 	rd.resize(N * N)
 	rd.fill(99.0)
+	_old_nodes.clear()
 	for p in smooth(RIVER, 1.5):
-		var ci := int(roundf((p.x + HALF) / CELL))
-		var cj := int(roundf((p.y + HALF) / CELL))
+		var ci := int(roundf((p.x - X0) / CELL))
+		var cj := int(roundf((p.y - Z0) / CELL))
 		for j in range(maxi(cj - 6, 0), mini(cj + 7, N)):
 			for i in range(maxi(ci - 6, 0), mini(ci + 7, N)):
-				var d := Vector2(i * CELL - HALF, j * CELL - HALF).distance_to(p)
+				var d := Vector2(i * CELL + X0, j * CELL + Z0).distance_to(p)
 				if d < rd[j * N + i]:
 					rd[j * N + i] = d
 	grid.resize(N * N)
 	shore.resize(N * N)
 	for j in N:
-		var z := j * CELL - HALF
+		var z := j * CELL + Z0
 		for i in N:
-			var x := i * CELL - HALF
-			var r := sqrt(x * x + z * z)
+			var x := i * CELL + X0
+			var r2 := x * x + z * z
+			if r2 >= FINE_R * FINE_R and (i % 2 != 0 or j % 2 != 0):
+				continue                                                  # interpolated below
+			var r := sqrt(r2)
 			var a := n1.get_noise_2d(x, z)
 			var b := n2.get_noise_2d(x, z)
 			var h := maxf(3.2 + 2.8 * a + 0.8 * b, 1.0)
-			h = lerpf(h, 1.2 + 0.15 * b, rect_mask(x, z, FARM_C, FARM_H, 16.0))        # the farmland is nearly level
-			h = lerpf(h, 0.0, 1.0 - smoothstep(TOWN_FLAT, TOWN_FLAT + 26.0, r))         # the town is flat
-			h = lerpf(h, BRIDGE_Y, rect_mask(x, z, BRIDGE, Vector2(10.0, 24.0), 12.0))       # level ground at the bridge
-			h += 3.0 * bump(Vector2(x, z).distance_to(MILL), 4.0, 14.0)
-			h += 3.2 * bump(Vector2(x, z).distance_to(MOUND), 9.0, 16.0)
-			h += 13.0 * bump(Vector2(x, z).distance_to(RUINS), 10.0, 36.0)
-			h += 17.0 * bump(Vector2(x, z).distance_to(CLIFF), 12.0, 22.0) * (0.8 + 0.4 * (0.5 + 0.5 * n3.get_noise_2d(x * 4.0, z * 4.0)))
 			var d: float = rd[j * N + i]
-			h = minf(h, lerpf(-2.6, h, smoothstep(2.8, 9.0, d)))
-			var dl := Vector2(x, z).distance_to(Vector2(LAKE.x, LAKE.y))
-			h = minf(h, lerpf(-2.8, h, smoothstep(10.0, 27.0, dl)))
-			# the rim: hills and cliffs all round except the west, where the land slopes into the sea over a beach
-			var c := -x / maxf(r, 1.0)
-			var bw := smoothstep(0.62, 0.92, c)
-			var ridge := (10.0 + 10.0 * (0.5 + 0.5 * n3.get_noise_2d(x * 1.7, z * 1.7))) * exp(-pow((r - 208.0) / 15.0, 2.0))
-			h += ridge * (1.0 - bw)
-			h = lerpf(h, -4.0, smoothstep(170.0, 225.0, r) * bw)
-			h = lerpf(h, -8.0, smoothstep(226.0, 244.0, r))
+			var dl := 1e9
+			if r < FINE_R:                                                # everything here is local to the old map
+				h = lerpf(h, 1.2 + 0.15 * b, rect_mask(x, z, FARM_C, FARM_H, 16.0))        # the farmland is nearly level
+				h = lerpf(h, 0.0, 1.0 - smoothstep(TOWN_FLAT, TOWN_FLAT + 26.0, r))         # the town is flat
+				h = lerpf(h, BRIDGE_Y, rect_mask(x, z, BRIDGE, Vector2(10.0, 24.0), 12.0))       # level ground at the bridge
+				h += 3.0 * bump(Vector2(x, z).distance_to(MILL), 4.0, 14.0)
+				h += 3.2 * bump(Vector2(x, z).distance_to(MOUND), 9.0, 16.0)
+				h += 13.0 * bump(Vector2(x, z).distance_to(RUINS), 10.0, 36.0)
+				h += 17.0 * bump(Vector2(x, z).distance_to(CLIFF), 12.0, 22.0) * (0.8 + 0.4 * (0.5 + 0.5 * n3.get_noise_2d(x * 4.0, z * 4.0)))
+				h = minf(h, lerpf(-2.6, h, smoothstep(2.8, 9.0, d)))
+				dl = Vector2(x, z).distance_to(Vector2(LAKE.x, LAKE.y))
+				h = minf(h, lerpf(-2.8, h, smoothstep(10.0, 27.0, dl)))
+			# how much of the first map's edge is kept here: all of it within r 182 of the fountain, over the cave hill and on the west coast
+			var west := rect_mask(x, z, Vector2(-230.0, 20.0), Vector2(70.0, 120.0), 30.0)
+			var cave := rect_mask(x, z, Vector2(200.0, -25.0), Vector2(30.0, 35.0), 25.0)
+			var old := maxf(maxf(1.0 - smoothstep(182.0, 196.0, r), west), cave)
+			var beach := 0.0
+			var ho := h
+			var hn := h
+			if old > 0.0:
+				var c := -x / maxf(r, 1.0)
+				var bw := smoothstep(0.62, 0.92, c)
+				var rf := maxf(1.0 - smoothstep(182.0, 194.0, r), cave)             # the old ring of hills ends just past the kept ground
+				if rf > 0.0:
+					ho += (10.0 + 10.0 * (0.5 + 0.5 * n3.get_noise_2d(x * 1.7, z * 1.7))) * exp(-pow((r - 208.0) / 15.0, 2.0)) * (1.0 - bw) * rf
+				ho = lerpf(ho, -4.0, smoothstep(170.0, 225.0, r) * bw)
+				ho = lerpf(ho, -8.0, smoothstep(226.0, 244.0, r) * west)             # the old sea ring stays only in the west
+				beach = bw * (1.0 - smoothstep(0.5, 1.6, ho)) * smoothstep(150.0, 176.0, r)
+			if old < 1.0:
+				hn = _outer_land(h, x, z, n3, n4)
+				beach = lerpf(smoothstep(-150.0, -180.0, x) * (1.0 - smoothstep(0.5, 1.6, hn)), beach, old)
+			h = lerpf(hn, ho, old)
 			h = lerpf(h, CAVE_Y, cave_pad(x, z))                                         # last, so the rim's ridge cannot lift the apron
 			grid[j * N + i] = h
 			var sh := maxf(1.0 - smoothstep(7.0, 9.5, d), 1.0 - smoothstep(19.0, 23.0, dl))
-			shore[j * N + i] = maxf(sh, bw * (1.0 - smoothstep(0.5, 1.6, h)) * smoothstep(150.0, 176.0, r))
+			shore[j * N + i] = maxf(sh, beach)
+	_fill_coarse()
+	_river_d = rd
+
+# the far land's odd nodes, halfway between the computed ones (the same split as the 4 m mesh, so ground and collider agree)
+static func _fill_coarse() -> void:
+	for j in N:
+		var z := j * CELL + Z0
+		for i in N:
+			if i % 2 == 0 and j % 2 == 0:
+				continue
+			var x := i * CELL + X0
+			if x * x + z * z < FINE_R * FINE_R:
+				continue
+			var a := j * N + i
+			var u := a
+			var v := a
+			if j % 2 == 0:
+				u = a - 1
+				v = a + 1
+			elif i % 2 == 0:
+				u = a - N
+				v = a + N
+			else:
+				u = a - N + 1
+				v = a + N - 1
+			grid[a] = (grid[u] + grid[v]) * 0.5
+			shore[a] = (shore[u] + shore[v]) * 0.5
+
+# The land outside the old map (MX.1): rolling hills, the zones' own shaping (stage B), the west beach running north and south, the cliff
+# ridge between the sealed forest and the Crags, and the rim of hills that falls to the sea on the north, east and south.
+static func _outer_land(h: float, x: float, z: float, n3: FastNoiseLite, n4: FastNoiseLite) -> float:
+	h = maxf(h + 3.5 * n4.get_noise_2d(x, z) + 0.6, 1.0)
+	h = _zone_crags(h, x, z)
+	h = _zone_downs(h, x, z)
+	h = _zone_south(h, x, z)
+	var crag := 14.0 + 7.0 * n3.get_noise_2d(x * 3.0, z * 5.0) + 3.0 * n4.get_noise_2d(x * 7.0, z * 9.0)          # an uneven crest
+	h += crag * bump(absf(x - 232.0), 3.0, 18.0) * smoothstep(-134.0, -160.0, z)          # the cliff ridge
+	h = lerpf(h, -4.0, smoothstep(170.0, 225.0, -x))                                     # the beach
+	h = lerpf(h, -8.0, smoothstep(236.0, 262.0, -x))
+	var de := minf(minf(X0 + SIZE - x, Z0 + SIZE - z), z - Z0)                           # to the grid's north, east or south edge
+	var land := smoothstep(-205.0, -150.0, x)                                            # no rim where the sea already is
+	if de < 90.0 and land > 0.0:
+		var ridge := (10.0 + 10.0 * (0.5 + 0.5 * n3.get_noise_2d(x * 1.7, z * 1.7))) * exp(-pow((de - 32.0) / 15.0, 2.0))
+		h += ridge * land * pass_gap(x, z)
+		h = lerpf(h, -8.0, smoothstep(28.0, 14.0, de) * land)
+	return h
+
+# how much of the rim's ridge stands here: little at the three passes
+static func pass_gap(x: float, z: float) -> float:
+	var k := 1.0
+	for p in PASSES:
+		k *= 1.0 - 0.85 * bump(Vector2(x, z).distance_to(p), 10.0, 45.0)
+	return k
+
+# the zones (stage B shapes them): the Crags in the north-east, the Downs in the east, the farmland and lake in the south
+static func _zone_crags(h: float, _x: float, _z: float) -> float:
+	return h
+
+static func _zone_downs(h: float, _x: float, _z: float) -> float:
+	return h
+
+static func _zone_south(h: float, _x: float, _z: float) -> float:
+	return h
+
+# inside the walls at the edge of the playable land (a saved position outside them is moved to the South Gate)
+static func playable(x: float, z: float) -> bool:
+	return x > WALL_W and x < WALL_E and z > WALL_N and z < WALL_S
 
 # The cave inside the hill needs a hole in the ground: a height field cannot hold a tunnel (its steep foot would stand in the passage). level.gd
 # leaves out the two cells of the mouth (x 188 to 190, z -28 to -24) in the mesh and the collider, sinks the collider under the whole cave (nodes
 # x 188 to 216, z -36 to -16) and puts a triangle mesh of the same surface, minus the hole, in its place. Indices are grid nodes (cells by their corner).
 static func cave_pit(i: int, j: int) -> bool:
-	return i >= 214 and i <= 228 and j >= 102 and j <= 112
+	var x := i * CELL + X0
+	var z := j * CELL + Z0
+	return x >= 188.0 and x <= 216.0 and z >= -36.0 and z <= -16.0
 
 static func cave_hole(i: int, j: int) -> bool:
-	return i == 214 and (j == 106 or j == 107)
+	return i * CELL + X0 == 188.0 and (j * CELL + Z0 == -28.0 or j * CELL + Z0 == -26.0)
 
 # the apron before the cave mouth: flat at the cave floor from x 178 to 188.5 (the hill is cut back there), easing into the slope on the west
 static func cave_pad(x: float, z: float) -> float:
@@ -206,8 +311,8 @@ static func cave_pad(x: float, z: float) -> float:
 # ground height at a point (bilinear on the 2 m grid)
 static func height(x: float, z: float) -> float:
 	ensure()
-	var fx := clampf((x + HALF) / CELL, 0.0, N - 1.001)
-	var fz := clampf((z + HALF) / CELL, 0.0, N - 1.001)
+	var fx := clampf((x - X0) / CELL, 0.0, N - 1.001)
+	var fz := clampf((z - Z0) / CELL, 0.0, N - 1.001)
 	var i := int(fx)
 	var j := int(fz)
 	var tx := fx - i
@@ -243,6 +348,58 @@ static func slope(x: float, z: float) -> float:
 	var dx := (height(x + e, z) - height(x - e, z)) / (2.0 * e)
 	var dz := (height(x, z + e) - height(x, z - e)) / (2.0 * e)
 	return sqrt(dx * dx + dz * dz)
+
+# ---- the first map's ground (before MX.1) ----
+# level.gd makes its old scatter decisions on this, so its random stream, and with it every bush, rock and tuft of the old area, stays as
+# it was. Same as height() up to r 178; further out it is the old formula, ring of hills and sea ring included, on the old 480 m square.
+static var _river_d := PackedFloat32Array()
+static var _old_nodes := {}
+
+static func old_height(x: float, z: float) -> float:
+	ensure()
+	if x * x + z * z < 178.0 * 178.0:
+		return height(x, z)
+	var fx := (clampf(x, -240.0, 239.998) - X0) / CELL
+	var fz := (clampf(z, -240.0, 239.998) - Z0) / CELL
+	var i := int(fx)
+	var j := int(fz)
+	return lerpf(lerpf(_old_node(i, j), _old_node(i + 1, j), fx - i), lerpf(_old_node(i, j + 1), _old_node(i + 1, j + 1), fx - i), fz - j)
+
+static func old_slope(x: float, z: float) -> float:
+	var e := 1.5
+	var dx := (old_height(x + e, z) - old_height(x - e, z)) / (2.0 * e)
+	var dz := (old_height(x, z + e) - old_height(x, z - e)) / (2.0 * e)
+	return sqrt(dx * dx + dz * dz)
+
+static func _old_node(i: int, j: int) -> float:
+	var key := j * N + i
+	if _old_nodes.has(key):
+		return _old_nodes[key]
+	if _old_nodes.is_empty():
+		_old_nodes[-1] = [_noise(21, 0.0058), _noise(22, 0.022), _noise(23, 0.012)]
+	var n: Array = _old_nodes[-1]
+	var x := i * CELL + X0
+	var z := j * CELL + Z0
+	var r := sqrt(x * x + z * z)
+	var n3: FastNoiseLite = n[2]
+	var h := maxf(3.2 + 2.8 * (n[0] as FastNoiseLite).get_noise_2d(x, z) + 0.8 * (n[1] as FastNoiseLite).get_noise_2d(x, z), 1.0)
+	var b := (n[1] as FastNoiseLite).get_noise_2d(x, z)
+	h = lerpf(h, 1.2 + 0.15 * b, rect_mask(x, z, FARM_C, FARM_H, 16.0))
+	h = lerpf(h, 0.0, 1.0 - smoothstep(TOWN_FLAT, TOWN_FLAT + 26.0, r))
+	h = lerpf(h, BRIDGE_Y, rect_mask(x, z, BRIDGE, Vector2(10.0, 24.0), 12.0))
+	h += 3.0 * bump(Vector2(x, z).distance_to(MILL), 4.0, 14.0)
+	h += 3.2 * bump(Vector2(x, z).distance_to(MOUND), 9.0, 16.0)
+	h += 13.0 * bump(Vector2(x, z).distance_to(RUINS), 10.0, 36.0)
+	h += 17.0 * bump(Vector2(x, z).distance_to(CLIFF), 12.0, 22.0) * (0.8 + 0.4 * (0.5 + 0.5 * n3.get_noise_2d(x * 4.0, z * 4.0)))
+	h = minf(h, lerpf(-2.6, h, smoothstep(2.8, 9.0, _river_d[key])))
+	h = minf(h, lerpf(-2.8, h, smoothstep(10.0, 27.0, Vector2(x, z).distance_to(Vector2(LAKE.x, LAKE.y)))))
+	var bw := smoothstep(0.62, 0.92, -x / maxf(r, 1.0))
+	h += (10.0 + 10.0 * (0.5 + 0.5 * n3.get_noise_2d(x * 1.7, z * 1.7))) * exp(-pow((r - 208.0) / 15.0, 2.0)) * (1.0 - bw)
+	h = lerpf(h, -4.0, smoothstep(170.0, 225.0, r) * bw)
+	h = lerpf(h, -8.0, smoothstep(226.0, 244.0, r))
+	h = lerpf(h, CAVE_Y, cave_pad(x, z))
+	_old_nodes[key] = h
+	return h
 
 static func in_town(x: float, z: float, margin := 0.0) -> bool:
 	if margin == 0.0:
@@ -285,9 +442,9 @@ static func stamp_roads() -> void:
 	_disc(Vector2.ZERO, SQUARE_R, 1)
 
 static func _disc(c: Vector2, r: float, ch: int) -> void:
-	var s := float(RS) / (HALF * 2.0)
-	var px := (c.x + HALF) * s
-	var py := (c.y + HALF) * s
+	var s := 1.0 / ROAD_PX
+	var px := (c.x - ROAD_X0) * s
+	var py := (c.y - ROAD_Z0) * s
 	var rp := (r + 1.0) * s
 	var inv := 1.0 / s
 	for j in range(maxi(int(py - rp), 0), mini(int(py + rp) + 1, RS)):
@@ -313,9 +470,9 @@ static func on_road(x: float, z: float, wide := true) -> bool:
 	return false
 
 static func _road_at(x: float, z: float) -> bool:
-	var s := float(RS) / (HALF * 2.0)
-	var i := int((x + HALF) * s)
-	var j := int((z + HALF) * s)
+	var s := 1.0 / ROAD_PX
+	var i := int((x - ROAD_X0) * s)
+	var j := int((z - ROAD_Z0) * s)
 	if i < 0 or j < 0 or i >= RS or j >= RS:
 		return false
 	var o := (j * RS + i) * 3
@@ -342,10 +499,10 @@ static func npc_spots() -> Array:
 # a ploughed field (a rotated rectangle) into the blue channel
 static func stamp_field(c: Vector2, half: Vector2, yaw: float) -> void:
 	stamp_roads()
-	var s := float(RS) / (HALF * 2.0)
+	var s := 1.0 / ROAD_PX
 	var ext := (half.length() + 1.0) * s
-	var px := (c.x + HALF) * s
-	var py := (c.y + HALF) * s
+	var px := (c.x - ROAD_X0) * s
+	var py := (c.y - ROAD_Z0) * s
 	var cs := cos(yaw)
 	var sn := sin(yaw)
 	for j in range(maxi(int(py - ext), 0), mini(int(py + ext) + 1, RS)):

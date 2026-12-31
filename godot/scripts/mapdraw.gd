@@ -1,12 +1,12 @@
 extends Node
-# The parchment map. One texture of the whole Meadowlands (480 m) is drawn once at load, from the real level data: the height field (ground
+# The parchment map. One texture of the whole Meadowlands (1024 m) is drawn once at load, from the real level data: the height field (ground
 # wash, hachures, painted water: shaders/map_ground.gdshader), then in ink on top of it the forest, fields, roads and streets, Aldwick's wall
 # and every building footprint at its true place, size and turn, the bridge, the ruins, the cave and the windmill. The minimap
 # (hud.gd) and the full map (mapview.gd) show that texture through shaders/map_view.gdshader.
 # It is drawn into SubViewports that render once (a second one halves it, for the small minimap: a clean 2:1 filter instead of mipmaps), so
 # nothing is read back from the GPU. Also here: the icon atlas (marker badges and the minimap ring, drawn the same way), the world <-> map
 # conversions, the places on the map, and the fog grid (saved with the game).
-# Map space: x east, z south, 480 m over the texture, so north is up and one metre is TEX / 480 pixels.
+# Map space: x east, z south, World.SIZE metres over the texture from (World.X0, World.Z0), so north is up and one metre is TEX / SIZE pixels.
 
 const World := preload("res://scripts/world.gd")
 const Level := preload("res://scripts/level.gd")
@@ -15,11 +15,13 @@ const GROUND := preload("res://shaders/map_ground.gdshader")
 
 signal built
 
-const HALF := 240.0
-const SIZE := 480.0
-const TEX := 1536                              # 3.2 px per metre
-const TEX_LO := 768
-const FOG_N := 60                              # fog cells: 8 m each
+const ORIGIN := Vector2(World.X0, World.Z0)
+const SIZE := World.SIZE
+const TEX := 3072                              # 3 px per metre
+const TEX_LO := 1536
+const FOG_N := 128                             # fog cells: 8 m each
+const OLD_FOG_N := 60                          # the fog of a save before MX.1 (version 8): 480 m from (-240, -240), at cell (6, 34) of the new grid
+const OLD_FOG_AT := Vector2i(6, 34)
 const FOG_CELL := 8.0
 const CELL := 40                               # the atlas: 40 px cells, 10 per row
 const ATLAS := 512
@@ -56,13 +58,13 @@ class Painter extends Node2D:
 # ---- map <-> world ----
 
 static func w2m(x: float, z: float, px := TEX) -> Vector2:
-	return Vector2((x + HALF) / SIZE, (z + HALF) / SIZE) * float(px)
+	return Vector2((x - ORIGIN.x) / SIZE, (z - ORIGIN.y) / SIZE) * float(px)
 
 static func m2w(p: Vector2, px := TEX) -> Vector2:
-	return Vector2(p.x / float(px) * SIZE - HALF, p.y / float(px) * SIZE - HALF)
+	return p / float(px) * SIZE + ORIGIN
 
 static func w2uv(p: Vector2) -> Vector2:
-	return Vector2((p.x + HALF) / SIZE, (p.y + HALF) / SIZE)
+	return (p - ORIGIN) / SIZE
 
 # ---- places ----
 # The key places, each at its true spot. "far": may be pinned dimly to the minimap's rim when off it. The positions come from the level's own
@@ -99,7 +101,7 @@ static func labels(den := false) -> Array:
 	return out
 
 # ---- fog ----
-# one byte per 8 m cell, 255 where the player has been; the fog texture is this grid (60 x 60) with linear filtering
+# one byte per 8 m cell, 255 where the player has been; the fog texture is this grid (128 x 128) with linear filtering
 
 static func new_fog() -> PackedByteArray:
 	var f := PackedByteArray()
@@ -111,22 +113,22 @@ static func new_fog() -> PackedByteArray:
 # clears the cells whose centre lies within r metres of (x, z); true when something changed
 static func reveal(fog: PackedByteArray, x: float, z: float, r: float) -> bool:
 	var changed := false
-	var i0 := maxi(int((x - r + HALF) / FOG_CELL), 0)
-	var i1 := mini(int((x + r + HALF) / FOG_CELL), FOG_N - 1)
-	var j0 := maxi(int((z - r + HALF) / FOG_CELL), 0)
-	var j1 := mini(int((z + r + HALF) / FOG_CELL), FOG_N - 1)
+	var i0 := maxi(int((x - r - ORIGIN.x) / FOG_CELL), 0)
+	var i1 := mini(int((x + r - ORIGIN.x) / FOG_CELL), FOG_N - 1)
+	var j0 := maxi(int((z - r - ORIGIN.y) / FOG_CELL), 0)
+	var j1 := mini(int((z + r - ORIGIN.y) / FOG_CELL), FOG_N - 1)
 	for j in range(j0, j1 + 1):
 		for i in range(i0, i1 + 1):
-			var cx := (i + 0.5) * FOG_CELL - HALF
-			var cz := (j + 0.5) * FOG_CELL - HALF
+			var cx := (i + 0.5) * FOG_CELL + ORIGIN.x
+			var cz := (j + 0.5) * FOG_CELL + ORIGIN.y
 			if (cx - x) * (cx - x) + (cz - z) * (cz - z) <= r * r and fog[j * FOG_N + i] != 255:
 				fog[j * FOG_N + i] = 255
 				changed = true
 	return changed
 
 static func seen(fog: PackedByteArray, x: float, z: float) -> bool:
-	var i := int((x + HALF) / FOG_CELL)
-	var j := int((z + HALF) / FOG_CELL)
+	var i := int(floorf((x - ORIGIN.x) / FOG_CELL))
+	var j := int(floorf((z - ORIGIN.y) / FOG_CELL))
 	if i < 0 or j < 0 or i >= FOG_N or j >= FOG_N or fog.size() != FOG_N * FOG_N:
 		return false
 	return fog[j * FOG_N + i] == 255
@@ -156,13 +158,23 @@ static func fog_unpack(s: String) -> PackedByteArray:
 	if not _B64.search(s):
 		return new_fog()
 	var bits := Marshalls.base64_to_raw(s)
-	if bits.size() != (FOG_N * FOG_N + 7) / 8:
+	var n := FOG_N
+	if bits.size() == (OLD_FOG_N * OLD_FOG_N + 7) / 8:
+		n = OLD_FOG_N                                     # an older save's smaller grid
+	if bits.size() != (n * n + 7) / 8:
 		return new_fog()
 	var f := PackedByteArray()
-	f.resize(FOG_N * FOG_N)
+	f.resize(n * n)
 	for i in f.size():
 		f[i] = 255 if (bits[i >> 3] >> (i & 7)) & 1 == 1 else 0
-	return f
+	if n == FOG_N:
+		return f
+	var big := PackedByteArray()
+	big.resize(FOG_N * FOG_N)
+	for j in n:
+		for i in n:
+			big[(j + OLD_FOG_AT.y) * FOG_N + i + OLD_FOG_AT.x] = f[j * n + i]
+	return big
 
 # ---- building the textures ----
 
@@ -177,6 +189,9 @@ func build(level: Node) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = GROUND
 	mat.set_shader_parameter("hmap", hm)
+	mat.set_shader_parameter("origin", ORIGIN)
+	mat.set_shader_parameter("world_size", SIZE)
+	mat.set_shader_parameter("grid_n", float(World.N))
 	bg.material = mat
 	vp_hi.add_child(bg)
 	var pt := Painter.new()
@@ -241,8 +256,8 @@ func _height_tex() -> ImageTexture:
 
 # ---- the ink ----
 
-static func _o(p: Vector2) -> Vector2:                     # world metres -> the map's own space (0..480)
-	return p + Vector2(HALF, HALF)
+static func _o(p: Vector2) -> Vector2:                     # world metres -> the map's own space (0..SIZE)
+	return p - ORIGIN
 
 static func _oa(pts: PackedVector2Array) -> PackedVector2Array:
 	var out := PackedVector2Array()
@@ -263,11 +278,11 @@ func _paint_map(cv: Node2D, level: Node) -> void:
 	build_ms += (Time.get_ticks_usec() - t0) / 1000.0
 
 func _waves(cv: Node2D) -> void:                           # little ink ripples on the open sea
-	var z := -230.0
+	var z := World.Z0 + 10.0
 	var row := 0
-	while z < 240.0:
-		var x := -234.0 + (row % 2) * 7.0
-		while x < 240.0:
+	while z < World.Z0 + SIZE:
+		var x := World.X0 + 6.0 + (row % 2) * 7.0
+		while x < World.X0 + SIZE:
 			var jx := x + sin(x * 12.9 + z * 4.1) * 3.0
 			var jz := z + sin(x * 3.3 + z * 9.7) * 3.0
 			if World.height(jx, jz) < -3.5 and sin(x * 1.7 + z * 2.3) > 0.1:

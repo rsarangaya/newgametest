@@ -1,9 +1,11 @@
 shader_type canvas_item;
 // The ground of the parchment map, painted once into a texture (mapdraw.gd): paper, a green-ochre wash by height, ink hachures on the
 // slopes that face away from the light, painted water with an inked shore and ripple lines, and the burnt edge of the sheet.
-// hmap is the 241 x 241 height grid: R height, G water (0.5 at the shore), B beach, A hill shade (0.5 flat).
+// hmap is the 513 x 513 height grid: R height, G water (0.5 at the shore), B beach, A hill shade (0.5 flat).
 uniform sampler2D hmap : filter_linear, repeat_disable;
-uniform float world_size = 480.0;
+uniform float world_size = 1024.0;
+uniform vec2 origin = vec2(-288.0, -512.0);
+uniform float grid_n = 513.0;
 uniform float hmin = -8.0;
 uniform float hmax = 30.0;
 
@@ -24,8 +26,8 @@ float vnoise(vec2 p) {
 }
 
 void fragment() {
-	vec2 wp = (UV - 0.5) * world_size;                                  // world metres (x east, z south)
-	vec2 huv = ((wp + 240.0) / 2.0 + 0.5) / 241.0;                      // texel i sits at x = 2 i - 240
+	vec2 wp = origin + UV * world_size;                                 // world metres (x east, z south)
+	vec2 huv = ((wp - origin) / 2.0 + 0.5) / grid_n;                     // texel i sits at x = 2 i + origin.x
 	vec4 m = texture(hmap, huv);
 	float h = mix(hmin, hmax, m.r);
 	float g = m.g;
@@ -59,7 +61,7 @@ void fragment() {
 	col = mix(col, PAPER, 0.10);
 	col *= 0.90 + 0.12 * grain + 0.04 * fibre;
 	// the burnt edge of the sheet
-	float e = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));
+	float e = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y)) * world_size / 480.0;   // the edge's width in metres as on the first map
 	float burn = 1.0 - smoothstep(0.0, 0.05 + 0.02 * vnoise(wp * 0.15), e);
 	col = mix(col, vec3(0.30, 0.20, 0.11), burn * 0.9);
 	float rule = 1.0 - smoothstep(0.0015, 0.004, abs(e - 0.028));         // a thin ink rule inside the edge

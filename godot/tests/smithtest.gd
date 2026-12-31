@@ -735,7 +735,7 @@ func game() -> void:
 	check(SaveGame.save(p), "saves with raised pieces worn, in the bag and in the Item Box")
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.PATH))
 	var txt := JSON.stringify(d)
-	check(int(d.version) == 8 and txt.contains("steel_sword+3") and txt.contains("stiletto+4") and txt.contains("woodsman_axe+5") and txt.contains("moon_ring+1"), "the save has the +N ids and the same version (%d)" % int(d.version))
+	check(int(d.version) == 9 and txt.contains("steel_sword+3") and txt.contains("stiletto+4") and txt.contains("woodsman_axe+5") and txt.contains("moon_ring+1"), "the save has the +N ids and the same version (%d)" % int(d.version))
 	p.eq.clear()
 	p.inv.clear()
 	p.money = 0

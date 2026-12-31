@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// Shows the parchment map (a texture of the whole 480 m) in a rect: the round minimap (turned by the camera yaw, with a circular mask) and the
+// Shows the parchment map (a texture of the whole 1024 m) in a rect: the round minimap (turned by the camera yaw, with a circular mask) and the
 // full-screen map (north up, with fog: the parts the player has not seen are blank parchment). center_w is the world (x, z) in the middle
 // of the rect, scale the screen pixels per metre, view_px the rect size in pixels.
 uniform sampler2D map_hi : filter_linear, repeat_disable;
@@ -13,6 +13,8 @@ uniform bool circle = false;
 uniform bool use_fog = false;
 uniform bool use_lo = false;
 uniform bool has_map = true;
+uniform vec2 map_origin = vec2(-288.0, -512.0);
+uniform float map_size = 1024.0;
 
 const vec3 BLANK = vec3(0.86, 0.78, 0.60);
 const vec3 BEYOND = vec3(0.20, 0.14, 0.09);
@@ -31,7 +33,7 @@ void fragment() {
 	float s = sin(yaw);
 	vec2 d = sp / scale;
 	vec2 w = center_w + vec2(d.x * c + d.y * s, -d.x * s + d.y * c);     // the inverse of Vector2.rotated(yaw)
-	vec2 uv = (w + 240.0) / 480.0;
+	vec2 uv = (w - map_origin) / map_size;
 	vec3 col = BEYOND;
 	if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
 		vec3 m = has_map ? (use_lo ? texture(map_lo, uv).rgb : texture(map_hi, uv).rgb) : vec3(0.85, 0.78, 0.6);

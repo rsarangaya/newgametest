@@ -158,8 +158,9 @@ func _run() -> void:
 		and by_name["South Gate"].distance_to(known["south gate"]) < 0.01 and by_name["North Gate"].distance_to(known["north gate"]) < 0.01
 		and by_name["Spire Ruins"].distance_to(known.ruins) < 0.01 and by_name["Cave"].distance_to(known.cave) < 0.01 and by_name["Church"].distance_to(known.church) < 0.01,
 		"the map's places sit at the level's coordinates")
-	check(MapDraw.w2m(-240, -240).distance_to(Vector2.ZERO) < 0.01 and MapDraw.w2m(240, 240).distance_to(Vector2(MapDraw.TEX, MapDraw.TEX)) < 0.01 and MapDraw.w2m(0, 0).distance_to(Vector2(768, 768)) < 0.01,
-		"the map's corners and middle: (-240,-240) is the top-left pixel, (0,0) the centre")
+	check(MapDraw.w2m(World.X0, World.Z0).distance_to(Vector2.ZERO) < 0.01 and MapDraw.w2m(World.X0 + World.SIZE, World.Z0 + World.SIZE).distance_to(Vector2(MapDraw.TEX, MapDraw.TEX)) < 0.01
+		and MapDraw.w2m(0, 0).distance_to(Vector2(864, 1536)) < 0.01, "the map's corners and middle: (-288,-512) is the top-left pixel, the fountain at (864, 1536)")
+	check(float(MapDraw.TEX) / MapDraw.SIZE >= 2.0, "the map texture has at least 2 px per metre (%.1f)" % (float(MapDraw.TEX) / MapDraw.SIZE))
 	# ---- the buildings are drawn where they stand: roofs at the four buildings and the church, sampled off the ridge line ----
 	for id in ["guild", "shop", "inn", "smithy"]:
 		var w: Vector2 = known[id]
@@ -401,9 +402,9 @@ func _run() -> void:
 	check(MapDraw.seen(p.fog, 96, 20) and MapDraw.seen(p.fog, 110, 30), "walking east clears the fog where you are")
 	check(not MapDraw.seen(p.fog, 150, -40) and not MapDraw.seen(p.fog, -120, 100), "and not elsewhere")
 	var fi: Image = hud.fog_tex.get_image()
-	var fc := int((96 + 240) / 8.0)
-	var fr := int((20 + 240) / 8.0)
-	check(fi.get_pixel(fc, fr).r > 0.9 and fi.get_pixel(int((150 + 240) / 8.0), int((-40 + 240) / 8.0)).r < 0.1, "the fog texture shows it")
+	var fc := int((96 - World.X0) / 8.0)
+	var fr := int((20 - World.Z0) / 8.0)
+	check(fi.get_pixel(fc, fr).r > 0.9 and fi.get_pixel(int((150 - World.X0) / 8.0), int((-40 - World.Z0) / 8.0)).r < 0.1, "the fog texture shows it")
 	# not while indoors
 	p.outside_spot = Vector3(0, 0, 60)
 	at(-150, -150)
@@ -602,7 +603,70 @@ func _run() -> void:
 	mv.zoom = 3.0
 	await wait(0.5)
 	await shot("full_ruins")
+	await _big_map(mv)
 	await tap(Settings.keys["map"])
 	check(not hud.map_open, "closed again")
 	print("---- %s ----" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	quit(fails)
+
+# MX.1: the whole 1024 m map: dragged with the mouse to every corner; no name over a badge or another name, at both sizes and both zooms
+func _big_map(mvp) -> void:
+	p.fog.fill(255)
+	p.quests.done["goblin_scouts"] = 1
+	for i in 2:
+		await frames(2)
+	await tap(Settings.keys["map"])
+	await wait(0.3)
+	await tap(Settings.keys["map"])
+	await wait(0.3)
+	var lo := Vector2(World.X0, World.Z0)
+	var hi := lo + Vector2(World.SIZE, World.SIZE)
+	for corner in [Vector2(lo.x, lo.y), Vector2(hi.x, lo.y), Vector2(hi.x, hi.y), Vector2(lo.x, hi.y)]:
+		mvp.zoom = 4.0
+		var mid: Vector2 = mvp.panel.get_center()
+		var dir := Vector2(signf(corner.x - 224.0), signf(corner.y))
+		for k in 12:                                             # drag the paper the other way
+			await drag(mid + dir * 150.0, mid - dir * 150.0)
+			await frames(1)
+		var edge: Vector2 = mvp.to_world(mvp.panel.position + Vector2(mvp.panel.size.x if dir.x > 0.0 else 0.0, mvp.panel.size.y if dir.y > 0.0 else 0.0))
+		check(edge.distance_to(corner) < 2.0, "the full map drags to the corner %s (its edge shows %s)" % [corner, edge])
+	for sz in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		DisplayServer.window_set_size(sz)
+		await wait(0.5)
+		for z in [0.0, 1.3, 4.2]:
+			mvp.zoom = maxf(z, mvp.min_zoom)
+			mvp.center = Vector2(0, -40) if z > 0.0 else Vector2(224, 0)
+			await wait(0.4)
+			var bad: Array = []
+			for i in mvp.label_rects.size():
+				var r: Rect2 = mvp.label_rects[i][1]
+				if not mvp.panel.encloses(r):
+					bad.append("%s over the frame" % mvp.label_rects[i][0])
+				for q in mvp.badge_rects:
+					if r.intersects(q):
+						bad.append("%s on a badge" % mvp.label_rects[i][0])
+				for j in range(i + 1, mvp.label_rects.size()):
+					if r.intersects(mvp.label_rects[j][1]):
+						bad.append("%s on %s" % [mvp.label_rects[i][0], mvp.label_rects[j][0]])
+			var names: Array = mvp.label_rects.map(func(e): return e[0])
+			check(bad.is_empty() and names.has("Aldwick"), "%d x %d zoom %.2f: %d names, %d badges, none over another or the frame %s" % [sz.x, sz.y, mvp.zoom, names.size(), mvp.badge_rects.size(), bad])
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	await wait(0.3)
+
+func drag(a: Vector2, b: Vector2) -> void:
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = a
+	root.push_input(down, true)
+	var mo := InputEventMouseMotion.new()
+	mo.position = b
+	mo.relative = b - a
+	mo.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(mo, true)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = b
+	root.push_input(up, true)
+	await process_frame

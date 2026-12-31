@@ -9,6 +9,9 @@ const Settings := preload("res://scripts/settings.gd")
 const VIEW := preload("res://shaders/map_view.gdshader")
 const INK := Color(0.19, 0.12, 0.08)
 const PAPER := Color(0.93, 0.86, 0.66)
+const MID := MapDraw.ORIGIN + Vector2(MapDraw.SIZE, MapDraw.SIZE) * 0.5
+const FAR_ZOOM := 1.0                      # zoomed out further than this the town's badges and the small names are left out (they would pile up)
+const TOWN_ICONS := ["guild", "shop", "inn", "smithy", "church", "gate", "board"]
 
 var md: Node                              # the MapDraw node (textures)
 var hud                                   # for the fog texture, the player and the font
@@ -25,6 +28,8 @@ var u := 1.0
 var panel := Rect2()                      # the map area on screen
 var places: Array = []
 var legend_rect := Rect2()
+var badge_rects: Array = []                # the badges and names drawn last (for the tests): Rect2, and [name, Rect2]
+var label_rects: Array = []
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -51,7 +56,7 @@ func open_map() -> void:
 	visible = true
 	_layout()
 	zoom = min_zoom                                    # the whole region fits on the first look
-	center = Vector2.ZERO
+	center = MID
 	_clamp()
 	_sync()
 
@@ -75,8 +80,8 @@ func _layout() -> void:
 func _clamp() -> void:
 	var half := panel.size * 0.5 / zoom                # how much world the area shows either side of the centre
 	for ax in 2:
-		var lim := MapDraw.HALF - half[ax]
-		center[ax] = 0.0 if lim <= 0.0 else clampf(center[ax], -lim, lim)
+		var lim: float = MapDraw.SIZE * 0.5 - half[ax]
+		center[ax] = MID[ax] if lim <= 0.0 else clampf(center[ax], MID[ax] - lim, MID[ax] + lim)
 
 func to_screen(w: Vector2) -> Vector2:
 	return panel.position + panel.size * 0.5 + (w - center) * zoom
@@ -164,27 +169,39 @@ func _draw_over() -> void:
 	var fog: PackedByteArray = player.fog
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var clip := panel.grow(-6.0)
-	# the names, written in ink with a pale halo so they read over hills and trees
+	# where the badges go (the names keep clear of them)
+	var far := zoom < FAR_ZOOM
+	var shown := []
+	badge_rects.clear()
+	for p in places:
+		var wp: Vector2 = p.pos
+		if (far and p.icon in TOWN_ICONS) or not MapDraw.seen(fog, wp.x, wp.y):
+			continue
+		var sp := to_screen(wp)
+		if not clip.has_point(sp):
+			continue
+		shown.append([p.icon, sp])
+		badge_rects.append(Rect2(sp - Vector2(12.5, 12.5) * u, Vector2(25.0, 25.0) * u))
+	# the names, written in ink with a pale halo so they read over hills and trees; one that would cover a badge or another name moves up or down
+	label_rects.clear()
 	for l in MapDraw.labels(MapDraw.den_known(player)):
 		var wp: Vector2 = l[1]
-		if not MapDraw.seen(fog, wp.x, wp.y) and l[0] != "Aldwick":
+		if (far and int(l[2]) == 2) or (not MapDraw.seen(fog, wp.x, wp.y) and l[0] != "Aldwick"):
 			continue
 		var sp := to_screen(wp)
 		if not clip.has_point(sp):
 			continue
 		var fs: float = [24.0, 17.0, 13.0][int(l[2])] * u * clampf(0.75 + zoom * 0.25, 0.9, 1.5)
 		var tw := f.get_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x
-		var pos := sp + Vector2(-tw * 0.5, fs * 0.35)
+		var pos := _label_pos(sp, tw, fs)
+		if pos == Vector2.INF:
+			continue
+		label_rects.append([l[0], _label_rect(pos, tw, fs)])
 		c.draw_string_outline(f, pos, l[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), int(maxf(fs * 0.22, 3.0)), Color(0.96, 0.9, 0.72, 0.85))
 		c.draw_string(f, pos, l[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), Color(0.2, 0.12, 0.07))
 	# the badges
-	for p in places:
-		var wp: Vector2 = p.pos
-		if not MapDraw.seen(fog, wp.x, wp.y):
-			continue
-		var sp := to_screen(wp)
-		if clip.has_point(sp):
-			_icon(c, p.icon, sp, 25.0 * u)
+	for e in shown:
+		_icon(c, e[0], e[1], 25.0 * u)
 	var tq = hud.quest_target
 	if tq != null and clip.has_point(to_screen(tq)):
 		_icon(c, "quest", to_screen(tq), 27.0 * u)
@@ -205,6 +222,26 @@ func _draw_over() -> void:
 	_legend(c)
 	var hint := "Wheel: zoom     Drag: pan     %s or Esc: close" % Settings.key_name("map")
 	_t(c, Vector2(panel.position.x + panel.size.x * 0.5 - 190.0 * u, panel.end.y + 36.0 * u), hint, 14.0 * u, Color(0.85, 0.75, 0.55), hud.font, 380.0 * u, HORIZONTAL_ALIGNMENT_CENTER)
+
+static func _label_rect(pos: Vector2, tw: float, fs: float) -> Rect2:
+	return Rect2(pos + Vector2(0.0, -fs * 0.8), Vector2(tw, fs))
+
+# the baseline for a name centred on sp: there, or the first free spot beside, above or below it; INF when there is none
+func _label_pos(sp: Vector2, tw: float, fs: float) -> Vector2:
+	var side := tw * 0.5 + 16.0 * u
+	for off in [Vector2(0, 0), Vector2(0, -1), Vector2(0, 1), Vector2(side, 0), Vector2(-side, 0), Vector2(0, -2), Vector2(0, 2), Vector2(0, -3), Vector2(0, 3)]:
+		var pos := sp + Vector2(off.x - tw * 0.5, fs * 0.35 + off.y * fs * 0.8)
+		var inner := panel.grow(-6.0)
+		pos.x = clampf(pos.x, inner.position.x, inner.end.x - tw)          # a name never runs over the frame
+		var r := _label_rect(pos, tw, fs)
+		var hit := not inner.encloses(r)
+		for q in badge_rects:
+			hit = hit or r.intersects(q)
+		for q in label_rects:
+			hit = hit or r.intersects(q[1])
+		if not hit:
+			return pos
+	return Vector2.INF
 
 func _title(c: CanvasItem) -> void:                      # a banner across the top edge of the frame
 	var f: Font = hud.font_head

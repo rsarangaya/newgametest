@@ -48,12 +48,24 @@ const ROOF_H := {4: 3.7, 6: 4.9, 8: 6.1}
 # scattered nature: file -> [visible from, visible to, casts shadow]. A MultiMesh cell measures its range from the centre of its box (cells are 40, 64 or 128 m).
 # The tree ranges here are only the first values: _set_tree_range replaces them per cell and preset (TREE_SWAP).
 const VIS := {"tree": [0.0, 115.0, true], "tree_far": [105.0, 700.0, false], "tree_vfar": [105.0, 700.0, false], "tree_dense": [0.0, 115.0, true], "tree_dfar": [105.0, 700.0, false], "bush": [0.0, 95.0, true], "rock": [0.0, 220.0, true],
-	"grass": [0.0, 48.0, false], "flower": [0.0, 62.0, false], "pebble": [0.0, 45.0, false]}
+	"grass": [0.0, 48.0, false], "flower": [0.0, 62.0, false], "pebble": [0.0, 45.0, false],
+	"wild": [0.0, 180.0, true], "wildfar": [105.0, 400.0, false], "back": [0.0, 400.0, false]}
+# trees of the land beyond the old map (MX.1): 128 m cells, a full and a very simple model, a nearer far end (the node count is the web's limit)
+const WILD_CELL := 128.0
+const WILD_SWAP := [45.0, 60.0, 85.0]
+const WILD_END := [150.0, 190.0, 260.0]
+const TREE_STREAM := -8347672162843682615           # the stream as it stood here before MX.1 (the rim rocks used to draw first): the old trees stay put
+const FOREST_R := 190.0                              # behind the barrier the old full trees reach this far from the fountain
+const OUTER_R := 206.0                               # the old scatter loops reach this far from the fountain; the new land is scattered beyond
+const PATCH := 64.0                                  # grass and flowers there are made a 64 m square at a time, near the camera (see _patches)
+const PATCH_IN := 130.0
+const PATCH_OUT := 190.0
 var scatter := {}                                   # "file|kind|swap|cell" -> [file, kind, swap, transforms]
 var detail_nodes: Array = []                         # [MultiMeshInstance3D, kind], for the quality setting
 var _cells: Array = []                               # per scattered node: [node, centre of its box, radius of its box, kind], see _cull_scatter
 var _kind_off := {}                                  # kind -> true: not drawn at this preset (grass on Low) ; webbench.gd also hides kinds here
 var _cull_i := 0
+var _quality: int = Settings.quality
 # A level built at High on the desktop keeps the trees as they were: 128 m cells, a random model per tree, the dense woods as their own nodes, no very simple copy. The small cells and the extra nodes of the
 # lower presets cost the desktop about 0.5 ms of render time per frame (measured 2026-12-17), and High must look and run as before.
 var _legacy: bool = Settings.quality >= 2 and not OS.has_feature("web")   # the web always uses the cells and the node switch (it blanks past ~600 nodes)
@@ -61,6 +73,10 @@ var _cull_on: bool = OS.has_feature("web")              # only the web build nee
 var _cull_prev := Vector3(1e9, 0, 0)
 var outline_nodes: Array = []                        # the outline meshes of the merged boxes and cylinders (switched off on Low)
 
+var patches := {}                                    # Vector2i(cell) -> [MultiMeshInstance3D, ...] of the far land's grass and flowers
+var _patch_from := Vector3(1e9, 0, 0)
+var _patch_wait := 0
+var terrain_nodes: Array = []                        # the terrain's chunk meshes (every level of detail)
 var sea_near: MeshInstance3D
 var sea_far: MeshInstance3D
 var sea_mat_far: ShaderMaterial
@@ -176,6 +192,7 @@ func _build() -> void:
 	Town.new().build(self)
 	Outskirts.new().build(self)
 	_nature()
+	_outer_nature()
 	_horizon()
 	_terrain()                      # last: the builders may still paint fields into the ground texture
 	for l in World.lines():
@@ -195,20 +212,25 @@ func _collider() -> void:
 	shape.map_width = World.N
 	shape.map_depth = World.N
 	var data := World.grid.duplicate()
-	for j in World.N:                                     # the cave: no surface under it (see world.gd cave_pit); the patch below takes over round it
-		for i in World.N:
+	var i0 := int((186.0 - World.X0) / World.CELL)          # the nodes round the cave (world.gd cave_pit)
+	var i1 := int((218.0 - World.X0) / World.CELL)
+	var j0 := int((-38.0 - World.Z0) / World.CELL)
+	var j1 := int((-14.0 - World.Z0) / World.CELL)
+	for j in range(j0, j1 + 1):                          # the cave: no surface under it; the patch below takes over round it
+		for i in range(i0, i1 + 1):
 			if World.cave_pit(i, j):
 				data[j * World.N + i] = -30.0
 	shape.map_data = data
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	cs.scale = Vector3(World.CELL, 1.0, World.CELL)
+	cs.position = Vector3(World.X0 + World.SIZE * 0.5, 0.0, World.Z0 + World.SIZE * 0.5)          # the shape is centred on its node
 	var gb := StaticBody3D.new()
 	gb.add_child(cs)
 	add_child(gb)
 	var faces := PackedVector3Array()                      # the same surface as triangles over every cell the sunk nodes touch, but not the mouth's two cells
-	for j in World.N - 1:
-		for i in World.N - 1:
+	for j in range(j0, j1):
+		for i in range(i0, i1):
 			if not (World.cave_pit(i, j) or World.cave_pit(i + 1, j) or World.cave_pit(i, j + 1) or World.cave_pit(i + 1, j + 1)) or World.cave_hole(i, j):
 				continue
 			var p00 := _node(i, j)
@@ -224,7 +246,13 @@ func _collider() -> void:
 	gb.add_child(pcs)
 
 func _node(i: int, j: int) -> Vector3:
-	return Vector3(i * World.CELL - World.HALF, World.grid[j * World.N + i], j * World.CELL - World.HALF)
+	return Vector3(i * World.CELL + World.X0, World.grid[j * World.N + i], j * World.CELL + World.Z0)
+
+# The terrain is drawn in 128 m chunks with coarser levels of detail by distance (skirts hide the joins). Chunks of the old map have 2, 4 and
+# 8 m cells; beyond it the field itself is 4 m, so they start there. The cave's chunk stays fine longer (its mouth is a hole in the 2 m mesh).
+const CHUNK := 64                                    # cells a side
+const LOD_NEAR := 170.0
+const LOD_FAR := 330.0
 
 func _terrain() -> void:
 	var tex := ImageTexture.create_from_image(Image.create_from_data(World.RS, World.RS, false, Image.FORMAT_RGB8, World.road_img))
@@ -233,66 +261,114 @@ func _terrain() -> void:
 	terrain_mat.set_shader_parameter("use_vcol", true)
 	terrain_mat.set_shader_parameter("use_splat", true)
 	terrain_mat.set_shader_parameter("splat", tex)
+	terrain_mat.set_shader_parameter("splat_rect", Vector3(World.ROAD_X0, World.ROAD_Z0, World.ROAD_SIZE))
 	terrain_mat.set_shader_parameter("cobble_tex", COBBLE_TEX)
 	terrain_mat.set_shader_parameter("rim", 0.0)
-	var per := 60                                        # cells per chunk side: 4 x 4 chunks
-	var n := World.N
-	for cj in 4:
-		for ci in 4:
-			var verts := PackedVector3Array()
-			var norms := PackedVector3Array()
-			var cols := PackedColorArray()
-			for j in per + 1:
-				var gj := cj * per + j
-				for i in per + 1:
-					var gi := ci * per + i
-					var x := gi * World.CELL - World.HALF
-					var z := gj * World.CELL - World.HALF
-					var h: float = World.grid[gj * n + gi]
-					var hl: float = World.grid[gj * n + maxi(gi - 1, 0)]
-					var hr: float = World.grid[gj * n + mini(gi + 1, n - 1)]
-					var hu: float = World.grid[maxi(gj - 1, 0) * n + gi]
-					var hd: float = World.grid[mini(gj + 1, n - 1) * n + gi]
-					var nm := Vector3(hl - hr, 2.0 * World.CELL, hu - hd).normalized()
-					verts.append(Vector3(x, h, z))
-					norms.append(nm)
-					cols.append(_tcol(x, z, h, nm.y, World.shore[gj * n + gi]))
-			var idx := PackedInt32Array()
-			for j in per:
-				for i in per:
-					if World.cave_hole(ci * per + i, cj * per + j):             # the cave mouth
-						continue
-					var a := j * (per + 1) + i
-					var b := a + 1
-					var c := a + per + 1
-					var d := c + 1
-					idx.append_array([a, b, c, b, d, c])             # clockwise seen from above = front face
-			var arr := []
-			arr.resize(Mesh.ARRAY_MAX)
-			arr[Mesh.ARRAY_VERTEX] = verts
-			arr[Mesh.ARRAY_NORMAL] = norms
-			arr[Mesh.ARRAY_COLOR] = cols
-			arr[Mesh.ARRAY_INDEX] = idx
-			var m := ArrayMesh.new()
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-			var mi := MeshInstance3D.new()
-			mi.mesh = m
-			mi.material_override = terrain_mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
+	var cols_cache := {}                                 # node -> colour: the levels share their corner nodes
+	var per := (World.N - 1) / CHUNK
+	for cj in per:
+		for ci in per:
+			var x0: float = ci * CHUNK * World.CELL + World.X0
+			var z0: float = cj * CHUNK * World.CELL + World.Z0
+			var side: float = CHUNK * World.CELL
+			var nearest := Vector2(clampf(0.0, x0, x0 + side), clampf(0.0, z0, z0 + side))
+			var fine: bool = nearest.length() < World.FINE_R
+			var cave: bool = x0 <= 190.0 and x0 + side > 190.0 and z0 <= -26.0 and z0 + side > -26.0
+			var near := 320.0 if cave else LOD_NEAR
+			var steps: Array = [[1, 0.0, near], [2, near, maxf(near, LOD_FAR)], [4, maxf(near, LOD_FAR), 0.0]] if fine else [[2, 0.0, LOD_FAR], [4, LOD_FAR, 0.0]]
+			for st in steps:
+				if st[2] > 0.0 and st[2] <= st[1]:
+					continue
+				var mi := MeshInstance3D.new()
+				mi.mesh = _chunk_mesh(ci, cj, int(st[0]), cols_cache)
+				mi.material_override = terrain_mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.visibility_range_begin = st[1]
+				mi.visibility_range_end = st[2]
+				add_child(mi)
+				terrain_nodes.append(mi)
 	# the sea's depth map: how far the ground lies below the water, for the shore foam and the shallow colour
-	var img := Image.create(n, n, false, Image.FORMAT_R8)
-	for j in n:
-		for i in n:
-			img.set_pixel(i, j, Color(clampf((SEA_Y - World.grid[j * n + i]) / 12.75, 0.0, 1.0), 0, 0))
-	var dt := ImageTexture.create_from_image(img)
+	var n := World.N
+	var data := PackedByteArray()
+	data.resize(n * n)
+	for k in n * n:
+		data[k] = int(clampf((SEA_Y - World.grid[k]) / 12.75, 0.0, 1.0) * 255.0)
+	var dt := ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_R8, data))
 	for m in [sea_near.material_override, sea_mat_far]:
 		(m as ShaderMaterial).set_shader_parameter("depth_tex", dt)
+		(m as ShaderMaterial).set_shader_parameter("depth_origin", Vector2(World.X0, World.Z0))
+		(m as ShaderMaterial).set_shader_parameter("depth_size", World.SIZE)
+
+func _chunk_mesh(ci: int, cj: int, step: int, cache: Dictionary) -> ArrayMesh:
+	var n := World.N
+	var per := CHUNK / step
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	for j in per + 1:
+		var gj := cj * CHUNK + j * step
+		for i in per + 1:
+			var gi := ci * CHUNK + i * step
+			var k := gj * n + gi
+			var h: float = World.grid[k]
+			var hl: float = World.grid[gj * n + maxi(gi - 1, 0)]
+			var hr: float = World.grid[gj * n + mini(gi + 1, n - 1)]
+			var hu: float = World.grid[maxi(gj - 1, 0) * n + gi]
+			var hd: float = World.grid[mini(gj + 1, n - 1) * n + gi]
+			var nm := Vector3(hl - hr, 2.0 * World.CELL, hu - hd).normalized()
+			var x := gi * World.CELL + World.X0
+			var z := gj * World.CELL + World.Z0
+			verts.append(Vector3(x, h, z))
+			norms.append(nm)
+			if not cache.has(k):
+				cache[k] = _tcol(x, z, h, nm.y, World.shore[k])
+			cols.append(cache[k])
+	var idx := PackedInt32Array()
+	for j in per:
+		for i in per:
+			if step == 1 and World.cave_hole(ci * CHUNK + i, cj * CHUNK + j):             # the cave mouth
+				continue
+			var a := j * (per + 1) + i
+			var b := a + 1
+			var c := a + per + 1
+			var d := c + 1
+			idx.append_array([a, b, c, b, d, c])             # clockwise seen from above = front face
+	_skirt(verts, norms, cols, idx, per)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+# a strip hanging from each edge of a chunk, facing outwards: the neighbour may be drawn at another level of detail, and no sky shows through
+func _skirt(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, idx: PackedInt32Array, per: int) -> void:
+	var w := per + 1
+	# [first vertex, stride, the strip runs "left to right" as seen from outside]
+	for e in [[0, 1, false], [per * w, 1, true], [0, w, true], [per, w, false]]:
+		var base := verts.size()
+		for k in w:
+			var v: int = e[0] + k * e[1]
+			verts.append(verts[v] - Vector3(0, 4.0, 0))
+			norms.append(norms[v])
+			cols.append(cols[v])
+		for k in per:
+			var p0: int = e[0] + k * e[1]
+			var p1: int = e[0] + (k + 1) * e[1]
+			var q0 := base + k
+			var q1 := base + k + 1
+			if e[2]:
+				idx.append_array([p0, p1, q1, p0, q1, q0])
+			else:
+				idx.append_array([p1, p0, q0, p1, q0, q1])
 
 func _tcol(x: float, z: float, h: float, ny: float, shore: float) -> Color:
 	var patch := 0.5 + 0.5 * sin(x * 0.05 + 1.3) * sin(z * 0.043 + 0.4)
 	var c := GRASS.lerp(GRASS2, patch)
-	c = c.lerp(Color("5aa04e"), World.smoothstep(-96.0, -126.0, z) * 0.6)               # a darker forest floor in the north
+	c = c.lerp(Color("5aa04e"), World.smoothstep(-96.0, -126.0, z) * (1.0 - World.smoothstep(200.0, 240.0, x)) * 0.6)     # a darker forest floor in the north
 	c = c.lerp(Color("9fcf62"), World.rect_mask(x, z, World.FARM_C, World.FARM_H, 14.0) * 0.5)     # sunnier pasture
 	c = c.lerp(SAND.lerp(SAND2, patch), shore)
 	if h < 0.3:                                                                          # river bed and sea floor
@@ -359,6 +435,7 @@ func _process(dt: float) -> void:
 	var c := cam.global_position
 	if _cull_on:
 		_cull_scatter(c)
+	_patches(c)
 	var sx := floorf(c.x / 4.0) * 4.0
 	var sz := floorf(c.z / 4.0) * 4.0
 	sea_near.position = Vector3(sx, SEA_Y, sz)
@@ -376,18 +453,19 @@ func set_cave_open(open: bool) -> void:
 	if cave_lights:
 		cave_lights.visible = open
 
-# the far country: mountains round the horizon and the king's castle on a rocky island out to sea
+# the far country: mountains round the map, out past its edges, and the king's castle on a rocky island out to sea in the west
 func _horizon() -> void:
-	for i in 26:
-		var a := float(i) / 26.0 * TAU + rng.randf() * 0.2
-		var r := rng.randf_range(640.0, 820.0)
-		var h := rng.randf_range(120.0, 260.0)
-		var w := minf(h * rng.randf_range(0.9, 1.4), r - 460.0)     # the foot stays well out at sea
-		var base := Vector3(cos(a) * r, 0, sin(a) * r)
+	var mid := Vector3(World.X0 + World.SIZE * 0.5, 0.0, World.Z0 + World.SIZE * 0.5)
+	for i in 30:
+		var a := float(i) / 30.0 * TAU + rng.randf() * 0.2
+		var r := rng.randf_range(940.0, 1120.0)
+		var h := rng.randf_range(150.0, 300.0)
+		var w := minf(h * rng.randf_range(0.9, 1.4), r - 760.0)     # the foot stays well out at sea
+		var base := mid + Vector3(cos(a) * r, 0, sin(a) * r)
 		cyl(base + Vector3(0, h * 0.5, 0), 0.0, w, h, MOUNT, false, {"width": 2.5, "rim": 0.2, "noshadow": true})
 		cyl(base + Vector3(0, h * 0.84, 0), 0.0, w * 0.32 + 0.5, h * 0.32, SNOW, false, {"width": 2.5, "noshadow": true})
-	cyl(Vector3(40, -4, -470), 0.0, 120.0, 60.0, ROCK2, false, {"width": 2.5, "noshadow": true}, 16)
-	castle(Vector3(40, 22, -470))
+	cyl(Vector3(-440, -4, -130), 55.0, 120.0, 52.0, ROCK2, false, {"width": 2.5, "noshadow": true}, 16)         # inside the mountains' feet
+	castle(Vector3(-440, 22, -130))
 
 func castle(c: Vector3) -> void:
 	box(c + Vector3(0, 9, 0), Vector3(70, 18, 30), CASTLE, Basis(), false, {"width": 2.5})
@@ -767,17 +845,19 @@ func _glade(p: Vector3) -> bool:
 	return GLADES.any(func(r: Rect2) -> bool: return r.has_point(Vector2(p.x, p.z)))
 
 # kind 0 broadleaf, 1 pine, 2 cherry blossom (broadleaf with pink leaves)
-func tree(p: Vector3, s: float, kind: int, dense := false) -> void:
+func tree(p: Vector3, s: float, kind: int, dense := false, r: RandomNumberGenerator = null, keep := true) -> void:
+	if r == null:
+		r = rng
 	p.y = World.height(p.x, p.z)
-	var pick := rng.randi()
+	var pick := r.randi()
 	# one model per cell and species: a cell then needs one batch per species, not one per model (the web draws nothing past about 600 batches)
 	var hc := absi(int(floorf(p.x / TREE_CELL)) * 73856093 ^ int(floorf(p.z / TREE_CELL)) * 19349663)
 	if _legacy:
 		hc = pick                                                 # High: a random model per tree, as it was
 	var f: String = ("pine_%d" % (hc % 2 + 1)) if kind == 1 else ("commontree_%d" % [1, 3, 5][hc % 3])
 	var swap := {"Leaves_NormalTree": "Blossom"} if kind == 2 else {}
-	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p)
-	if _glade(p):
+	var xf := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s), p)
+	if not keep or _glade(p):
 		return
 	map_trees.append([Vector2(p.x, p.z), s, kind])
 	_add_scatter(NAT + f + ".glb", "tree_dense" if (dense and _legacy) else "tree", swap, xf)
@@ -793,15 +873,15 @@ func tree(p: Vector3, s: float, kind: int, dense := false) -> void:
 	solid_body.add_child(cs)
 
 # open ground for scenery: dry, not too steep, off the roads and out of anything reserved
-func _free(p: Vector3, margin: float, small := false) -> bool:
-	var h := World.height(p.x, p.z)
+func _free(p: Vector3, margin: float, small := false, old := false) -> bool:
+	var h := World.old_height(p.x, p.z) if old else World.height(p.x, p.z)
 	if h < 0.35:
 		return false
 	if World.on_road(p.x, p.z, not small):
 		return false
 	if not small and World.in_town(p.x, p.z, -2.0):
 		return false
-	if World.slope(p.x, p.z) > (0.7 if small else 0.45):
+	if (World.old_slope(p.x, p.z) if old else World.slope(p.x, p.z)) > (0.7 if small else 0.45):
 		return false
 	for r in keep_clear:
 		if r.grow(margin).has_point(Vector2(p.x, p.z)):
@@ -815,35 +895,65 @@ func _rand_point(r0: float, r1: float) -> Vector3:
 
 # bushes, rocks, grass, flowers and pebbles, batched per kind and 40 m cell; the trees of the groves and the forest
 func _nature() -> void:
+	rng.state = TREE_STREAM
+	var spare := RandomNumberGenerator.new()           # spots the first map could not use (the old ring's slopes): drawn apart, so rng runs as it did
+	spare.seed = 1907
 	var tr := Outskirts.tree_spots(rng)
 	for t in tr:
-		if _free(t[0], 2.2):
-			tree(t[0], t[1], t[2], t.size() > 3)
+		var tp: Vector3 = t[0]
+		var old := _free(tp, 2.2, false, true)
+		var now: bool = t.size() < 5 and _free(tp, 2.2)          # (a 5th entry is one of the moved rim pines)
+		if old:
+			tree(tp, t[1], t[2], t.size() > 3, rng, now)
+		elif now and not (tp.z < World.BARRIER_Z and Vector2(tp.x, tp.z).length() > FOREST_R):          # (deep in the sealed forest: _outer_trees' light ones)
+			tree(tp, t[1], t[2], t.size() > 3, spare)        # ground the old ring of hills covered
 	for i in 300:
 		var p := _rand_point(20.0, 205.0)
-		if _free(p, 1.5):
+		var old := _free(p, 1.5, false, true)
+		var now := _free(p, 1.5)
+		if old or now:
+			var g := rng if old else spare
 			p.y = World.height(p.x, p.z)
-			_add_scatter(NAT + ["bush_common", "bush_common_flowers"][rng.randi() % 2] + ".glb", "bush", {} if rng.randf() < 0.2 else {"Leaves_TwistedTree": "BushGreen"}, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.4)), p))
+			var f: String = ["bush_common", "bush_common_flowers"][g.randi() % 2]
+			var swap := {} if g.randf() < 0.2 else {"Leaves_TwistedTree": "BushGreen"}
+			var xf := Transform3D(Basis(Vector3.UP, g.randf() * TAU).scaled(Vector3.ONE * g.randf_range(0.8, 1.4)), p)
+			if now:
+				_add_scatter(NAT + f + ".glb", "bush", swap, xf)
 	for i in 90:
 		var p := _rand_point(35.0, 205.0)
-		if not _free(p, 3.0):
-			continue
-		_rock(p, rng.randf_range(0.9, 1.4))
+		var old := _free(p, 3.0, false, true)
+		var now := _free(p, 3.0)
+		if old:
+			_rock(p, rng.randf_range(0.9, 1.4), -0.2, -1, rng, now)
+		elif now:
+			_rock(p, spare.randf_range(0.9, 1.4), -0.2, -1, spare)
 	for i in 62000:
 		var p := _rand_point(2.0, 206.0)
-		if not _free(p, 0.6, true):
+		var old := _free(p, 0.6, true, true)
+		var now := _free(p, 0.6, true)
+		if not (old or now):
 			continue
+		var g := rng if old else spare
 		p.y = World.height(p.x, p.z)
-		var f: String = "grass_common_tall" if rng.randf() < 0.03 else ["grass_common_short", "grass_wispy_short"][rng.randi() % 2]
-		_add_scatter(NAT + f + ".glb", "grass", {}, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.35, 0.7)), p))
+		var f: String = "grass_common_tall" if g.randf() < 0.03 else ["grass_common_short", "grass_wispy_short"][g.randi() % 2]
+		var xf := Transform3D(Basis(Vector3.UP, g.randf() * TAU).scaled(Vector3.ONE * g.randf_range(0.35, 0.7)), p)
+		if now:
+			_add_scatter(NAT + f + ".glb", "grass", {}, xf)
 	for i in 16000:                                           # flowers gather in meadows
 		var p := _rand_point(2.0, 206.0)
 		var meadow := sin(p.x * 0.045) * sin(p.z * 0.052 + 1.3) + sin((p.x + p.z) * 0.021)
-		if meadow < 0.75 or not _free(p, 0.8, true):
+		if meadow < 0.75:
 			continue
+		var old := _free(p, 0.8, true, true)
+		var now := _free(p, 0.8, true)
+		if not (old or now):
+			continue
+		var g := rng if old else spare
 		p.y = World.height(p.x, p.z)
-		var f: String = ["flower_3_group", "flower_4_group", "clover_1", "fern_1", "plant_1"][rng.randi() % 5]
-		_add_scatter(NAT + f + ".glb", "flower", {}, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.5, 0.9)), p))
+		var f: String = ["flower_3_group", "flower_4_group", "clover_1", "fern_1", "plant_1"][g.randi() % 5]
+		var xf := Transform3D(Basis(Vector3.UP, g.randf() * TAU).scaled(Vector3.ONE * g.randf_range(0.5, 0.9)), p)
+		if now:
+			_add_scatter(NAT + f + ".glb", "flower", {}, xf)
 	for l in World.lines():                                   # pebbles by the roads
 		var pts: PackedVector2Array = l[0]
 		var k := 0
@@ -851,18 +961,195 @@ func _nature() -> void:
 			var tg := (pts[k + 1] - pts[k]).normalized()
 			var nrm := Vector2(-tg.y, tg.x) * (1.0 if rng.randf() < 0.5 else -1.0)
 			var q: Vector2 = pts[k] + nrm * (float(l[1]) * 0.5 + rng.randf_range(0.2, 1.6))
-			if not World.in_town(q.x, q.y) and World.height(q.x, q.y) > 0.3:
-				_add_scatter(NAT + ["pebble_round_1", "pebble_round_3"][rng.randi() % 2] + ".glb", "pebble", {}, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.4, 0.9)), Vector3(q.x, World.height(q.x, q.y), q.y)))
+			var old := not World.in_town(q.x, q.y) and World.old_height(q.x, q.y) > 0.3
+			if old or (not World.in_town(q.x, q.y) and World.height(q.x, q.y) > 0.3):
+				var g := rng if old else spare
+				var f: String = ["pebble_round_1", "pebble_round_3"][g.randi() % 2]
+				var xf := Transform3D(Basis(Vector3.UP, g.randf() * TAU).scaled(Vector3.ONE * g.randf_range(0.4, 0.9)), Vector3(q.x, World.height(q.x, q.y), q.y))
+				if World.height(q.x, q.y) > 0.3:
+					_add_scatter(NAT + f + ".glb", "pebble", {}, xf)
 			k += 3
+
+# ---- the land beyond the old map (MX.1): the same scenery at the same densities where one can walk, its own random stream (the old map's
+# scatter does not move), one model per cell and kind (fewer nodes: the web's limit) ----
+
+# is (x, z) land the new scenery grows on: beyond the old loops, inside the walls (the forest behind the barrier only near it)
+static func _outer(x: float, z: float) -> bool:
+	if x * x + z * z < OUTER_R * OUTER_R or x < -245.0 or x > 704.0 or z > 480.0 or z < -480.0:
+		return false
+	return z > -200.0 or x > World.CLIFF_X
+
+func _cell_hash(p: Vector3, size: float) -> int:
+	return absi(int(floorf(p.x / size)) * 73856093 ^ int(floorf(p.z / size)) * 19349663)
+
+func _outer_nature() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 4111
+	for i in 1500:                                            # bushes: today's 300 over the old disc, spread over the new land
+		var p := Vector3(r.randf_range(-245.0, 704.0), 0.0, r.randf_range(-480.0, 480.0))
+		if _outer(p.x, p.z) and _free(p, 1.5):
+			p.y = World.height(p.x, p.z)
+			var f: String = ["bush_common", "bush_common_flowers"][_cell_hash(p, 128.0) % 2]
+			_add_scatter(NAT + f + ".glb", "bush", {"Leaves_TwistedTree": "BushGreen"}, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.8, 1.4)), p))
+	for i in 480:
+		var p := Vector3(r.randf_range(-245.0, 704.0), 0.0, r.randf_range(-480.0, 480.0))
+		if _outer(p.x, p.z) and _free(p, 3.0):
+			_rock(p, r.randf_range(0.9, 1.4), -0.2, _cell_hash(p, 128.0) % 3)
+	_outer_trees(r)
+	_rim_scenery(r)
+
+func _outer_trees(r: RandomNumberGenerator) -> void:
+	# the Whisperwood deepens behind the barrier: full trees near, only the simple model far back
+	for i in 520:
+		var p := Vector3(r.randf_range(-230.0, 222.0), 0.0, r.randf_range(-300.0, -150.0))
+		if p.x * p.x + p.z * p.z >= FOREST_R * FOREST_R:
+			_wild(r, p, r.randf_range(0.9, 1.35), 1 if r.randf() < 0.6 else 0, false)
+	for i in 260:
+		var p := Vector3(r.randf_range(-230.0, 222.0), 0.0, r.randf_range(-440.0, -300.0))
+		_wild(r, p, r.randf_range(1.0, 1.5), 1 if r.randf() < 0.65 else 0, false, true)
+	for i in 420:                                             # pines over the Crags
+		var p := Vector3(r.randf_range(242.0, 690.0), 0.0, r.randf_range(-466.0, -140.0))
+		_wild(r, p, r.randf_range(0.9, 1.4), 1)
+	for zone in [[242.0, 690.0, -110.0, 250.0, 34], [-150.0, 690.0, 215.0, 460.0, 34]]:          # copses on the Downs and in the south
+		for g in int(zone[4]):
+			var gc := Vector2(r.randf_range(zone[0], zone[1]), r.randf_range(zone[2], zone[3]))
+			var pine := g % 3 == 0
+			for k in 12:
+				var p := Vector3(gc.x + r.randfn(0.0, 9.0), 0.0, gc.y + r.randfn(0.0, 9.0))
+				_wild(r, p, r.randf_range(0.75, 1.2), 1 if pine else 0)
+
+# boulders and pines along the new rim (north-east, east and south), as the old rim had
+func _rim_scenery(r: RandomNumberGenerator) -> void:
+	for i in 480:
+		var t := r.randf() * 2400.0
+		var de := r.randf_range(22.0, 56.0)
+		var p := Vector3.ZERO
+		if t < 470.0:                                          # the north-east edge
+			p = Vector3(240.0 + t, 0.0, World.Z0 + de)
+		elif t < 1420.0:                                       # the east edge
+			p = Vector3(World.X0 + World.SIZE - de, 0.0, -478.0 + (t - 470.0))
+		else:                                                  # the south edge, west to where the beach starts
+			p = Vector3(-150.0 + (t - 1420.0) * 0.87, 0.0, World.Z0 + World.SIZE - de)
+		if World.height(p.x, p.z) < 2.0 or World.pass_gap(p.x, p.z) < 0.6:
+			continue
+		if i % 2 == 0:
+			_rock(p, r.randf_range(2.2, 4.2), -0.5, _cell_hash(p, 128.0) % 3)
+		else:
+			_wild(r, p, r.randf_range(0.9, 1.4), 1, true, false, 1.2)
+
+# a tree of the new land, on open ground; `back`: only the simple model, without a collider (never reached)
+func _wild(r: RandomNumberGenerator, p: Vector3, s: float, kind: int, solid := true, back := false, max_slope := 0.45) -> void:
+	p.y = World.height(p.x, p.z)
+	if p.y < 0.35 or World.slope(p.x, p.z) > max_slope:
+		return
+	var hc := _cell_hash(p, WILD_CELL)
+	var f: String = ("pine_%d" % (hc % 2 + 1)) if kind == 1 else ("commontree_%d" % [1, 3, 5][hc % 3])
+	var xf := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s), p)
+	map_trees.append([Vector2(p.x, p.z), s, kind])
+	if back:
+		_add_scatter(NAT + f + "_vfar.glb", "back", {}, xf)
+		return
+	_add_scatter(NAT + f + ".glb", "wild", {}, xf)
+	_add_scatter(NAT + f + "_vfar.glb", "wildfar", {}, xf)
+	if solid:
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = 0.35 * s
+		sh.height = 4.0 * s
+		cs.shape = sh
+		cs.position = p + Vector3(0, 2.0 * s, 0)
+		solid_body.add_child(cs)
+
+# ---- grass and flowers of the new land: made near the camera only (a few hundred thousand tufts would be slow to build and heavy to hold) ----
+
+# called each frame: makes at most one square a frame (all of them after a jump), frees the far ones
+func _patches(c: Vector3) -> void:
+	var jump := c.distance_to(_patch_from) > 40.0
+	_patch_from = c
+	_patch_wait -= 1
+	if not jump and _patch_wait > 0:
+		return
+	_patch_wait = 6
+	var mid := Vector2(c.x, c.z)
+	for key in patches.keys():
+		if mid.distance_to((Vector2(key) + Vector2(0.5, 0.5)) * PATCH) > PATCH_OUT:
+			_drop_patch(key)
+	var reach := int(ceilf(PATCH_IN / PATCH)) + 1
+	var at := Vector2i(int(floorf(c.x / PATCH)), int(floorf(c.z / PATCH)))
+	for dz in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var key := at + Vector2i(dx, dz)
+			if patches.has(key) or mid.distance_to((Vector2(key) + Vector2(0.5, 0.5)) * PATCH) > PATCH_IN:
+				continue
+			build_patch(key)
+			if not jump:
+				_patch_wait = 1
+				return
+
+func build_patch(key: Vector2i) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(key)
+	var hc := absi(hash(key))
+	var list := []
+	var grass := _patch_mesh(r, key, NAT + ["grass_common_short", "grass_wispy_short"][hc % 2] + ".glb", "grass", 1900, 0.35, 0.7, false)
+	if grass:
+		list.append(grass)
+	var flowers := _patch_mesh(r, key, NAT + ["flower_3_group", "flower_4_group", "clover_1", "fern_1", "plant_1"][hc % 5] + ".glb", "flower", 490, 0.5, 0.9, true)
+	if flowers:
+		list.append(flowers)
+	patches[key] = list
+
+func _patch_mesh(r: RandomNumberGenerator, key: Vector2i, file: String, kind: String, tries: int, s0: float, s1: float, meadows: bool) -> MultiMeshInstance3D:
+	var buf := PackedFloat32Array()
+	for i in tries:
+		var x := (key.x + r.randf()) * PATCH
+		var z := (key.y + r.randf()) * PATCH
+		if not _outer(x, z) or (meadows and sin(x * 0.045) * sin(z * 0.052 + 1.3) + sin((x + z) * 0.021) < 0.75):
+			continue
+		var y := World.height(x, z)
+		if y < 0.35 or absf(World.height(x + 1.0, z) - y) > 0.8 or absf(World.height(x, z + 1.0) - y) > 0.8 or World.on_road(x, z, false):
+			continue
+		var a := r.randf() * TAU
+		var s := r.randf_range(s0, s1)
+		var cs := cos(a) * s
+		var sn := sin(a) * s
+		buf.append_array([cs, 0.0, sn, x, 0.0, s, 0.0, y, -sn, 0.0, cs, z])
+	if buf.is_empty():
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Props.mesh(file, {})
+	mm.instance_count = buf.size() / 12
+	mm.buffer = buf
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.visibility_range_end = VIS[kind][1] * (0.65 if _quality == 1 else 1.0)
+	mmi.visibility_range_end_margin = 8.0
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visible = not _kind_off.get(kind, false)
+	add_child(mmi)
+	detail_nodes.append([mmi, kind])
+	return mmi
+
+func _drop_patch(key: Vector2i) -> void:
+	for mmi in patches[key]:
+		for i in range(detail_nodes.size() - 1, -1, -1):
+			if detail_nodes[i][0] == mmi:
+				detail_nodes.remove_at(i)
+				break
+		(mmi as MultiMeshInstance3D).queue_free()
+	patches.erase(key)
 
 static var _rock_shapes := {}
 
 # a boulder with a hull collider; s scales the model (the shape's points are scaled too, nothing is scaled at the node)
-func _rock(p: Vector3, s: float, lift := -0.2) -> void:
-	var f: String = NAT + "rock_medium_%d.glb" % (rng.randi() % 3 + 1)
+func _rock(p: Vector3, s: float, lift := -0.2, model := -1, r: RandomNumberGenerator = null, keep := true) -> void:
+	if r == null:
+		r = rng
+	var f: String = NAT + "rock_medium_%d.glb" % ((r.randi() % 3 if model < 0 else model) + 1)
 	p.y = World.height(p.x, p.z)
-	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p + Vector3(0, lift * s, 0))
-	if _glade(p):
+	var xf := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s), p + Vector3(0, lift * s, 0))
+	if not keep or _glade(p):
 		return
 	_add_scatter(f, "rock", {}, xf)
 	var key := f + str(snappedf(s, 0.1))
@@ -882,7 +1169,7 @@ func _rock(p: Vector3, s: float, lift := -0.2) -> void:
 func _add_scatter(file: String, kind: String, swap: Dictionary, xf: Transform3D) -> void:
 	if kind == "bush" and _glade(xf.origin):
 		return
-	var sz := (128.0 if _legacy else TREE_CELL) if kind.begins_with("tree") else (128.0 if kind == "rock" or kind == "bush" else 64.0)      # big cells for big things: fewer draw calls; trees get small ones so the swap to the simple model can start close (see TREE_SWAP)
+	var sz := (128.0 if _legacy else TREE_CELL) if kind.begins_with("tree") else (64.0 if kind in ["grass", "flower", "pebble"] else 128.0)      # big cells for big things: fewer draw calls; trees get small ones so the swap to the simple model can start close (see TREE_SWAP)
 	var cell := "%d,%d" % [int(floorf(xf.origin.x / sz)), int(floorf(xf.origin.z / sz))]
 	var key := file + "|" + kind + "|" + str(swap) + "|" + cell
 	if not scatter.has(key):
@@ -906,7 +1193,8 @@ func _flush_scatter() -> void:
 		mmi.visibility_range_begin = v[0]
 		mmi.visibility_range_end = v[1]
 		mmi.visibility_range_end_margin = 8.0
-		if kind.begins_with("tree") and not _legacy:
+		var wild: bool = kind.begins_with("wild") or kind == "back"
+		if (kind.begins_with("tree") and not _legacy) or wild:
 			# Godot measures the range from the centre of the node's box. The full and the simple model get the same box (from the trees' positions, grown by
 			# the crowns), so their centres agree. Every tree of the cell stands within r of the centre, so a tree is at least (distance to the centre - r)
 			# from the camera: the swap distance is TREE_SWAP + r, and then no tree within TREE_SWAP is swapped.
@@ -931,8 +1219,8 @@ func _flush_scatter() -> void:
 		if not _legacy:
 			_cells.append([mmi, box.get_center(), box.size.length() * 0.5, kind])
 			mmi.visible = false                          # _cull_scatter switches it on when the camera comes within reach
-			if kind.begins_with("tree"):
-				_set_tree_range(mmi, kind, 2)
+		if (kind.begins_with("tree") and not _legacy) or wild:
+			_set_tree_range(mmi, kind, 2)
 	scatter.clear()
 
 # graphics quality (Options): 0 Low = no grass, flowers or pebbles, no ink outlines on the scenery, the far
@@ -948,6 +1236,16 @@ const TREE_SWAP := [45.0, 60.0, 85.0]
 const TREE_VFAR := [170.0, 210.0, 0.0]               # from the nearest tree of a cell: the very simple model (about a third of the triangles); High has none
 const TREE_PAD := 6.0                                # the crown reaches past the trunk's position
 func _set_tree_range(mmi: MultiMeshInstance3D, kind: String, q: int) -> void:
+	if kind.begins_with("wild") or kind == "back":
+		var rr := float(mmi.get_meta("swap_r"))
+		if kind == "wild":
+			mmi.visibility_range_end = WILD_SWAP[q] + rr + 1.0
+		elif kind == "wildfar":
+			mmi.visibility_range_begin = WILD_SWAP[q] + rr - 1.0
+			mmi.visibility_range_end = WILD_END[q] + rr
+		else:
+			mmi.visibility_range_end = WILD_END[q] + rr
+		return
 	if _legacy:                                       # built at High: the ranges of the VIS table, only the far forest ends sooner on the lower presets
 		if kind == "tree_far" or kind == "tree_dfar":
 			mmi.visibility_range_end = TREE_FAR_END[q]
@@ -965,10 +1263,11 @@ func _set_tree_range(mmi: MultiMeshInstance3D, kind: String, q: int) -> void:
 		mmi.visibility_range_end = TREE_FAR_END[q]
 
 func set_detail(q: int) -> void:
+	_quality = q
 	for d in detail_nodes:
 		var kind: String = d[1]
 		var mmi: MultiMeshInstance3D = d[0]
-		if kind.begins_with("tree"):
+		if kind.begins_with("tree") or kind.begins_with("wild") or kind == "back":
 			_set_tree_range(mmi, kind, q)
 		if kind in ["grass", "flower", "pebble"]:
 			_kind_off[kind] = q == 0

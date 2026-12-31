@@ -67,6 +67,11 @@ func _run() -> void:
 	p.global_position = base
 	p.yaw = 0.0
 	await wait(1.0)
+	var ap: AnimationPlayer = main.rig_node.ap           # the standing pose only once Idle has blended in (the level build can eat the timed waits)
+	for i in 600:
+		if ap.current_animation == "Idle" and ap.current_animation_position > 0.4:
+			break
+		await process_frame
 	var r0 := spine_pose()
 	await shot("01_before_slide")
 	key(KEY_W, true)

@@ -5,6 +5,8 @@ extends SceneTree
 const SaveGame := preload("res://scripts/savegame.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Quests := preload("res://scripts/quests.gd")
+const World := preload("res://scripts/world.gd")
+const MapDraw := preload("res://scripts/mapdraw.gd")
 var out := "user://test/save_out"
 var fails := 0
 var KEEP := [SaveGame.PATH, Settings.PATH]
@@ -289,6 +291,40 @@ func _run() -> void:
 	var odd: Dictionary = good.duplicate(true)
 	odd.cheat = "time_stop"
 	check(SaveGame.import_text(JSON.stringify(odd)) == "" and SaveGame.load_into(p) and p.cheat == "", "an unknown skill loads as none")
+
+	# ---- MX.1: a version 8 save: its 60 x 60 fog lands on the right cells of the bigger grid, its positions on the ground ----
+	var fog8 := PackedByteArray()
+	fog8.resize((60 * 60 + 7) / 8)
+	for cell in [Vector2i(30, 30), Vector2i(42, 32), Vector2i(59, 59), Vector2i(0, 0)]:
+		var k: int = cell.y * 60 + cell.x
+		fog8[k >> 3] = fog8[k >> 3] | (1 << (k & 7))
+	var v8: Dictionary = good.duplicate(true)
+	v8.version = 8
+	v8.fog = Marshalls.raw_to_base64(fog8)
+	v8.pos = [3.0, 0.0, 14.0]
+	check(SaveGame.validate(JSON.stringify(v8)) == "" and SaveGame.import_text(JSON.stringify(v8)) == "" and SaveGame.load_into(p), "a version 8 save passes and loads")
+	var cells := 0
+	for c in p.fog:
+		cells += 1 if c == 255 else 0
+	check(p.fog.size() == 128 * 128 and cells == 4 and MapDraw.seen(p.fog, 4, 4) and MapDraw.seen(p.fog, 100, 20) and MapDraw.seen(p.fog, 236, 236) and MapDraw.seen(p.fog, -236, -236),
+		"version 8 fog: the four cells at the same places in the 128 x 128 grid (%d cells)" % cells)
+	check(Vector2(p.global_position.x, p.global_position.z).distance_to(Vector2(3, 14)) < 0.1, "a position in town loads in place")
+	for spot in [["the old south sea", Vector3(0, -2, 235), false], ["the old east ridge", Vector3(206, 24, 100), false], ["the old south ridge", Vector3(40, 18, 205), false],
+			["the west sea", Vector3(-235, -3, 20), true], ["out of bounds", Vector3(900, 5, 0), true], ["beyond the south wall", Vector3(0, 0, 505), true]]:
+		var at: Vector3 = spot[1]
+		var got: Vector3 = SaveGame.settle(at, 8)
+		if spot[2]:
+			check(Vector2(got.x, got.z).distance_to(Vector2(World.GATE_S.x, World.GATE_S.y - 4.0)) < 0.1, "%s: to the South Gate" % spot[0])
+		else:
+			check(Vector2(got.x, got.z).distance_to(Vector2(at.x, at.z)) < 0.01 and absf(got.y - World.height(at.x, at.z)) < 0.01, "%s: on the ground there (%.1f)" % [spot[0], got.y])
+		var moved: Dictionary = v8.duplicate(true)
+		moved.pos = [at.x, at.y, at.z]
+		check(SaveGame.import_text(JSON.stringify(moved)) == "" and SaveGame.load_into(p), "%s: the save loads" % spot[0])
+		await frames(40)
+		var pp: Vector3 = p.global_position
+		check(World.playable(pp.x, pp.z) and absf(pp.y - World.height(pp.x, pp.z)) < 1.0, "%s: the player stands on the ground (%.1f, %.1f, %.1f)" % [spot[0], pp.x, pp.y, pp.z])
+	var pier: Vector3 = SaveGame.settle(Vector3(-188, 0.65, 76.5), 8)
+	check(pier.distance_to(Vector3(-188, 0.65, 76.5)) < 0.01, "a save on the pier stays on the pier")
 
 	# ---- criterion 4: the backups ----
 	wipe_backups()

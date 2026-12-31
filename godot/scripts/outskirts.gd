@@ -50,9 +50,9 @@ static func tree_spots(r: RandomNumberGenerator) -> Array:
 	for ix in 5:                                              # the orchard
 		for iz in 4:
 			out.append([Vector3(70.0 + ix * 7.0, 0, 98.0 + iz * 7.0 + (ix % 2) * 3.0), 0.9, 2 if (ix + iz) % 2 == 0 else 0])
-	for i in 130:                                             # pines on the hills round the rim
-		var a := r.randf() * TAU
-		out.append([Vector3(cos(a), 0, sin(a)) * r.randf_range(168.0, 205.0), r.randf_range(0.9, 1.4), 1, true])
+	for i in 130:                                             # the old rim's pines, now on the new rim: still drawn here, never planted (5th entry),
+		var a := r.randf() * TAU                              # so everything after them stays put
+		out.append([Vector3(cos(a), 0, sin(a)) * r.randf_range(168.0, 205.0), r.randf_range(0.9, 1.4), 1, true, true])
 	for i in 16:                                              # round the lake and the ruins' hill
 		var a := r.randf() * TAU
 		out.append([Vector3(World.LAKE.x, 0, World.LAKE.y) + Vector3(cos(a), 0, sin(a)) * r.randf_range(25.0, 36.0), r.randf_range(0.8, 1.1), 0])
@@ -71,7 +71,8 @@ func build(level: Node3D) -> void:
 	_cave()
 	_forest_edge()
 	_coast()
-	_edge_rocks()
+	_beach_rocks()
+	_bounds()
 
 # ---------------- the bridge ----------------
 
@@ -575,10 +576,10 @@ func _forest_edge() -> void:
 		lv.box(Vector3(sx * 15.5, y + 3.2, z + 1.03), Vector3(1.0, 0.18, 0.05), Color("bfe4ff"), Basis(), false, {"emission": 0.9, "outline": false, "rim": 0.0, "noshadow": true})
 	# an invisible wall right across the forest so the sealed way cannot be walked round
 	var wall := BoxShape3D.new()
-	wall.size = Vector3(460.0, 40.0, 1.0)
+	wall.size = Vector3(World.CLIFF_X - World.X0, 180.0, 1.0)          # from out in the sea to the cliff ridge
 	var cs := CollisionShape3D.new()
 	cs.shape = wall
-	cs.position = Vector3(0, 14.0, z - 0.5)
+	cs.position = Vector3((World.CLIFF_X + World.X0) * 0.5, 40.0, z - 0.5)
 	lv.solid_body.add_child(cs)
 	lv.keep_clear.append(Rect2(-18.0, z - 4.0, 36.0, 10.0))
 	var lab := Label3D.new()
@@ -622,18 +623,34 @@ func _coast() -> void:
 	lv.kit_house("house_small", Vector3(-160, 0, 62), PI * 0.5 + 0.35)
 	lv.keep_clear.append(Rect2(-170.0, 55.0, 22.0, 30.0))
 
-# ---------------- cliffs and boulders round the rim ----------------
+# ---------------- boulders on the beach ----------------
 
-func _edge_rocks() -> void:
-	for i in 90:
-		var a := rng.randf() * TAU
-		if cos(a) < -0.55:                                      # not on the beach
-			continue
-		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(186.0, 214.0)
-		if World.height(p.x, p.z) < 2.0 or World.on_road(p.x, p.z, true):
-			continue
-		lv._rock(p, rng.randf_range(2.2, 4.2), -0.5)
+func _beach_rocks() -> void:
+	rng.state = 3678424423314905445                             # as before MX.1 (the rim rocks drew first): the beach rocks stay put
 	for i in 14:                                                # rocks on the beach and in the shallows
 		var p := Vector3(-rng.randf_range(168.0, 190.0), 0, rng.randf_range(30.0, 120.0))
 		if World.height(p.x, p.z) > 0.0 and not World.on_road(p.x, p.z, true) and Vector2(p.x, p.z).distance_to(Vector2(-186, 76)) > 14.0:
 			lv._rock(p, rng.randf_range(0.8, 1.6))
+
+# ---------------- the edge of the land ----------------
+
+# invisible walls the player cannot climb over: out in the sea in the west, just inside the rim's crest elsewhere, and along the cliff ridge
+# between the sealed forest and the Crags (the barrier in _forest_edge closes the north)
+func _bounds() -> void:
+	_wall(Vector2(World.WALL_W, World.BARRIER_Z - 2.0), Vector2(World.WALL_W, World.WALL_S))
+	_wall(Vector2(World.WALL_W, World.WALL_S), Vector2(World.WALL_E, World.WALL_S))
+	_wall(Vector2(World.WALL_E, World.WALL_S), Vector2(World.WALL_E, World.WALL_N))
+	_wall(Vector2(World.WALL_E, World.WALL_N), Vector2(World.CLIFF_X, World.WALL_N))
+	_wall(Vector2(World.CLIFF_X, World.WALL_N), Vector2(World.CLIFF_X, World.BARRIER_Z))
+
+# an axis-aligned wall from a to b, 4 m thick (the point a to b is its inner face's middle), from under the sea to far over any climb
+func _wall(a: Vector2, b: Vector2) -> void:
+	var d := b - a
+	var mid := (a + b) * 0.5
+	var sz := Vector3(maxf(absf(d.x), 4.0) + (4.0 if absf(d.x) > 0.1 else 0.0), 180.0, maxf(absf(d.y), 4.0) + (4.0 if absf(d.y) > 0.1 else 0.0))
+	var shape := BoxShape3D.new()
+	shape.size = sz
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.position = Vector3(mid.x, 40.0, mid.y)
+	lv.solid_body.add_child(cs)
