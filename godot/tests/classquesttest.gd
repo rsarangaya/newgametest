@@ -269,7 +269,16 @@ func strike(m: Node3D) -> bool:
 		m.global_position = p.global_position + Basis(Vector3.UP, p.yaw) * Vector3.FORWARD * 1.1
 		m.velocity = Vector3.ZERO
 		p.stats.full()
-		await tap(KEY_F)
+		if p._bow():                                  # an arrow flies only from a full draw
+			p.poise_t = 2.0                           # (the foe at arm's length must not flinch the draw away)
+			key(KEY_F, true)
+			for i in 120:
+				await physics_frame
+				if p.atk_kind == "shot" and p.atk_t >= 0.85:
+					break
+			key(KEY_F, false)
+		else:
+			await tap(KEY_F)
 		await frames(20)
 	return not is_instance_valid(m) or not m.alive()
 

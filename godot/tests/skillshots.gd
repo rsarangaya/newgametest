@@ -188,3 +188,11 @@ func _shots(tag: String) -> void:
 	await tap(KEY_TAB)
 	await shot("10_full_column_" + tag)
 	await tap(KEY_TAB)
+	# MX.1b: the Guard line, on a Knight (inherited from the Swordsman)
+	p.stats.set_class("knight")
+	p.equip_class()
+	p.skill_rev += 1
+	await tap(KEY_TAB)
+	print("status text: ", hud.status_lines.text.replace("\n", " | "))
+	await shot("15_guard_status_" + tag)
+	await tap(KEY_TAB)

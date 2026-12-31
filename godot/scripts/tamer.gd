@@ -23,6 +23,7 @@ const CHANCE_ELITE := 0.5
 const CHANCE_MIN := 0.01
 const CHANCE_MAX := 0.9
 const COMMAND_RANGE := 25.0
+const PARTNER_DMG := 1.4             # the partner's share of a tamer's damage: the tamer's own blows are taxed (classes.gd power)
 const HEAL_FRAC := 0.45              # Beast Heal
 const REVIVE_HEAL := 0.5             # Beast Heal on a fainted partner: it stands up with this much
 const GROW := 0.05                   # each stat grows by this share of the kind's base per level above the kind's own

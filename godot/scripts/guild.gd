@@ -921,8 +921,10 @@ func _upgrades() -> void:
 		d.custom_minimum_size = Vector2(330, 0)
 		d.add_theme_font_size_override("normal_font_size", 16)
 		d.add_theme_font_size_override("bold_font_size", 19)
+		var cg := Classes.guard(id)
+		var guard_text := "  Guard: %d%% less damage taken." % int(round((1.0 - cg) * 100.0)) if cg < 1.0 else ""
 		d.text = "[b][color=#ffd47a]%s[/color][/b]\n%s\nPer level: %s\nHP x%.2f   MP x%.2f   Stamina x%.2f\nWeapons: %s\nArmour: up to %s\n[color=#ffd47a]%s:[/color] %s\nNew arts: %s%s" % [
-			c.name, c.role, ", ".join(growth), c.hp, c.mp, c.sp, ", ".join(w), c.armour, c.passive.name, c.passive.text,
+			c.name, c.role, ", ".join(growth), c.hp, c.mp, c.sp, ", ".join(w), c.armour, c.passive.name, str(c.passive.text) + guard_text,
 			", ".join(c.arts), ("\nLater: %s (class Lv %d)" % [" or ".join(nx), Classes.MASTER_REQ.level]) if nx.size() > 0 else ""]
 		d.name = "up_" + id
 		row.add_child(d)

@@ -124,6 +124,14 @@ func hand_pos() -> Vector3:
 	var sk: Skeleton3D = p.rig.skel
 	return sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand")).origin
 
+# LMB down until the string is fully drawn (an arrow flies only from a full draw); the caller releases. Bounded in frames.
+func draw_full() -> void:
+	key(KEY_F, true)
+	for i in 300:
+		await physics_frame
+		if p.atk_kind == "shot" and p.atk_t >= 0.85:
+			return
+
 func _run() -> void:
 	await wait(4.0)
 	var S = load("res://scripts/settings.gd")
@@ -230,7 +238,8 @@ func _run() -> void:
 	p.lock_target = null
 	var hq: float = sl4.stats.hp
 	var hp4: float
-	await tap(KEY_F)                                           # first with the game camera: the reticle is on the slime
+	await draw_full()                                          # first with the game camera: the reticle is on the slime
+	key(KEY_F, false)
 	await wait(1.0)
 	check(sl4.stats.hp < hq, "an arrow hits the slime the reticle is on (no lock-on)")
 	p.lock_target = sl4
@@ -238,11 +247,13 @@ func _run() -> void:
 	spawned.clear()
 	hp4 = sl4.stats.hp
 	cam_at(Vector3(3.0, 1.4, 0.4), Vector3(0, 1.3, 0.5), 52.0)
-	await tap(KEY_F)
-	await wait(0.12)
+	key(KEY_F, true)
+	await wait(0.4)
 	print("after F: atk_kind %s atk_t %.2f sp %.1f spawned %d lock %s" % [p.atk_kind, p.atk_t, p.stats.sp, spawned.size(), p.lock_target])
 	await shot("archer_draw")
-	await wait(0.14)
+	await draw_full()
+	key(KEY_F, false)
+	await wait(0.05)
 	await shot("archer_release_a")
 	await wait(0.08)
 	await shot("archer_release_b")

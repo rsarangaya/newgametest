@@ -193,14 +193,16 @@ func _run() -> void:
 	check(p.atk_kind == "shot" and p.air_held == 0.0, "a draw starts in the air and holds no fall")
 	await landed(3.0)
 	check(p.atk_t >= 0.0 and p.atk_kind == "shot" and arrows.is_empty(), "landing mid-draw keeps the draw")
+	await until(func() -> bool: return p.atk_t >= 0.85, 2.0)        # an arrow flies only from a full draw
 	key(KEY_F, false)
 	check(await until(func() -> bool: return arrows.size() == 1, 1.0), "and the release looses it")
 	# drawn on the ground, released in the air
 	await ready_up("archer")
 	arrows.clear()
 	key(KEY_F, true)
-	await game_wait(0.3)
+	await game_wait(0.7)
 	await jump()
+	await until(func() -> bool: return p.atk_t >= 0.85, 1.0)
 	key(KEY_F, false)
 	check(await until(func() -> bool: return arrows.size() == 1, 1.0), "a draw from the ground looses in the air")
 	await landed(3.0)

@@ -17,6 +17,10 @@ const ClassQ := preload("res://scripts/classquests.gd")
 # apt:       how the appraisal crystal scores aptitude: stat weights and play counters (see aptitude())
 
 const OFF_CLASS := 0.7
+# The range tax (PLANS.md "MX.1b"): ranged attacks keep up damage from anywhere, so arrows hit for less in anyone's hands, the
+# Adventurer's too. A class key "power" scales every other blow and spell, "guard" the damage taken;
+# both pass down the line to the upgrades and masters (the nearest class that names one wins).
+const ARROW_POWER := 0.66
 const WANDERER := 0.85
 const ARMOUR := ["cloth", "light", "medium", "heavy"]
 const GRADES := ["S", "A", "B", "C", "D", "E", "F"]
@@ -30,13 +34,13 @@ const BASE := {
 	"swordsman": {"name": "Swordsman", "tier": 1, "role": "Melee fighter", "main": ["STR", "VIT"], "growth": {"STR": 2, "VIT": 1},
 		"hp": 1.25, "mp": 0.6, "sp": 1.1, "weapons": ["sword", "greatsword", "axe", "battleaxe", "spear", "shield"], "armour": "heavy",
 		"passive": {"id": "battle_spirit", "name": "Battle Spirit", "text": "Damage rises as HP falls (up to +30%)."},
-		"arts": ["Power Slash", "Whirlwind", "War Cry"], "branches": ["knight", "guardian"],
+		"arts": ["Power Slash", "Whirlwind", "War Cry"], "branches": ["knight", "guardian"], "guard": 0.88,
 		"starter": {"weapon": "sword", "outfit": "swordsman"},
 		"apt": {"stats": {"STR": 2.0, "VIT": 1.0}, "play": {"hits": 1.0, "kills": 1.0, "blocks": 0.6}}},
 	"mage": {"name": "Mage", "tier": 1, "role": "Elemental magic", "main": ["INT", "MND"], "growth": {"INT": 2, "MND": 1},
 		"hp": 0.8, "mp": 1.5, "sp": 0.85, "weapons": ["staff", "wand", "tome"], "armour": "cloth",
 		"passive": {"id": "mana_flow", "name": "Mana Flow", "text": "MP regenerates 60% faster."},
-		"arts": ["Fire Bolt", "Ice Lance", "Thunder"], "branches": ["wizard", "sage"],
+		"arts": ["Fire Bolt", "Ice Lance", "Thunder"], "branches": ["wizard", "sage"], "power": 0.75,
 		"starter": {"weapon": "staff", "outfit": "mage"},
 		"apt": {"stats": {"INT": 2.0, "MND": 1.0}, "play": {"spells": 1.5}}},
 	"archer": {"name": "Archer", "tier": 1, "role": "Ranged", "main": ["DEX", "AGI"], "growth": {"DEX": 2, "AGI": 1},
@@ -48,19 +52,19 @@ const BASE := {
 	"acolyte": {"name": "Acolyte", "tier": 1, "role": "Healer, holy", "main": ["MND", "VIT"], "growth": {"MND": 2, "VIT": 1},
 		"hp": 1.0, "mp": 1.3, "sp": 0.95, "weapons": ["mace", "staff", "shield", "fists", "gauntlets"], "armour": "medium",
 		"passive": {"id": "blessing", "name": "Blessing", "text": "Healing is 20% stronger and also cleanses."},
-		"arts": ["Heal", "Barrier", "Holy Smite"], "branches": ["priest", "monk"],
+		"arts": ["Heal", "Barrier", "Holy Smite"], "branches": ["priest", "monk"], "power": 0.45,
 		"starter": {"weapon": "mace", "offhand": "buckler", "outfit": "acolyte"},
 		"apt": {"stats": {"MND": 2.0, "VIT": 1.0}, "play": {"spells": 0.8, "talks": 1.0, "climbs": 0.3}}},
 	"thief": {"name": "Thief", "tier": 1, "role": "Crits, stealth", "main": ["AGI", "LUK", "DEX"], "growth": {"AGI": 1, "LUK": 1, "DEX": 1},
 		"hp": 0.9, "mp": 0.8, "sp": 1.2, "weapons": ["dagger", "dual_daggers", "shortbow"], "armour": "light",
 		"passive": {"id": "shadow_step", "name": "Shadow Step", "text": "+3% crit chance, backstabs always crit; better drops."},
-		"arts": ["Backstab", "Smoke Bomb", "Steal"], "branches": ["assassin", "rogue"],
+		"arts": ["Backstab", "Smoke Bomb", "Steal"], "branches": ["assassin", "rogue"], "power": 0.82,
 		"starter": {"weapon": "dagger", "outfit": "thief"},
 		"apt": {"stats": {"AGI": 1.2, "LUK": 1.0, "DEX": 0.8}, "play": {"dodges": 1.2, "slides": 0.6}}},
 	"tamer": {"name": "Tamer", "tier": 1, "role": "Monster partner", "main": ["LUK", "MND"], "growth": {"LUK": 2, "MND": 1},
 		"hp": 0.95, "mp": 1.0, "sp": 1.0, "weapons": ["whip", "shortbow", "dagger"], "armour": "light",
 		"passive": {"id": "beast_bond", "name": "Beast Bond", "text": "Taming always works on a monster at 35% HP or less; your tamed partner fights beside you."},
-		"arts": ["Tame", "Command", "Beast Heal"], "branches": ["beast_lord", "summoner"],
+		"arts": ["Tame", "Command", "Beast Heal"], "branches": ["beast_lord", "summoner"], "power": 0.44,
 		"starter": {"weapon": "whip", "outfit": "tamer"},
 		"apt": {"stats": {"LUK": 2.0, "MND": 1.0}, "play": {"talks": 1.0, "kills": 0.4}}},
 	# ---- tier 2: upgrades (class level 15 at a guild); each keeps the arts and passive of the class before it ----
@@ -102,7 +106,7 @@ const BASE := {
 	"monk": {"name": "Monk", "tier": 2, "from": "acolyte", "role": "Unarmed combos", "main": ["AGI", "STR"], "growth": {"AGI": 2, "STR": 1, "MND": 1},
 		"hp": 1.1, "mp": 0.9, "sp": 1.25, "weapons": ["fists", "gauntlets", "staff"], "armour": "light",
 		"passive": {"id": "flow", "name": "Flow", "text": "Chained hits build attack speed."},
-		"arts": ["Rush Combo", "Ki Blast", "Counter Stance"], "branches": ["grandmaster"],
+		"arts": ["Rush Combo", "Ki Blast", "Counter Stance"], "branches": ["grandmaster"], "power": 0.79, "guard": 0.88,
 		"starter": {"weapon": "gauntlets", "outfit": "monk"}},
 	"assassin": {"name": "Assassin", "tier": 2, "from": "thief", "role": "Lethal strikes", "main": ["AGI", "DEX"], "growth": {"AGI": 2, "DEX": 1, "LUK": 1},
 		"hp": 0.95, "mp": 0.8, "sp": 1.25, "weapons": ["dagger", "dual_daggers"], "armour": "light",
@@ -207,6 +211,25 @@ static func lineage(id: String) -> Array:
 		out.push_front(c)
 		c = str(info(c).get("from", ""))
 	return out
+
+# the value of `key` for a class: the nearest class in its line that names it, else `def`
+static func line_value(id: String, key: String, def: float) -> float:
+	var line := lineage(id)
+	for i in range(line.size() - 1, -1, -1):
+		var d := info(str(line[i]))
+		if d.has(key):
+			return float(d[key])
+	return def
+
+# what a blow from `src` (skills.gd DAMAGE sources) is multiplied by for class `id`
+static func power(id: String, src: String) -> float:
+	if src == "arrow":
+		return ARROW_POWER
+	return line_value(id, "power", 1.0)
+
+# the share of a blow that gets through (melee classes take less)
+static func guard(id: String) -> float:
+	return line_value(id, "guard", 1.0)
 
 # the trial that opens a class's first upgrade: its chain's, else the guild's yeti
 static func trial_for(cls: String) -> String:

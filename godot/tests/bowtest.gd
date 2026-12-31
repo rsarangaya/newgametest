@@ -1,7 +1,8 @@
 extends "res://tests/archbase.gd"
 # Needs a window
 # Real keys: the archer's bow is used like one (player.gd _tick_draw / _loose, character.gd _bow_pose). Hold to draw, release to loose:
-# holding looses nothing, the release looses on that frame, a tap is weaker and falls short, a full draw is fast and reaches far; the
+# holding looses nothing, the release of a full draw looses on that frame, letting go sooner looses nothing and costs nothing; every
+# arrow has the same power, speed and reach; the
 # string stays pulled with the hand on it; V, a dodge, a hit and death mid-draw loose nothing and leave nothing on the string; the
 # 2/8/20 m, above and below shots hit; a Swordsman and a Mage have no bow parts.
 # Run: bash tools/test.sh bow
@@ -65,13 +66,14 @@ func shot(secs := 0.85) -> Dictionary:
 	await until(func() -> bool: return p.atk_t < 0.0, 2.0)
 	return arrows[0] if arrows.size() > 0 else {}
 
-# a short press
-func flick() -> Dictionary:
+# let go after `secs` of draw, before it is full; true when nothing flew and the draw is over
+func early(secs: float) -> bool:
 	arrows.clear()
-	await tap(KEY_F, 2)
-	await until(func() -> bool: return arrows.size() > 0, 1.0)
-	await until(func() -> bool: return p.atk_t < 0.0, 2.0)
-	return arrows[0] if arrows.size() > 0 else {}
+	key(KEY_F, true)
+	await until(func() -> bool: return p.atk_kind == "shot" and p.atk_t >= secs, 3.0)
+	key(KEY_F, false)
+	await game_wait(0.6)
+	return arrows.is_empty() and p.atk_t < 0.0
 
 func arche(cls: String) -> void:
 	await ready_up(cls)
@@ -151,49 +153,26 @@ func _run() -> void:
 	key(KEY_F, false)
 	await game_wait(0.8)
 	check(arrows.size() == 1 and p.atk_t < 0.0, "one press, one arrow: no auto-repeat (%d)" % arrows.size())
-	# ---- tap against full draw ----
+	# ---- letting go early, and one power for every arrow ----
 	await arche("archer")
 	var near := slime(ahead(6.0))
 	await aim_at(near.global_position + Vector3.UP * 0.4)
-	var tap_d := []
-	var full_d := []
-	var tap_a := {}
-	var full_a := {}
-	for i in 14:
-		p.stats.full()
-		near.got.clear()
-		var full := i % 2 == 0
-		var a: Dictionary
-		if full:
-			a = await shot()
-		else:
-			a = await flick()
-		await until(func() -> bool: return near.got.size() > 0, 1.0)
-		if near.got.size() > 0 and not near.got[0][1]:
-			(full_d if full else tap_d).append(float(near.got[0][0]))
-		if full:
-			full_a = a
-		else:
-			tap_a = a
-	var mean := func(a: Array) -> float:
-		var s := 0.0
-		for v in a:
-			s += v
-		return s / maxi(a.size(), 1)
-	var ratio: float = mean.call(tap_d) / maxf(mean.call(full_d), 1.0)
-	check(tap_d.size() >= 3 and full_d.size() >= 3 and ratio >= 0.2 and ratio <= 0.35, "a tap does %.2f of a full draw's damage (0.2-0.35; %d / %d blows)" % [ratio, tap_d.size(), full_d.size()])
-	check(full_a.speed > tap_a.speed and tap_a.speed < 30.0 and full_a.speed >= 50.0, "a full draw's arrow is faster (%.0f vs %.0f m/s)" % [full_a.speed, tap_a.speed])
-	check(full_a.crit_bonus > 0.0 and tap_a.crit_bonus == 0.0, "a full draw crits a little more")
+	var sp_e: float = p.stats.sp
+	for secs in [0.05, 0.4, 0.7]:
+		check(await early(secs) and clean(p.rig), "let go after %.2f s: no arrow, the string relaxed" % secs)
+	check(near.got.is_empty() and p.stats.sp >= sp_e - 0.5, "...nothing hit, nothing spent")
+	var short_a: Dictionary = await shot(0.82)
+	var long_a: Dictionary = await shot(2.0)
+	check(not short_a.is_empty() and not long_a.is_empty() and short_a.mult == long_a.mult and short_a.speed == long_a.speed and short_a.crit_bonus == long_a.crit_bonus,
+		"a longer hold changes nothing (x%.2f %.0f m/s against x%.2f %.0f m/s)" % [short_a.get("mult", 0.0), short_a.get("speed", 0.0), long_a.get("mult", 0.0), long_a.get("speed", 0.0)])
+	check(short_a.get("speed", 0.0) >= 50.0, "the arrow is fast (%.0f m/s)" % short_a.get("speed", 0.0))
 	await arche("archer")
 	var far := slime(open_spot(30.0))
 	await aim_at(far.global_position + Vector3.UP * 0.4)
 	far.got.clear()
-	await flick()
-	await game_wait(1.5)
-	check(far.got.is_empty(), "a tap falls short of a slime at 30 m")
 	await shot()
 	await until(func() -> bool: return far.got.size() > 0, 2.0)
-	check(far.got.size() == 1, "a full draw reaches it")
+	check(far.got.size() == 1, "an arrow reaches a slime at 30 m")
 	# ---- (b) aim: small slimes at 2, 8 and 20 m with full draws ----
 	for dist in [1.0, 2.0, 8.0, 20.0]:
 		for lock in [false, true]:

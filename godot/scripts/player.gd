@@ -1089,6 +1089,9 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 		velocity += -to.normalized() * 3.0
 		shake = maxf(shake, 0.4)
 		hitstop(0.04)
+	var guard := Stats.Classes.guard(stats.cls)
+	if guard < 1.0:                                       # the melee classes' edge
+		dmg = maxf(1.0, round(dmg * guard))
 	if barrier_hp > 0.0 and dmg > 0.0:                    # Barrier soaks the blow first
 		var soak := minf(dmg, barrier_hp)
 		barrier_hp -= soak
@@ -1542,7 +1545,7 @@ func _use_art(slot: int) -> void:
 				var from := _bow_from(_attack_dir())
 				var mid := bow_dir(from)
 				for k in 5:
-					_arrow(Basis(Vector3.UP, (k - 2) * deg_to_rad(9.0)) * mid, 1.1, atk_target if k == 2 else null, 0.0, false, 42.0, 2.5, from)
+					_arrow(Basis(Vector3.UP, (k - 2) * deg_to_rad(9.0)) * mid, float(a.mult), atk_target if k == 2 else null, 0.0, false, 42.0, 2.5, from)
 				bow_loosed += 1)
 		"trap":
 			_art_swing("cast", 0.0, 0.45, 99.0, 0.0, 0.0, 0.0, "interact", 0.0)
@@ -1772,7 +1775,7 @@ func _cancel_cast(broken: bool) -> void:
 func _release_spell(id: String) -> void:
 	match id:
 		"fire_bolt":
-			_bolt("fire", 2.2, func(m): m.status("burn", 3.0, stats.matk() * 0.3))
+			_bolt("fire", 2.2, func(m): m.status("burn", 3.0, stats.matk() * 0.3 * Stats.Classes.power(stats.cls, "spell")))
 		"ice_lance":
 			_bolt("ice", 1.8, func(m):
 				m.status("slow", 4.0)
@@ -2459,13 +2462,13 @@ const CHARGE_FULL := 0.9
 func _bow() -> bool:
 	return Stats.Classes.is_bow(stats.weapon_kind)
 
-# hold to draw, release to loose: the draw fraction f = held / DRAW_TIME sets damage, speed and reach (a tap is the weakest)
+# hold to draw fully, then release to loose: every arrow is a full draw (one power, speed and reach); letting go early only
+# relaxes the string (no arrow, no cost)
 const DRAW_TIME := 0.8
-const TAP_MIN := 0.1                                   # the shortest draw: an earlier release looses at this
-const DRAW_MULT := [0.6, 2.4]                         # damage of a tap .. a full draw
-const DRAW_SPEED := [22.0, 55.0]
-const DRAW_LIFE := [0.45, 1.1]                         # seconds in flight: a tap drops short (about 10 m)
-const DRAW_CRIT := 0.1                                 # extra crit chance of a full draw
+const BOW_MULT := 2.4                                  # damage of an arrow
+const BOW_SPEED := 55.0
+const BOW_LIFE := 1.1                                  # seconds in flight
+const DRAW_CRIT := 0.1                                 # extra crit chance of a drawn arrow
 const SHOT_RECOVER := 0.25                             # after the release, before the next draw
 const DRAW_WALK := 0.6                                 # walking speed (of RUN) while drawing
 const CHARGE_TAP := 0.2                                # Charged Shot: a tap still draws this long
@@ -2477,7 +2480,7 @@ func _start_shot() -> void:
 	atk_kind = "shot"
 	atk_t = 0.0
 	atk_hit = false
-	atk_mult = DRAW_MULT[0]
+	atk_mult = BOW_MULT
 	atk_dur = SHOT_RECOVER
 	atk_hit_at = 99.0
 	atk_push = 2.0
@@ -2501,7 +2504,7 @@ func _start_shot() -> void:
 func _draw_id() -> String:
 	return "%s|%s" % [stats.cls, offhand_model]
 
-# a held draw, one physics step: released (at least TAP_MIN), V (the bow strike), or dropped (a window, another class or bow, the pointer lost)
+# a held draw, one physics step: released (loosed only when full), V (the bow strike), or dropped (a window, another class or bow, the pointer lost)
 func _tick_draw(down: bool, strike: bool) -> void:
 	if ui_lock or not _bow() or draw_key != _draw_id() or (draw_captured and Pointer.mode() != Input.MOUSE_MODE_CAPTURED):
 		_drop_draw()
@@ -2518,8 +2521,11 @@ func _tick_draw(down: bool, strike: bool) -> void:
 	if not draw_cued and atk_t >= DRAW_TIME:
 		draw_cued = true
 		_snd("ui_hover", 6.0, 1.5)
-	if not down and atk_t >= TAP_MIN - 0.001:
-		_loose()
+	if not down:
+		if atk_t >= DRAW_TIME - 0.001:
+			_loose()
+		else:
+			_drop_draw()                                 # let go early: no arrow
 
 # the pause menu (Esc, or the browser taking the pointer) lets the string down too: nothing looses when the game goes on
 func _notification(what: int) -> void:
@@ -2536,22 +2542,19 @@ func _drop_draw() -> void:
 
 # the arrow leaves (the aim is taken again: the camera may have moved while the string was drawn)
 func _loose() -> void:
-	var f := clampf(atk_t / DRAW_TIME, 0.0, 1.0)
-	var k := clampf((f - TAP_MIN / DRAW_TIME) / (1.0 - TAP_MIN / DRAW_TIME), 0.0, 1.0)     # 0 for a tap, 1 for a full draw
 	_aim_art()
 	_act("shoot")
 	var from := _bow_from(_attack_dir())
 	var aim := bow_dir(from)
-	var pr := _arrow(aim, lerpf(DRAW_MULT[0], DRAW_MULT[1], k), atk_target, DRAW_CRIT if f >= 1.0 else 0.0, false,
-		lerpf(DRAW_SPEED[0], DRAW_SPEED[1], k), atk_push, from)
-	pr.life = lerpf(DRAW_LIFE[0], DRAW_LIFE[1], k)
+	var pr := _arrow(aim, BOW_MULT, atk_target, DRAW_CRIT, false, BOW_SPEED, atk_push, from)
+	pr.life = BOW_LIFE
 	bow_loosed += 1
 	bow_live = false
 	bow_hold = false
 	atk_hit = true
 	atk_t = 0.0
 	atk_queued = false
-	FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.95, 0.8), 0.3 + 0.3 * k, 0.1)
+	FX.flash(get_parent(), from + aim * 0.3, Color(1.0, 0.95, 0.8), 0.6, 0.1)
 
 # a draw begins (character.gd pulls the string by these): the arrow goes `rel` s after the press, the string is pulled `full`
 # times the usual way back, `flat` = the arrow flies flatter than the line to the target (as the shots always did)
@@ -2903,6 +2906,8 @@ func lucky_crit(dmg: float, crit: bool) -> Array:
 		return [dmg * Cheats.num(cheat, "crit_mult", 1.0), true]
 	return [dmg, crit]
 
+const RANGED_SRC := ["arrow", "spell", "holy", "none"]
+
 # one blow landing on a monster: damage (a counter crits), knockback and launch, sparks, sound, hit-stop and shake
 # `src` names the skill it belongs to (skills.gd DAMAGE); "" reads the weapon in hand, "none" belongs to no skill
 # `grow` is the growth event a tree art's blow counts for (Skills.ART_GROW), "" for the source's own. Returns the damage dealt.
@@ -2915,6 +2920,7 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", cri
 		step_t = 0.0
 		src = "backstab"
 	var r: Array = Stats.roll(stats, m.stats, mult * (1.5 if counter else 1.0) * skill_mult(src), type)
+	r[0] = maxf(1.0, r[0] * Stats.Classes.power(stats.cls, src))     # after defence: the class's share holds against armour too
 	var sure := counter or stepped or (atk_kind == "backstab" and atk_t >= 0.0) or (crit_bonus > 0.0 and randf() < crit_bonus)   # counters, backstabs, aimed shots
 	var crit: bool = r[1] or sure
 	var dmg: float = r[0] * (1.6 if sure and not r[1] else 1.0)
@@ -2924,6 +2930,7 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", cri
 	dmg = lc[0]
 	crit = lc[1]
 	m.last_by = "player"
+	m.set("melee_hit", not (src in RANGED_SRC))           # steel and fists stagger longer than arrows and spells (set: a test target has none)
 	var hp_was: float = m.stats.hp
 	m.take_hit(round(dmg), crit, global_position, type, push, lift)
 	last_hit = m

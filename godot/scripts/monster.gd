@@ -663,8 +663,13 @@ func anger() -> void:
 	if prey != null:
 		prey_free = true
 
+const MELEE_STAGGER := 1.6           # a combo hit holds a monster longer than an arrow (big ones still shrug it off)
+var melee_hit := false               # set by the player for the blow about to land
+
 # `push`: knockback (m/s) away from `from`; `lift`: launch speed upwards (juggles). Big monsters barely move.
 func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.5, lift := 0.0) -> void:
+	var melee := melee_hit
+	melee_hit = false
 	if not alive():
 		return
 	stats.hp -= dmg
@@ -699,7 +704,7 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 		_down()
 		return
 	if not heavy:
-		stagger = 0.35 + push * 0.04 + lift * 0.08
+		stagger = (0.35 + push * 0.04 + lift * 0.08) * (MELEE_STAGGER if melee else 1.0)
 		atk_t = -1.0
 		velocity += away.normalized() * push
 		if lift > 0.0 and not spec.has("fly"):
@@ -1828,7 +1833,7 @@ func _choose_foe(dpl: float) -> void:
 
 # the blow of the partner lands on its foe
 func _ally_strike() -> void:
-	var k := 1.0
+	var k := Tamer.PARTNER_DMG
 	if cmd_t > 0.0:
 		k *= 1.3
 	if player.stats.has_passive("pack_leader"):

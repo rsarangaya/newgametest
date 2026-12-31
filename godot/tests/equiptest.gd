@@ -551,6 +551,10 @@ func game() -> void:
 	check(not rd.ok and p.eq.get_id("main") == "wooden_bow" and p._bow(), "changing weapons in the middle of a draw is refused (%s)" % str(rd.msg))
 	var ru: Dictionary = p.unequip_slot("main")
 	check(not ru.ok and p.eq.get_id("main") == "wooden_bow", "so is taking the bow off")
+	for i in 300:                                              # an arrow flies only from a full draw
+		if p.atk_t >= 0.85:
+			break
+		await physics_frame
 	key(Settings.keys["attack"], false)
 	await wait(0.8)
 	check(p.bow_loosed == arrows0 + 1 and p.atk_t < 0.0, "the draw ended with exactly one arrow (%d)" % (p.bow_loosed - arrows0))

@@ -209,7 +209,7 @@ var sb_cap: StyleBoxFlat
 
 const BASICS := {
 	"attack": {"name": "Attack", "col": Color("d9573a"), "desc": "Strike with your weapon. Keep pressing to chain a combo."},
-	"shoot": {"name": "Shoot", "col": Color("d9573a"), "desc": "Hold to draw, release to loose: a full draw hits hardest and reaches farthest. No stamina."},
+	"shoot": {"name": "Shoot", "col": Color("d9573a"), "desc": "Hold until the ring turns gold, then release. Let go sooner and no arrow flies. No stamina."},
 	"strike": {"name": "Bow strike", "col": Color("c98a3a"), "desc": "A blunt swing with the bow for enemies in your face."},
 	"block": {"name": "Block", "col": Color("4f86d8"), "desc": "Hold to guard the front. Blows cost stamina; a well-timed block parries."},
 	"dodge": {"name": "Dodge", "col": Color("b4bccc"), "desc": "Roll out of the way: you cannot be hit for a moment. Costs 20 stamina."},
@@ -2021,7 +2021,7 @@ func _draw_hint(vs: Vector2) -> void:
 	var a := clampf(hint_t / 1.5, 0.0, 1.0) * clampf((HINT_SECONDS - hint_t) / 0.6, 0.0, 1.0)
 	var wasd := _key("fwd") + _key("left") + _key("back") + _key("right")
 	var bow: bool = Icons.Classes.is_bow(str(player.stats.weapon_kind))
-	var parts := ["%s move" % wasd, "Mouse look", ("Hold LMB to draw, release to shoot  ·  %s bow strike" % _key("bow_strike")) if bow else "LMB attack", "1-9 skills", "Esc menu & controls"]
+	var parts := ["%s move" % wasd, "Mouse look", ("Hold LMB to a full draw, release to shoot  ·  %s bow strike" % _key("bow_strike")) if bow else "LMB attack", "1-9 skills", "Esc menu & controls"]
 	var lines: Array = ["  ·  ".join(parts)]
 	var r := _place_hint(vs, lines)
 	if not r.has_area():                                                 # too wide for the free strips: two shorter lines
@@ -2183,7 +2183,7 @@ func _update_tip(vs: Vector2) -> void:
 				desc = str(a.get("desc", a.get("text", "")))
 		"basic":
 			title = BASICS[hover.id].name
-			meta = {"attack": "Left mouse button", "shoot": "Left mouse button  ·  hold to draw, release to loose", "strike": "%s  ·  short range" % _key("bow_strike"), "block": "Right mouse button", "dodge": "%s  ·  20 SP" % _key("dodge")}[hover.id]
+			meta = {"attack": "Left mouse button", "shoot": "Left mouse button  ·  draw fully, release to loose", "strike": "%s  ·  short range" % _key("bow_strike"), "block": "Right mouse button", "dodge": "%s  ·  20 SP" % _key("dodge")}[hover.id]
 			desc = BASICS[hover.id].desc
 		"menu":
 			title = str(hover.name)
@@ -2904,7 +2904,9 @@ func _update_status() -> void:
 	if not player.perks.is_empty():
 		var pnames: Array = player.perks.map(func(id): return ClassQ.PERKS[id].name)
 		perk_line = "Perks: %s\n" % ", ".join(PackedStringArray(pnames))
-	status_lines.text = card_line + "Passive: %s\n" % ci.get("passive", {}).get("name", "-") + perk_line + "HP %d / %d    MP %d / %d    Stamina %d
+	var guard: float = Icons.Classes.guard(str(st.cls))                        # the melee classes' edge
+	var guard_line := "Guard: %d%% less damage taken\n" % int(round((1.0 - guard) * 100.0)) if guard < 1.0 else ""
+	status_lines.text = card_line + "Passive: %s\n" % ci.get("passive", {}).get("name", "-") + guard_line + perk_line + "HP %d / %d    MP %d / %d    Stamina %d
 ATK %d   M.ATK %d   DEF %d   M.DEF %d   Crit %d%%
 %sXP %d / %d    Points: %d" % [st.hp, st.max_hp(), st.mp, st.max_mp(), st.max_sp(), st.patk(), st.matk(), st.pdef(), st.mdef(), int(st.crit() * 100.0), gl, st.xp, st.xp_next(), st.points]
 	for k in stat_rows:

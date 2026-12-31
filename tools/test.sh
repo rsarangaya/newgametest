@@ -25,7 +25,7 @@ QA="${QUIT_AFTER:-36000}"
 RUN="${G%_console.exe}.exe"; [ -f "$RUN" ] || RUN="$G"
 OUT="$ROOT/godot/build/testlogs"
 QUICK="class hud menu guild quest bag"
-ALL="class hud menu guild quest bag map shop church smith equip armour interior tamer whip roll roll2 bugfixes bully contract escort stuck save debug opening cheat arrival statuspage skill apply friend tutend overlap side well classquest classquest2 bow archer aerial world"
+ALL="class hud menu guild quest bag map shop church smith equip armour interior tamer whip roll roll2 bugfixes bully contract escort stuck save debug opening cheat arrival statuspage skill apply friend tutend overlap side well classquest classquest2 bow archer aerial world classbalance rangedstart"
 
 case "${1:-}" in
 	--godot) echo "$G"; exit 0 ;;
@@ -83,12 +83,14 @@ for s in "$@"; do
 		extra=(--headless)
 	fi
 	case "$name" in
-		movetest|stucktest) extra+=(--fixed-fps 60) ;;     # as fast as it can, game time unchanged
+		movetest|stucktest|classbalancetest|rangedstarttest) extra+=(--fixed-fps 60) ;;     # as fast as it can, game time unchanged
 		classtest|combattest) ;;                           # pure data
 		*) extra+=(--max-fps 60) ;;                        # nothing else paces a headless run: tests count frames and wait on timers
 	esac
+	q="$QA"
+	case "$name" in classbalancetest|rangedstarttest) q="${QUIT_AFTER:-200000}" ;; esac    # many game seconds: more frames
 	t0=$(date +%s)
-	"$RUN" "${extra[@]}" --path "$ROOT/godot" --quit-after "$QA" -s "res://tests/$name.gd" -- "$dir" > "$log" 2>&1
+	"$RUN" "${extra[@]}" --path "$ROOT/godot" --quit-after "$q" -s "res://tests/$name.gd" -- "$dir" > "$log" 2>&1
 	code=$?
 	secs=$(( $(date +%s) - t0 ))
 	errs=$(grep -c "SCRIPT ERROR\|Parse Error" "$log")

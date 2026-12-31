@@ -1,6 +1,6 @@
 extends "res://tests/archbase.gd"
-# Headless, real keys: the archer after M4.8s. Plain shots are no longer the strongest first attack (against a Swordsman's mashed
-# combo), Charged Shot and Aimed Shot do different jobs, Pinning Shot still slows and Multishot still fans five arrows.
+# Headless, real keys: the archer after MX.1b. Plain full-draw shots do about 40% of a Swordsman's mashed
+# combo, Charged Shot and Aimed Shot do different jobs, Pinning Shot still slows and Multishot still fans five arrows.
 # Run: bash tools/test.sh archer
 const Arts := preload("res://scripts/arts.gd")
 
@@ -25,9 +25,6 @@ func dps(mode: String, cls: String) -> float:
 				key(KEY_F, true)
 				await until(func() -> bool: return p.atk_t >= 0.8 and p.atk_kind == "shot")
 				key(KEY_F, false)
-				await until(func() -> bool: return p.atk_t < 0.0)
-			"tap":
-				await tap(KEY_F, 2)
 				await until(func() -> bool: return p.atk_t < 0.0)
 		frames_n += 1
 		if frames_n > 4000:
@@ -55,10 +52,8 @@ func _run() -> void:
 	# ---- (a) DPS against a Swordsman with the same stats and level ----
 	var combo: float = await dps("combo", "swordsman")
 	var full: float = await dps("full", "archer")
-	var tapped: float = await dps("tap", "archer")
-	var best := maxf(full, tapped)
-	print("  archer best %.1f, sword combo %.1f: %.0f%%" % [best, combo, best / combo * 100.0])
-	check(best / combo >= 0.55 and best / combo <= 0.85, "best plain-shot DPS is 55-85%% of the sword combo (%.0f%%)" % (best / combo * 100.0))
+	print("  archer %.1f, sword combo %.1f: %.0f%%" % [full, combo, full / combo * 100.0])
+	check(full / combo >= 0.35 and full / combo <= 0.45, "plain-shot (full draw) DPS is 35-45%% of the sword combo (%.0f%%)" % (full / combo * 100.0))
 	# ---- (b) Charged Shot ----
 	await ready_up("archer")
 	var row: Array = []
