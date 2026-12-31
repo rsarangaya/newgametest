@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**M4.8c Thief and Tamer: not started.** PLANS.md "M4.8c" (plan with /milestone-start).
+**MX.1 Bigger world and terrain: not started.** Phase 4X moved ahead of M4.8c and M4.9 (owner 2026-12-30), MX.4 Equipment variety added; PLANS.md "Phase 4X".
 
 ## Most recent approved milestone
 

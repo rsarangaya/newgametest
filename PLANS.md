@@ -13,7 +13,7 @@ The roadmap as milestones with acceptance criteria. The game's design (classes, 
 | 2 | Classes and gear: Wanderer, guild registration, class tree, arts, Tamer, bag, equipment, armour on the body | done 2026-12-17 |
 | 3 | Money, shops and town: shops, smith upgrades, church, interiors | done 2026-12-17 |
 | **4** | **Guild and quests** (milestones below) | **in progress** |
-| **4X** | **Map expansion** (owner 2026-12-18: "map too small ... more things to do/fight"; right after Phase 4, before magic): a bigger Meadowlands, more areas, camps and monsters, no streaming yet | |
+| **4X** | **Map expansion, now before M4.8c and M4.9** (owner 2026-12-30: "do map expansion first"; first asked 2026-12-18: "map too small ... more things to do/fight"; before magic): a bigger Meadowlands, more areas, camps and monsters, no streaming yet | |
 | 5 | Magic and skills: full trees, elements, resistances, hotbar, status effects, magic shop, tier-2 exams, subclasses | |
 | 6 | Region maps (owner 2026-12-18, Ragnarok Online style): the map system (map changes at road exits with a loading screen; the save keeps the map; partner and later party and mounts come along; a world map of regions), then more maps of the Meadowlands: Brookhaven, the Hill Giant's area; roaming packs, day/night | |
 | 7 | Mounts | |
@@ -729,7 +729,7 @@ Dependencies: M4.8r (Pinning Shot, tree arts on the bar).
 Regression risks: roll, slide, slide kick, mantle and climb (an air press near a ledge must not block a mantle); Backstab landing (stucktest); the sprint dash slash and 4-hit ground combo; the held-charge spin for melee (must still start only on the ground); Multishot; the range objective and class-quest arrow kills; the Tamer whip combo and partner commands; Hawk Eye and Hunter's Eye bonuses; the art input buffer (0.4 s); Second Wind; NPC/brawl fights (Brann, Corwin's spar) that use the melee combo.
 Edge cases: drawing while a talk window or the bag opens; releasing while dodging; a draw started on the ground and released in the air (and the reverse); an art pressed during an air swing (buffered until it ends, then allowed in the air); a jump off a ledge (long fall) with an air combo, then the fall-damage check; plunging onto a slope or into water; a plunge with no stamina (SP 10: refused, falls normally); Charged Shot held while hit (dropped, SP spent); weapon switched mid-draw.
 
-#### M4.8c Thief and Tamer (plan after M4.8b)
+#### M4.8c Thief and Tamer (after Phase 4X, owner 2026-12-30)
 
 "Honest Work" (steal a deed back from a crooked merchant; the poor family or the contact, a fence) and "The Runaway Ranch" (tame back or free a farmer's monsters; a second partner slot or a beast-bond passive). DESIGN "Class quests".
 
@@ -737,7 +737,9 @@ Edge cases: drawing while a talk window or the bag opens; releasing while dodgin
 
 The plot stays a mystery (owner 2026-12-18): a short main quest that opens the road to Whisperwood (rank E) without explaining the big story. Plan when M4.8 is done.
 
-## Phase 4X: Map expansion (after Phase 4, before Phase 5)
+## Phase 4X: Map expansion (moved ahead of M4.8c and M4.9, owner 2026-12-30: "do map expansion first. also need more equipment variety")
+
+Order: MX.1, MX.2, MX.3, MX.4, then back to M4.8c and M4.9.
 
 Owner, 2026-12-18: "map too small ... doesnt need the full map additions, just expansion so theres more things to do/fight". Not Phase 6: no chunk streaming, no second town, no day/night. Just more world to explore and fight in, around Aldwick. Design: DESIGN.md "World and progression" (region 1, Meadowlands). The world is split into region maps later (Phase 6, Ragnarok Online style: follow a road to its exit, a loading screen, the next map); this expansion makes the current map, which becomes the first Meadowlands map, big enough on its own (owner: "keep expanding the map anyways. currently too small regardless"). Leave room at the map edges for road exits to later maps.
 
@@ -753,6 +755,9 @@ Monster camps and roaming packs in the new zones, levelled by distance from town
 ### MX.3 Things to do
 Points of interest: ruins, a second small cave, treasure chests, herb and ore spots, a lookout with a view; new map icons. Board quests (M4.5 hunts and bounties) pick targets in the new zones. Criteria: every point of interest reachable on foot and marked on the map once found; chests and gather spots save their state.
 
+### MX.4 Equipment variety
+Owner, 2026-12-30: "also need more equipment variety". Today each class has few weapons and armour pieces, and the Archer, Thief and Tamer have almost none below level 5. Add weapons and armour for every class across levels 1 to 15 (several per weapon type and armour weight, distinct looks and stats, a few with small effects), plus shields and accessories; some drop only from the new MX.2 monsters, bosses and chests, the rest are sold by the town shops by level. Data in `gear.gd`, `armour.gd`, `items.gd`, `loot.gd`, `shops.gd`; new looks as primitive or Blender-built meshes (no downloads without the owner's go-ahead). Criteria: every class has at least 3 weapon and 3 armour choices per 5 levels up to 15; each new item shows correctly in the hand or on the body, in the bag, shop and tooltips; old saves keep their items.
+
 - **Levels 15 to 30 must stay interesting (owner, 2026-12-23: masters at 30 "as long as there are enough quests/monster varieties to keep it interesting").** Check at the end of Phase 4X, and before masters can be reached in play: at least two new monster kinds per 5 levels, contracts of ranks C and B with their own monsters, and the C and B rank exams. Today the board's takeable contracts stop at rank D and no exam leads past D, so rank B, and with it the master class, cannot be reached yet.
 
 ## Backlog (not scheduled)
@@ -760,7 +765,6 @@ Points of interest: ruins, a second small cave, treasure chests, herb and ore sp
 
 - Attack timing depends slightly on frame rate (whiptest at 120 Hz); `tools/test.sh` should run it with `--max-fps 60`.
 - Play-test the Phase 3 prices with the owner (shops, upgrades, church).
-- More Archer, Thief and Tamer weapons below level 5.
 - Player ailments (poison, burn...) for the church to cure.
 - Title bonuses (DESIGN "Titles": a small passive per title; Tavern Brawler has none yet).
 - The round shield +5 overtakes the next shield (data quirk).
