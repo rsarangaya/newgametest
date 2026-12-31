@@ -73,14 +73,20 @@ func _run() -> void:
 	await view("from_above", Vector2(224, 380), 260.0, Vector2(224, 0))
 	# the game camera on the new land
 	var p = main.player
-	for s in {"game_downs": Vector2(450, 60), "game_south": Vector2(120, 340), "game_crags": Vector2(420, -300)}.keys():
-		var at: Vector2 = {"game_downs": Vector2(450, 60), "game_south": Vector2(120, 340), "game_crags": Vector2(420, -300)}[s]
+	# [name, where the player stands, what they face]
+	for s in [["game_downs", Vector2(450, 60), Vector2(450, -40)], ["game_downs_road", Vector2(250, 37), Vector2(340, 45)], ["game_south", Vector2(61, 232), Vector2(58, 290)],
+			["game_farmhouse", Vector2(59, 330), Vector2(36, 350)], ["game_crags", Vector2(420, -300), Vector2(420, -400)], ["game_crags_road", Vector2(262, -128), Vector2(300, -172)],
+			["game_lake", Vector2(128, 319), Vector2(170, 320)], ["game_lake_south", Vector2(170, 372), Vector2(170, 320)], ["game_coast", Vector2(-165, 300), Vector2(-165, 360)],
+			["game_coast_north", Vector2(-161, -20), Vector2(-165, -100)], ["game_whisperwood", Vector2(-160, -108), Vector2(-175, -160)],
+			["barricade_east", Vector2(683, 40), Vector2(700, 40)], ["barricade_northeast", Vector2(515, -458), Vector2(521, -470)], ["barricade_south", Vector2(60, 456), Vector2(60, 470)]]:
+		var at: Vector2 = s[1]
+		var to: Vector2 = (s[2] as Vector2) - at
 		p.global_position = Vector3(at.x, World.height(at.x, at.y) + 0.3, at.y)
 		p.velocity = Vector3.ZERO
-		p.yaw = 0.0
+		p.yaw = atan2(-to.x, -to.y)
 		main.hud_node.visible = true
 		game_cam.make_current()
-		await shot(s, 2.0)
+		await shot(s[0], 2.0)
 	# the full map, explored, at both sizes
 	p.global_position = Vector3(0, 0.3, 13)
 	p.quests.done["goblin_scouts"] = 1

@@ -1089,6 +1089,7 @@ func _debug_text() -> String:
 # the full map: the mouse is freed and the player stops (like the guild window); M or Esc closes it
 func toggle_map() -> void:
 	map_open = not map_open
+	map.modulate.a = 0.0 if map_open else 1.0          # the minimap would show under the full map's compass (.visible is the interiors')
 	if map_open:
 		_fog_tick(true)
 		mapview.open_map()
@@ -1369,12 +1370,16 @@ func _draw_ui() -> void:
 	cv = ui
 	hits_ui = []
 	var vs := ui.size
-	_draw_gold(vs)
+	if map_open:                                     # the top right and the top middle are the full map's (compass, title)
+		gold_rect = Rect2()
+	else:
+		_draw_gold(vs)
 	if not _talking():                               # the dialogue box has the bottom of the screen
 		_draw_frame(vs)
 		_draw_partner(vs)
-	_draw_target(vs)
-	_draw_tame(vs)
+	if not map_open:
+		_draw_target(vs)
+		_draw_tame(vs)
 	if not _talking():
 		_draw_menu_buttons(vs)
 	if not ui_open() and not _talking():

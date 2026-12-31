@@ -17,8 +17,8 @@ const WORLD_MAX := 6
 const TOP := 2                         # the highest rank that has templates in M4.5a (index of "D")
 const CAMP_GAP := 35.0                 # a bounty site is at least this far from the town wall, the camps, the den and the cave
 
-# the D-rank exam's lair (quests.gd exam_d): far north-west in the forest, clear of every camp
-const LAIR := Vector2(-60, -150)
+# the D-rank exam's lair (quests.gd exam_d): north-west in the forest (this side of the sealed wall), clear of every camp
+const LAIR := Vector2(-62, -119)
 const LAIR_NAME := "the Ashen Hollow"
 
 # rewards by rank: [min, max] each; a bounty is paid more. Phase 3 prices: a level 8 common weapon is about 260 G to buy.
@@ -37,7 +37,7 @@ const SITES := [
 	{"name": "the west side of the southern fields", "at": Vector2(-110, 112)},
 	{"name": "the east side of the southern fields", "at": Vector2(100, 112)},
 	{"name": "the lakeside hills", "at": Vector2(165, 25)},
-	{"name": "the northern forest", "at": Vector2(45, -150)},
+	{"name": "the northern forest", "at": Vector2(87, -82)},
 ]
 
 # the named monsters (monster.gd KINDS): their text, their sites (indexes of SITES) and their rank
@@ -147,7 +147,7 @@ const ROUTES := [
 	{"id": "coast_road", "name": "the coast road", "from": START_S, "to": Vector2(-115, 68), "ranks": ["F", "E", "D"]},
 	{"id": "west_hills", "name": "the hills west of town", "from": START_S, "to": Vector2(-130, 25), "ranks": ["E", "D"]},
 	{"id": "west_meadow", "name": "the western meadow", "from": START_N, "to": Vector2(-125, -50), "ranks": ["F", "E", "D"]},
-	{"id": "north_forest", "name": "the northern forest", "from": START_N, "to": Vector2(45, -150), "ranks": ["F", "E"]},
+	{"id": "north_forest", "name": "the northern forest", "from": START_N, "to": Vector2(87, -82), "ranks": ["F", "E"]},
 	{"id": "ruins_road", "name": "the road to the ruins", "from": START_N, "to": Vector2(100, -60), "ranks": ["E", "D"]},
 ]
 # the clients: name, trade (how the guild words it), a townsfolk model

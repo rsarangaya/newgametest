@@ -78,6 +78,27 @@ const ROADS := [
 	{"id": "cave", "kind": "dirt", "w": 3.4, "pts": [Vector2(152, -30), Vector2(168, -24), Vector2(180, -25), Vector2(184, -26)]},
 	{"id": "forest", "kind": "dirt", "w": 4.0, "pts": [Vector2(0, -64), Vector2(0, -74), Vector2(-5, -90), Vector2(-4, -108), Vector2(0, -124), Vector2(0, -134)]},
 ]
+# the roads of the new land (MX.1 stage B), all dirt: each zone and pass is reached from the South Gate. Stamped after ROADS: the old map's
+# scatter is decided without them (old_road_img), so only what stands on a new road is gone.
+const NEW_ROADS := [
+	{"id": "east_far", "kind": "dirt", "w": 4.0, "pts": [Vector2(152, -30), Vector2(162, -14), Vector2(174, 8), Vector2(188, 22), Vector2(208, 30), Vector2(240, 36),
+		Vector2(300, 40), Vector2(380, 52), Vector2(470, 42), Vector2(560, 52), Vector2(640, 40), Vector2(694, 40)]},
+	{"id": "crag", "kind": "dirt", "w": 3.4, "pts": [Vector2(152, -30), Vector2(140, -34), Vector2(127, -48), Vector2(122, -70), Vector2(134, -87), Vector2(158, -98),
+		Vector2(190, -106), Vector2(220, -111), Vector2(252, -120), Vector2(278, -140), Vector2(300, -170), Vector2(324, -225), Vector2(368, -262), Vector2(420, -300),
+		Vector2(448, -356), Vector2(486, -405), Vector2(510, -440), Vector2(520, -468)]},
+	{"id": "south_far", "kind": "dirt", "w": 4.0, "pts": [Vector2(62, 128), Vector2(78, 135), Vector2(85, 150), Vector2(83, 172), Vector2(72, 198), Vector2(62, 236),
+		Vector2(60, 300), Vector2(56, 360), Vector2(58, 420), Vector2(60, 468)]},
+	{"id": "lake", "kind": "dirt", "w": 3.0, "pts": [Vector2(60, 300), Vector2(82, 310), Vector2(110, 316), Vector2(137, 319)]},
+	{"id": "coast_n", "kind": "dirt", "w": 3.4, "pts": [Vector2(-148, 72), Vector2(-157, 56), Vector2(-161, 30), Vector2(-162, -20), Vector2(-160, -70), Vector2(-152, -118)]},
+	{"id": "coast_s", "kind": "dirt", "w": 3.4, "pts": [Vector2(-24, 130), Vector2(-44, 138), Vector2(-68, 142), Vector2(-100, 148), Vector2(-130, 164), Vector2(-150, 192),
+		Vector2(-162, 232), Vector2(-165, 300), Vector2(-164, 380), Vector2(-160, 440)]},
+]
+const BARRICADES := ["east_far", "crag", "south_far"]          # these roads end at a barricade before a pass (outskirts.gd)
+const LAKE_S := Vector3(170, 320, 31)                           # the southern lake: centre and the radius of its water
+# the Crags' rocky hills: x, z, radius, height
+const CRAGS := [Vector4(305, -196, 26, 13), Vector4(392, -188, 30, 15), Vector4(345, -292, 34, 16), Vector4(466, -255, 28, 14), Vector4(566, -302, 40, 18),
+	Vector4(628, -186, 30, 13), Vector4(428, -404, 34, 17), Vector4(596, -418, 30, 14), Vector4(296, -396, 36, 16), Vector4(652, -348, 26, 12),
+	Vector4(540, -190, 24, 11), Vector4(372, -450, 24, 11)]
 const RIVER := [Vector2(110, 52), Vector2(98, 67), Vector2(72, 77), Vector2(42, 80), Vector2(14, 81), Vector2(-14, 82), Vector2(-46, 80),
 	Vector2(-80, 77), Vector2(-112, 82), Vector2(-146, 90), Vector2(-180, 92), Vector2(-214, 96)]
 const BRIDGE := Vector2(0, 82)
@@ -95,6 +116,7 @@ static var grid := PackedFloat32Array()          # heights, row by row (z), N x 
 static var shore := PackedFloat32Array()         # 1 at river, lake and beach sand, 0 away from water
 static var road_img := PackedByteArray()         # RS x RS, R: dirt, G: cobble; filled by stamp_roads()
 static var road_lines: Array = []                # [PackedVector2Array smoothed, width, kind, id]
+static var old_road_img := PackedByteArray()     # road_img with ROADS only, while the level is built (level.gd _nature)
 const RS := 2186                                 # the road mask: the first map's pixel grid (480 m over 1024 px), carried out over the new bounds
 const ROAD_PX := 480.0 / 1024.0                  # (another pixel size would move road edges, and with them the old scatter)
 const ROAD_X0 := -240.0 - 103.0 * ROAD_PX
@@ -172,6 +194,7 @@ static func ensure() -> void:
 				var d := Vector2(i * CELL + X0, j * CELL + Z0).distance_to(p)
 				if d < rd[j * N + i]:
 					rd[j * N + i] = d
+	var far_rd := _road_distances()
 	grid.resize(N * N)
 	shore.resize(N * N)
 	for j in N:
@@ -215,15 +238,32 @@ static func ensure() -> void:
 				ho = lerpf(ho, -8.0, smoothstep(226.0, 244.0, r) * west)             # the old sea ring stays only in the west
 				beach = bw * (1.0 - smoothstep(0.5, 1.6, ho)) * smoothstep(150.0, 176.0, r)
 			if old < 1.0:
-				hn = _outer_land(h, x, z, n3, n4)
+				hn = _outer_land(h, x, z, n3, n4, far_rd[j * N + i])
 				beach = lerpf(smoothstep(-150.0, -180.0, x) * (1.0 - smoothstep(0.5, 1.6, hn)), beach, old)
 			h = lerpf(hn, ho, old)
 			h = lerpf(h, CAVE_Y, cave_pad(x, z))                                         # last, so the rim's ridge cannot lift the apron
 			grid[j * N + i] = h
 			var sh := maxf(1.0 - smoothstep(7.0, 9.5, d), 1.0 - smoothstep(19.0, 23.0, dl))
+			sh = maxf(sh, 1.0 - smoothstep(LAKE_S.z + 2.0, LAKE_S.z + 6.0, Vector2(x, z).distance_to(Vector2(LAKE_S.x, LAKE_S.y))))
 			shore[j * N + i] = maxf(sh, beach)
 	_fill_coarse()
 	_river_d = rd
+
+# distance from the new roads (to 30 m), per node: the zones keep their hills off them
+static func _road_distances() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(N * N)
+	out.fill(30.0)
+	for r in NEW_ROADS:
+		for p in smooth(r.pts, 4.0):
+			var ci := int(roundf((p.x - X0) / CELL))
+			var cj := int(roundf((p.y - Z0) / CELL))
+			for j in range(maxi(cj - 13, 0), mini(cj + 14, N)):
+				for i in range(maxi(ci - 13, 0), mini(ci + 14, N)):
+					var d := Vector2(i * CELL + X0, j * CELL + Z0).distance_to(p)
+					if d < out[j * N + i]:
+						out[j * N + i] = d
+	return out
 
 # the far land's odd nodes, halfway between the computed ones (the same split as the 4 m mesh, so ground and collider agree)
 static func _fill_coarse() -> void:
@@ -250,13 +290,13 @@ static func _fill_coarse() -> void:
 			grid[a] = (grid[u] + grid[v]) * 0.5
 			shore[a] = (shore[u] + shore[v]) * 0.5
 
-# The land outside the old map (MX.1): rolling hills, the zones' own shaping (stage B), the west beach running north and south, the cliff
+# The land outside the old map (MX.1): rolling hills, the zones' own shaping, the west beach running north and south, the cliff
 # ridge between the sealed forest and the Crags, and the rim of hills that falls to the sea on the north, east and south.
-static func _outer_land(h: float, x: float, z: float, n3: FastNoiseLite, n4: FastNoiseLite) -> float:
+static func _outer_land(h: float, x: float, z: float, n3: FastNoiseLite, n4: FastNoiseLite, road: float) -> float:
 	h = maxf(h + 3.5 * n4.get_noise_2d(x, z) + 0.6, 1.0)
-	h = _zone_crags(h, x, z)
-	h = _zone_downs(h, x, z)
-	h = _zone_south(h, x, z)
+	h = _zone_crags(h, x, z, n3, road)
+	h = _zone_downs(h, x, z, n3, road)
+	h = _zone_south(h, x, z, n3)
 	var crag := 14.0 + 7.0 * n3.get_noise_2d(x * 3.0, z * 5.0) + 3.0 * n4.get_noise_2d(x * 7.0, z * 9.0)          # an uneven crest
 	h += crag * bump(absf(x - 232.0), 3.0, 18.0) * smoothstep(-134.0, -160.0, z)          # the cliff ridge
 	h = lerpf(h, -4.0, smoothstep(170.0, 225.0, -x))                                     # the beach
@@ -276,14 +316,34 @@ static func pass_gap(x: float, z: float) -> float:
 		k *= 1.0 - 0.85 * bump(Vector2(x, z).distance_to(p), 10.0, 45.0)
 	return k
 
-# the zones (stage B shapes them): the Crags in the north-east, the Downs in the east, the farmland and lake in the south
-static func _zone_crags(h: float, _x: float, _z: float) -> float:
-	return h
+# the zones: the Crags in the north-east (steep rocky hills and outcrops), the Downs in the east (round grassy hills), the level farmland
+# and the lake in the south
+static func _zone_crags(h: float, x: float, z: float, n3: FastNoiseLite, road: float) -> float:
+	var m := rect_mask(x, z, Vector2(470.0, -310.0), Vector2(190.0, 130.0), 40.0)
+	if m <= 0.0:
+		return h
+	var up := 0.0
+	for c in CRAGS:
+		var d := Vector2(x - c.x, z - c.y)
+		if d.length_squared() < c.z * c.z * 1.7:
+			var r: float = c.z * (1.0 + 0.22 * sin(d.angle() * 3.0 + c.x))          # not a round hill
+			up = maxf(up, c.w * bump(d.length(), r * 0.35, r))
+	up += 14.0 * maxf(n3.get_noise_2d(x * 2.6 + 900.0, z * 2.6) - 0.2, 0.0)          # small outcrops between them
+	return h + up * m * smoothstep(6.0, 22.0, road)
 
-static func _zone_downs(h: float, _x: float, _z: float) -> float:
-	return h
+static func _zone_downs(h: float, x: float, z: float, n3: FastNoiseLite, road: float) -> float:
+	var m := rect_mask(x, z, Vector2(470.0, 75.0), Vector2(190.0, 140.0), 45.0)
+	if m <= 0.0:
+		return h
+	var roll := 2.0 + 7.5 * n3.get_noise_2d(x * 1.15 + 500.0, z * 1.15)
+	return maxf(h + roll * m * (0.35 + 0.65 * smoothstep(2.0, 24.0, road)), 1.0)
 
-static func _zone_south(h: float, _x: float, _z: float) -> float:
+static func _zone_south(h: float, x: float, z: float, n3: FastNoiseLite) -> float:
+	h = lerpf(h, 2.0 + 0.5 * n3.get_noise_2d(x * 2.0, z * 2.0), rect_mask(x, z, Vector2(50.0, 330.0), Vector2(165.0, 95.0), 55.0))
+	var d := Vector2(x - LAKE_S.x, z - LAKE_S.y).length()
+	if d < LAKE_S.z + 16.0:
+		var e := d + 3.0 * n3.get_noise_2d(x * 5.0, z * 5.0)                      # a ragged bank
+		h = minf(h, lerpf(-2.8, maxf(h, 1.6), smoothstep(LAKE_S.z - 9.0, LAKE_S.z + 9.0, e)))
 	return h
 
 # inside the walls at the edge of the playable land (a saved position outside them is moved to the South Gate)
@@ -412,7 +472,7 @@ static func in_town(x: float, z: float, margin := 0.0) -> bool:
 
 static func lines() -> Array:
 	if road_lines.is_empty():
-		for r in ROADS:
+		for r in ROADS + NEW_ROADS:
 			road_lines.append([smooth(r.pts, 1.5), r.w, r.kind, r.id])
 	return road_lines
 
@@ -429,7 +489,12 @@ static func stamp_roads() -> void:
 		return
 	road_img.resize(RS * RS * 3)
 	road_img.fill(0)
-	for l in lines():
+	var all := lines()
+	for k in all.size():
+		if k == ROADS.size():                                  # the old map's roads and square alone, for its scatter
+			_disc(Vector2.ZERO, SQUARE_R, 1)
+			old_road_img = road_img.duplicate()
+		var l: Array = all[k]
 		var pts: PackedVector2Array = l[0]
 		var ch := 1 if l[2] == "cobble" else 0
 		var half: float = l[1] * 0.5
@@ -439,7 +504,10 @@ static func stamp_roads() -> void:
 				continue
 			prev = p
 			_disc(p, half, ch)
-	_disc(Vector2.ZERO, SQUARE_R, 1)
+
+static func reset_roads() -> void:
+	road_img = PackedByteArray()
+	old_road_img = PackedByteArray()
 
 static func _disc(c: Vector2, r: float, ch: int) -> void:
 	var s := 1.0 / ROAD_PX
@@ -457,26 +525,27 @@ static func _disc(c: Vector2, r: float, ch: int) -> void:
 			if b > road_img[o]:
 				road_img[o] = b
 
-# true near a road: wide = within about 2 m of its edge, otherwise on the road itself
-static func on_road(x: float, z: float, wide := true) -> bool:
+# true near a road: wide = within about 2 m of its edge, otherwise on the road itself. old: as before the new roads (MX.1 stage B)
+static func on_road(x: float, z: float, wide := true, old := false) -> bool:
 	stamp_roads()
-	if _road_at(x, z):
+	var img := old_road_img if old and old_road_img.size() > 0 else road_img
+	if _road_at(img, x, z):
 		return true
 	if wide:
 		for k in 6:
 			var a := TAU * k / 6.0
-			if _road_at(x + cos(a) * 2.6, z + sin(a) * 2.6):
+			if _road_at(img, x + cos(a) * 2.6, z + sin(a) * 2.6):
 				return true
 	return false
 
-static func _road_at(x: float, z: float) -> bool:
+static func _road_at(img: PackedByteArray, x: float, z: float) -> bool:
 	var s := 1.0 / ROAD_PX
 	var i := int((x - ROAD_X0) * s)
 	var j := int((z - ROAD_Z0) * s)
 	if i < 0 or j < 0 or i >= RS or j >= RS:
 		return false
 	var o := (j * RS + i) * 3
-	return road_img[o] > 127 or road_img[o + 1] > 127
+	return img[o] > 127 or img[o + 1] > 127
 
 # the cobbles of the town, for townsfolk to walk to: along the streets and on the square (never the fountain)
 static var _spots: Array = []

@@ -22,6 +22,16 @@ const FIELDS := [
 	{"c": Vector2(-10, 142), "h": Vector2(10, 7.5), "crop": "tilled"},
 	{"c": Vector2(-26, 106), "h": Vector2(9, 8), "crop": "cabbage"},
 ]
+# the southern farmland's (MX.1 stage B), fenced, and its hedges
+const SOUTH_FIELDS := [
+	{"c": Vector2(34, 258), "h": Vector2(16, 9), "crop": "wheat"},
+	{"c": Vector2(34, 282), "h": Vector2(16, 9), "crop": "cabbage"},
+	{"c": Vector2(92, 262), "h": Vector2(18, 10), "crop": "tilled"},
+	{"c": Vector2(90, 388), "h": Vector2(18, 11), "crop": "wheat"},
+	{"c": Vector2(30, 392), "h": Vector2(16, 11), "crop": "cabbage"},
+]
+const HEDGES := [[Vector2(14, 242), Vector2(52, 242)], [Vector2(70, 246), Vector2(114, 246)], [Vector2(66, 406), Vector2(114, 406)],
+	[Vector2(6, 312), Vector2(6, 368)], [Vector2(8, 410), Vector2(52, 410)]]
 
 var lv: Node3D
 var rng := RandomNumberGenerator.new()
@@ -72,6 +82,9 @@ func build(level: Node3D) -> void:
 	_forest_edge()
 	_coast()
 	_beach_rocks()
+	_south()
+	_barricades()
+	_coast_rocks()
 	_bounds()
 
 # ---------------- the bridge ----------------
@@ -125,26 +138,8 @@ func _farms() -> void:
 	lv.kit_house("barn", Vector3(26, 0, 106), -PI * 0.5)
 	lv.kit_house("house_cottage2", Vector3(-5, 0, 104), PI * 0.5)
 	lv.kit_house("house_small", Vector3(-6, 0, 118), PI * 0.5 + 0.2)
-	# fields: ploughed ground (painted into the ground texture) and rows of crops
 	for f in FIELDS:
-		var c: Vector2 = f.c
-		var h: Vector2 = f.h
-		World.stamp_field(c, h + Vector2(0.8, 0.8), 0.0)
-		lv.keep_clear.append(Rect2(c.x - h.x - 1.5, c.y - h.y - 1.5, h.x * 2.0 + 3.0, h.y * 2.0 + 3.0))
-		var y0 := World.height(c.x, c.y)
-		var rows := int(h.y * 2.0 / 1.4)
-		for r in rows:
-			var z := c.y - h.y + 0.7 + r * 1.4
-			match f.crop:
-				"wheat":
-					lv.box(Vector3(c.x, y0 + 0.3, z), Vector3(h.x * 2.0 - 0.6, 0.6, 0.85), Color("e3bf55") if r % 2 == 0 else Color("d9ae48"), Basis(), false, {"outline": false})
-				"cabbage":
-					lv.box(Vector3(c.x, y0 + 0.17, z), Vector3(h.x * 2.0 - 0.6, 0.34, 0.8), Color("6eb04c") if r % 2 == 0 else Color("8cc45a"), Basis(), false, {"outline": false})
-					if r % 2 == 0:
-						for k in int(h.x * 2.0 / 2.0):
-							lv.sphere(Vector3(c.x - h.x + 1.0 + k * 2.0, y0 + 0.4, z), 0.3, Color("a6d46e"), false, {"outline": false})
-				_:
-					lv.box(Vector3(c.x, y0 + 0.12, z), Vector3(h.x * 2.0 - 0.6, 0.24, 0.8), Color("5c3d27"), Basis(), false, {"outline": false})
+		_field(f)
 	# healing herbs at the meadow's edge (farm.gd draws them): no rock, bush or tree on a plant, and none on the farmer
 	for sp in Farm.SPOTS:
 		lv.keep_clear.append(Rect2(sp.x - 1.6, sp.y - 1.6, 3.2, 3.2))
@@ -179,6 +174,27 @@ func _farms() -> void:
 	lv.keep_clear.append(Rect2(-9.0, 98.0, 8.0, 28.0))
 	lv.keep_clear.append(Rect2(-18.0, 94.0, 22.0, 10.0))
 	lv.keep_clear.append(Rect2(-14.0, 112.0, 14.0, 12.0))
+
+# fields: ploughed ground (painted into the ground texture) and rows of crops
+func _field(f: Dictionary) -> void:
+	var c: Vector2 = f.c
+	var h: Vector2 = f.h
+	World.stamp_field(c, h + Vector2(0.8, 0.8), 0.0)
+	lv.keep_clear.append(Rect2(c.x - h.x - 1.5, c.y - h.y - 1.5, h.x * 2.0 + 3.0, h.y * 2.0 + 3.0))
+	var y0 := World.height(c.x, c.y)
+	var rows := int(h.y * 2.0 / 1.4)
+	for r in rows:
+		var z := c.y - h.y + 0.7 + r * 1.4
+		match f.crop:
+			"wheat":
+				lv.box(Vector3(c.x, y0 + 0.3, z), Vector3(h.x * 2.0 - 0.6, 0.6, 0.85), Color("e3bf55") if r % 2 == 0 else Color("d9ae48"), Basis(), false, {"outline": false})
+			"cabbage":
+				lv.box(Vector3(c.x, y0 + 0.17, z), Vector3(h.x * 2.0 - 0.6, 0.34, 0.8), Color("6eb04c") if r % 2 == 0 else Color("8cc45a"), Basis(), false, {"outline": false})
+				if r % 2 == 0:
+					for k in int(h.x * 2.0 / 2.0):
+						lv.sphere(Vector3(c.x - h.x + 1.0 + k * 2.0, y0 + 0.4, z), 0.3, Color("a6d46e"), false, {"outline": false})
+			_:
+				lv.box(Vector3(c.x, y0 + 0.12, z), Vector3(h.x * 2.0 - 0.6, 0.24, 0.8), Color("5c3d27"), Basis(), false, {"outline": false})
 
 # ---------------- the windmill ----------------
 
@@ -629,8 +645,109 @@ func _beach_rocks() -> void:
 	rng.state = 3678424423314905445                             # as before MX.1 (the rim rocks drew first): the beach rocks stay put
 	for i in 14:                                                # rocks on the beach and in the shallows
 		var p := Vector3(-rng.randf_range(168.0, 190.0), 0, rng.randf_range(30.0, 120.0))
-		if World.height(p.x, p.z) > 0.0 and not World.on_road(p.x, p.z, true) and Vector2(p.x, p.z).distance_to(Vector2(-186, 76)) > 14.0:
+		if World.height(p.x, p.z) > 0.0 and not World.on_road(p.x, p.z, true, true) and Vector2(p.x, p.z).distance_to(Vector2(-186, 76)) > 14.0:
 			lv._rock(p, rng.randf_range(0.8, 1.6))
+
+# ---------------- the southern farmland (MX.1 stage B): scenery only ----------------
+
+func _south() -> void:
+	for f in SOUTH_FIELDS:
+		_field(f)
+		_fence(f.c, f.h + Vector2(1.6, 1.6))
+	for h in [["house_cottage2", Vector3(40, 0, 326), PI * 0.5], ["barn", Vector3(36, 0, 352), PI * 0.5], ["house_small", Vector3(80, 0, 420), -PI * 0.5]]:
+		lv.kit_house(h[0], h[1], h[2])
+		var at: Vector3 = h[1]
+		lv.keep_clear.append(Rect2(at.x - 8.0, at.z - 8.0, 16.0, 16.0))
+	var r := RandomNumberGenerator.new()
+	r.seed = 5151
+	for l in HEDGES:
+		var a: Vector2 = l[0]
+		var b: Vector2 = l[1]
+		var n := int(a.distance_to(b) / 1.3)
+		for i in n + 1:
+			var p := a.lerp(b, float(i) / n)
+			lv._add_scatter(lv.NAT + "bush_common.glb", "bush", {"Leaves_TwistedTree": "BushGreen"},
+					Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.9, 1.2)), Vector3(p.x, World.height(p.x, p.y), p.y)))
+		lv.keep_clear.append(Rect2(a, Vector2.ZERO).expand(b).grow(1.2))
+
+# a post and two rails round a field, a gap in the middle of the side that faces the road (x 58)
+func _fence(c: Vector2, h: Vector2) -> void:
+	var corners := [c + Vector2(-h.x, -h.y), c + Vector2(h.x, -h.y), c + Vector2(h.x, h.y), c + Vector2(-h.x, h.y)]
+	for k in 4:
+		var a: Vector2 = corners[k]
+		var b: Vector2 = corners[(k + 1) % 4]
+		if (k == 1 and c.x < 58.0) or (k == 3 and c.x > 58.0):
+			var m := (a + b) * 0.5
+			var d := (b - a).normalized() * 2.2
+			_rails(a, m - d)
+			_rails(m + d, b)
+		else:
+			_rails(a, b)
+
+func _rails(a: Vector2, b: Vector2) -> void:
+	var len := a.distance_to(b)
+	var n := maxi(int(ceilf(len / 3.0)), 1)
+	var yaw := atan2(-(b.y - a.y), b.x - a.x)
+	for i in n + 1:
+		var p := a.lerp(b, float(i) / n)
+		lv.bx(Vector3(p.x, 0, p.y), Vector3(0.18, 1.1, 0.18), WOOD2, yaw, false, {"outline": false})
+	for i in n:
+		var p := a.lerp(b, (i + 0.5) / n)
+		var y0 := World.height(a.lerp(b, float(i) / n).x, a.lerp(b, float(i) / n).y)
+		var y1 := World.height(a.lerp(b, float(i + 1) / n).x, a.lerp(b, float(i + 1) / n).y)
+		var step := len / n
+		var tilt := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, atan2(y1 - y0, step))
+		for up in [0.55, 0.95]:
+			lv.box(Vector3(p.x, (y0 + y1) * 0.5 + up, p.y), Vector3(sqrt(step * step + (y1 - y0) * (y1 - y0)), 0.1, 0.09), WOOD, tilt, false, {"outline": false})
+	var mid := (a + b) * 0.5                                  # one thin collider along the run (the ground is level here)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(len, 1.2, 0.2)
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(mid.x, World.height(mid.x, mid.y) + 0.6, mid.y))
+	lv.solid_body.add_child(cs)
+
+# ---------------- the roads' ends at the passes ----------------
+
+# where the barricade stands and which way the road runs on beyond it
+static func barricade(id: String) -> Array:
+	var pts := World.line(id)
+	var end := pts[pts.size() - 1]
+	return [end, (end - pts[pts.size() - 4]).normalized()]
+
+func _barricades() -> void:
+	var tw := Town.new()
+	tw.lv = lv
+	for id in World.BARRICADES:
+		var at: Vector2 = barricade(id)[0]
+		var dir: Vector2 = barricade(id)[1]
+		var side := Vector2(-dir.y, dir.x)
+		var yaw := atan2(-side.y, side.x)                       # a box's x along the barricade
+		var y := World.height(at.x, at.y)
+		for k in range(-3, 4):                                  # trestles of crossed stakes with two beams
+			var p := at + side * k * 2.0
+			for lean in [-0.5, 0.5]:
+				lv.box(Vector3(p.x, World.height(p.x, p.y) + 0.8, p.y), Vector3(0.2, 2.0, 0.2), WOOD2, Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, lean), false)
+		for up in [0.7, 1.25]:
+			lv.box(Vector3(at.x, y + up, at.y), Vector3(12.6, 0.24, 0.16), Color("c23a36") if up > 1.0 else WOOD, Basis(Vector3.UP, yaw), false)
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(12.8, 2.0, 0.6)
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		cs.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, y + 1.0, at.y))
+		lv.solid_body.add_child(cs)
+		var post := at - dir * 5.0 - side * 3.6                  # beside the road, its boards across the walker's view
+		tw._signpost(Vector3(post.x, World.height(post.x, post.y), post.y), yaw, ["ROAD CLOSED", "Not yet open"])
+		lv.keep_clear.append(Rect2(at.x - 8.0, at.y - 8.0, 16.0, 16.0))
+
+# boulders along the beach beyond the old map's
+func _coast_rocks() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 6262
+	for i in 60:
+		var p := Vector3(-r.randf_range(178.0, 205.0), 0.0, r.randf_range(130.0, 455.0) if i % 3 != 0 else r.randf_range(-128.0, -25.0))
+		if World.height(p.x, p.z) > 0.0 and not World.on_road(p.x, p.z, true):
+			lv._rock(p, r.randf_range(0.7, 1.9), -0.2, i % 3, r)
 
 # ---------------- the edge of the land ----------------
 

@@ -5,7 +5,8 @@ const Settings := preload("res://scripts/settings.gd")
 const World := preload("res://scripts/world.gd")
 # name: [x, z, yaw]
 const SPOTS := {"town": [0.0, 13.0, 0.0], "farwest": [-200.0, 0.0, 1.2], "farsouth": [60.0, 200.0, 0.0], "south": [120.0, 340.0, 0.6],
-	"east": [450.0, 60.0, 1.57], "northeast": [430.0, -300.0, -0.6], "pass_e": [680.0, 40.0, -1.57], "beach": [-200.0, 300.0, 1.57]}
+	"east": [450.0, 60.0, 1.57], "northeast": [430.0, -300.0, -0.6], "pass_e": [680.0, 40.0, -1.57], "beach": [-200.0, 300.0, 1.57],
+	"lake": [128.0, 319.0, -1.57], "crags_road": [262.0, -128.0, -0.72], "pass_ne": [515.0, -458.0, -0.46]}
 var main: Node
 var p
 
@@ -126,4 +127,26 @@ func _run(t0: int) -> void:
 				for i in groups[k].size():
 					groups[k][i].visible = was[i]
 				print("     - ", k, "  tris ", ref - after, " of ", ref)
+	if lv.has_method("_job_step"):                     # running across new land: what growing the grass costs a frame
+		for run in [[Vector2(60, 196), Vector2(60, 440)], [Vector2(250, 37), Vector2(660, 40)], [Vector2(-165, 420), Vector2(-165, 160)]]:
+			var a: Vector2 = run[0]
+			var b: Vector2 = run[1]
+			p.global_position = Vector3(a.x, World.height(a.x, a.y) + 0.3, a.y)
+			p.yaw = atan2(a.x - b.x, a.y - b.y)
+			await create_timer(1.5).timeout
+			lv.patch_worst_us = 0
+			var frame_worst := 0.0
+			var sum := 0.0
+			var n := int(a.distance_to(b) / 0.25)          # (15 m/s at 60 frames a second: faster than a sprint)
+			var last := Time.get_ticks_usec()
+			for i in n:
+				var q := a.lerp(b, float(i) / n)
+				p.global_position = Vector3(q.x, World.height(q.x, q.y) + 0.3, q.y)
+				p.velocity = Vector3.ZERO
+				await process_frame
+				var now := Time.get_ticks_usec()
+				frame_worst = maxf(frame_worst, (now - last) / 1000.0)
+				sum += (now - last) / 1000.0
+				last = now
+			print("RUN %s -> %s: grass worst %.1f ms in a frame, frames average %.1f ms, worst %.1f ms, %d squares standing" % [a, b, lv.patch_worst_us / 1000.0, sum / n, frame_worst, lv.patches.size()])
 	quit()

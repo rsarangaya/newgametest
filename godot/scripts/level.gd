@@ -60,6 +60,7 @@ const OUTER_R := 206.0                               # the old scatter loops rea
 const PATCH := 64.0                                  # grass and flowers there are made a 64 m square at a time, near the camera (see _patches)
 const PATCH_IN := 130.0
 const PATCH_OUT := 190.0
+const PATCH_US := 2000                               # of a frame for growing a square
 var scatter := {}                                   # "file|kind|swap|cell" -> [file, kind, swap, transforms]
 var detail_nodes: Array = []                         # [MultiMeshInstance3D, kind], for the quality setting
 var _cells: Array = []                               # per scattered node: [node, centre of its box, radius of its box, kind], see _cull_scatter
@@ -75,6 +76,8 @@ var outline_nodes: Array = []                        # the outline meshes of the
 
 var patches := {}                                    # Vector2i(cell) -> [MultiMeshInstance3D, ...] of the far land's grass and flowers
 var _patch_from := Vector3(1e9, 0, 0)
+var _job := {}                                        # the square being grown (_patches)
+var patch_worst_us := 0                               # the longest frame spent on one (the tests)
 var _patch_wait := 0
 var terrain_nodes: Array = []                        # the terrain's chunk meshes (every level of detail)
 var sea_near: MeshInstance3D
@@ -187,11 +190,13 @@ func _block_grid() -> void:
 	World.block = grid
 
 func _build() -> void:
+	World.reset_roads()
 	_ocean()
 	_collider()
 	Town.new().build(self)
 	Outskirts.new().build(self)
 	_nature()
+	World.old_road_img = PackedByteArray()          # (only the old scatter needs it: 14 MB back)
 	_outer_nature()
 	_horizon()
 	_terrain()                      # last: the builders may still paint fields into the ground texture
@@ -877,7 +882,7 @@ func _free(p: Vector3, margin: float, small := false, old := false) -> bool:
 	var h := World.old_height(p.x, p.z) if old else World.height(p.x, p.z)
 	if h < 0.35:
 		return false
-	if World.on_road(p.x, p.z, not small):
+	if World.on_road(p.x, p.z, not small, old):
 		return false
 	if not small and World.in_town(p.x, p.z, -2.0):
 		return false
@@ -887,6 +892,13 @@ func _free(p: Vector3, margin: float, small := false, old := false) -> bool:
 		if r.grow(margin).has_point(Vector2(p.x, p.z)):
 			return false
 	return true
+
+# _free's answer today, given the old map's (`old`). Inside r 176 the ground is as it was, so only a new road can have taken the spot
+# (asking _free again for every tuft cost 0.3 s of the level build)
+func _free_now(p: Vector3, margin: float, small: bool, old: bool) -> bool:
+	if p.x * p.x + p.z * p.z < 176.0 * 176.0:
+		return old and not World.on_road(p.x, p.z, not small)
+	return _free(p, margin, small)
 
 func _rand_point(r0: float, r1: float) -> Vector3:
 	var a := rng.randf() * TAU
@@ -910,7 +922,7 @@ func _nature() -> void:
 	for i in 300:
 		var p := _rand_point(20.0, 205.0)
 		var old := _free(p, 1.5, false, true)
-		var now := _free(p, 1.5)
+		var now := _free_now(p, 1.5, false, old)
 		if old or now:
 			var g := rng if old else spare
 			p.y = World.height(p.x, p.z)
@@ -922,7 +934,7 @@ func _nature() -> void:
 	for i in 90:
 		var p := _rand_point(35.0, 205.0)
 		var old := _free(p, 3.0, false, true)
-		var now := _free(p, 3.0)
+		var now := _free_now(p, 3.0, false, old)
 		if old:
 			_rock(p, rng.randf_range(0.9, 1.4), -0.2, -1, rng, now)
 		elif now:
@@ -930,7 +942,7 @@ func _nature() -> void:
 	for i in 62000:
 		var p := _rand_point(2.0, 206.0)
 		var old := _free(p, 0.6, true, true)
-		var now := _free(p, 0.6, true)
+		var now := _free_now(p, 0.6, true, old)
 		if not (old or now):
 			continue
 		var g := rng if old else spare
@@ -945,7 +957,7 @@ func _nature() -> void:
 		if meadow < 0.75:
 			continue
 		var old := _free(p, 0.8, true, true)
-		var now := _free(p, 0.8, true)
+		var now := _free_now(p, 0.8, true, old)
 		if not (old or now):
 			continue
 		var g := rng if old else spare
@@ -954,15 +966,18 @@ func _nature() -> void:
 		var xf := Transform3D(Basis(Vector3.UP, g.randf() * TAU).scaled(Vector3.ONE * g.randf_range(0.5, 0.9)), p)
 		if now:
 			_add_scatter(NAT + f + ".glb", "flower", {}, xf)
-	for l in World.lines():                                   # pebbles by the roads
+	for n in World.lines().size():                            # pebbles by the roads (the new roads', drawn apart)
+		var l: Array = World.lines()[n]
 		var pts: PackedVector2Array = l[0]
 		var k := 0
 		while k < pts.size() - 1:
 			var tg := (pts[k + 1] - pts[k]).normalized()
-			var nrm := Vector2(-tg.y, tg.x) * (1.0 if rng.randf() < 0.5 else -1.0)
-			var q: Vector2 = pts[k] + nrm * (float(l[1]) * 0.5 + rng.randf_range(0.2, 1.6))
-			var old := not World.in_town(q.x, q.y) and World.old_height(q.x, q.y) > 0.3
-			if old or (not World.in_town(q.x, q.y) and World.height(q.x, q.y) > 0.3):
+			var first := n < World.ROADS.size()
+			var rg := rng if first else spare
+			var nrm := Vector2(-tg.y, tg.x) * (1.0 if rg.randf() < 0.5 else -1.0)
+			var q: Vector2 = pts[k] + nrm * (float(l[1]) * 0.5 + rg.randf_range(0.2, 1.6))
+			var old := first and not World.in_town(q.x, q.y) and World.old_height(q.x, q.y) > 0.3
+			if old or (not World.in_town(q.x, q.y) and World.height(q.x, q.y) > 0.3 and (first or not World.on_road(q.x, q.y, false))):
 				var g := rng if old else spare
 				var f: String = ["pebble_round_1", "pebble_round_3"][g.randi() % 2]
 				var xf := Transform3D(Basis(Vector3.UP, g.randf() * TAU).scaled(Vector3.ONE * g.randf_range(0.4, 0.9)), Vector3(q.x, World.height(q.x, q.y), q.y))
@@ -997,6 +1012,8 @@ func _outer_nature() -> void:
 			_rock(p, r.randf_range(0.9, 1.4), -0.2, _cell_hash(p, 128.0) % 3)
 	_outer_trees(r)
 	_rim_scenery(r)
+	_crags(r)
+	_forest_front(r)
 
 func _outer_trees(r: RandomNumberGenerator) -> void:
 	# the Whisperwood deepens behind the barrier: full trees near, only the simple model far back
@@ -1037,10 +1054,32 @@ func _rim_scenery(r: RandomNumberGenerator) -> void:
 		else:
 			_wild(r, p, r.randf_range(0.9, 1.4), 1, true, false, 1.2)
 
+# boulders and pines round the Crags' rocky hills
+func _crags(r: RandomNumberGenerator) -> void:
+	for c in World.CRAGS:
+		for i in 14:
+			var a := r.randf() * TAU
+			var d: float = c.z * r.randf_range(0.35, 1.2)
+			var p := Vector3(c.x + cos(a) * d, 0.0, c.y + sin(a) * d)
+			var s := r.randf_range(1.3, 3.2)
+			if World.slope(p.x, p.z) < 1.3 and not World.on_road(p.x, p.z, true):
+				_rock(p, s, -0.4, _cell_hash(p, 128.0) % 3)
+		for i in 8:
+			var a := r.randf() * TAU
+			var d: float = c.z * r.randf_range(0.2, 1.3)
+			_wild(r, Vector3(c.x + cos(a) * d, 0.0, c.y + sin(a) * d), r.randf_range(0.8, 1.3), 1, true, false, 0.9)
+
+# the Whisperwood's edge: a dense row right behind the barrier, on to the sea and the cliff ridge (the old map's row stops at x 110)
+func _forest_front(r: RandomNumberGenerator) -> void:
+	for i in 150:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var p := Vector3(side * r.randf_range(114.0, 226.0), 0.0, r.randf_range(-152.0, -137.0))
+		_wild(r, p, r.randf_range(0.9, 1.3), 1 if r.randf() < 0.7 else 0)
+
 # a tree of the new land, on open ground; `back`: only the simple model, without a collider (never reached)
 func _wild(r: RandomNumberGenerator, p: Vector3, s: float, kind: int, solid := true, back := false, max_slope := 0.45) -> void:
 	p.y = World.height(p.x, p.z)
-	if p.y < 0.35 or World.slope(p.x, p.z) > max_slope:
+	if p.y < 0.35 or World.slope(p.x, p.z) > max_slope or World.on_road(p.x, p.z, true) or _kept(p, 2.0):
 		return
 	var hc := _cell_hash(p, WILD_CELL)
 	var f: String = ("pine_%d" % (hc % 2 + 1)) if kind == 1 else ("commontree_%d" % [1, 3, 5][hc % 3])
@@ -1062,10 +1101,24 @@ func _wild(r: RandomNumberGenerator, p: Vector3, s: float, kind: int, solid := t
 
 # ---- grass and flowers of the new land: made near the camera only (a few hundred thousand tufts would be slow to build and heavy to hold) ----
 
-# called each frame: makes at most one square a frame (all of them after a jump), frees the far ones
+# is p inside one of the builders' clearings (fields, houses, walls)?
+func _kept(p: Vector3, margin: float) -> bool:
+	for k in keep_clear:
+		if k.grow(margin).has_point(Vector2(p.x, p.z)):
+			return true
+	return false
+
+# called each frame: one square is grown over several frames (about PATCH_US each, no hitch), all at once only after a jump; the far ones go
 func _patches(c: Vector3) -> void:
 	var jump := c.distance_to(_patch_from) > 40.0
 	_patch_from = c
+	var t0 := Time.get_ticks_usec()
+	if jump and not _job.is_empty():
+		_job_step(1 << 40)
+	elif not _job.is_empty():
+		_job_step(PATCH_US)
+		patch_worst_us = maxi(patch_worst_us, Time.get_ticks_usec() - t0)
+		return
 	_patch_wait -= 1
 	if not jump and _patch_wait > 0:
 		return
@@ -1081,41 +1134,72 @@ func _patches(c: Vector3) -> void:
 			var key := at + Vector2i(dx, dz)
 			if patches.has(key) or mid.distance_to((Vector2(key) + Vector2(0.5, 0.5)) * PATCH) > PATCH_IN:
 				continue
-			build_patch(key)
-			if not jump:
-				_patch_wait = 1
-				return
+			if jump:
+				build_patch(key)
+				continue
+			_job_new(key)
+			_job_step(PATCH_US)
+			patch_worst_us = maxi(patch_worst_us, Time.get_ticks_usec() - t0)
+			_patch_wait = 1
+			return
 
+# a whole square at once (a jump, the tests)
 func build_patch(key: Vector2i) -> void:
+	if not _job.is_empty():
+		_job_step(1 << 40)
+	_job_new(key)
+	_job_step(1 << 40)
+
+func _job_new(key: Vector2i) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(key)
 	var hc := absi(hash(key))
-	var list := []
-	var grass := _patch_mesh(r, key, NAT + ["grass_common_short", "grass_wispy_short"][hc % 2] + ".glb", "grass", 1900, 0.35, 0.7, false)
-	if grass:
-		list.append(grass)
-	var flowers := _patch_mesh(r, key, NAT + ["flower_3_group", "flower_4_group", "clover_1", "fern_1", "plant_1"][hc % 5] + ".glb", "flower", 490, 0.5, 0.9, true)
-	if flowers:
-		list.append(flowers)
-	patches[key] = list
+	var box := Rect2(Vector2(key) * PATCH, Vector2(PATCH, PATCH))
+	_job = {"key": key, "rng": r, "i": 0, "stage": 0, "buf": PackedFloat32Array(), "list": [], "kept": keep_clear.filter(func(k): return (k as Rect2).intersects(box)),
+		"kinds": [[NAT + ["grass_common_short", "grass_wispy_short"][hc % 2] + ".glb", "grass", 1900, 0.35, 0.7, false],
+			[NAT + ["flower_3_group", "flower_4_group", "clover_1", "fern_1", "plant_1"][hc % 5] + ".glb", "flower", 490, 0.5, 0.9, true]]}
 
-func _patch_mesh(r: RandomNumberGenerator, key: Vector2i, file: String, kind: String, tries: int, s0: float, s1: float, meadows: bool) -> MultiMeshInstance3D:
-	var buf := PackedFloat32Array()
-	for i in tries:
-		var x := (key.x + r.randf()) * PATCH
-		var z := (key.y + r.randf()) * PATCH
-		if not _outer(x, z) or (meadows and sin(x * 0.045) * sin(z * 0.052 + 1.3) + sin((x + z) * 0.021) < 0.75):
-			continue
-		var y := World.height(x, z)
-		if y < 0.35 or absf(World.height(x + 1.0, z) - y) > 0.8 or absf(World.height(x, z + 1.0) - y) > 0.8 or World.on_road(x, z, false):
-			continue
-		var a := r.randf() * TAU
-		var s := r.randf_range(s0, s1)
-		var cs := cos(a) * s
-		var sn := sin(a) * s
-		buf.append_array([cs, 0.0, sn, x, 0.0, s, 0.0, y, -sn, 0.0, cs, z])
-	if buf.is_empty():
-		return null
+# grows tufts of the square in hand until `budget` microseconds are spent; true when it is finished
+func _job_step(budget: int) -> bool:
+	var t0 := Time.get_ticks_usec()
+	var key: Vector2i = _job.key
+	var r: RandomNumberGenerator = _job.rng
+	while int(_job.stage) < 2:
+		var k: Array = _job.kinds[_job.stage]
+		var buf: PackedFloat32Array = _job.buf
+		var i: int = _job.i
+		var tries: int = k[2]
+		var meadows: bool = k[5]
+		while i < tries:
+			if i % 16 == 0 and Time.get_ticks_usec() - t0 > budget:
+				_job.i = i
+				_job.buf = buf
+				return false
+			i += 1
+			var x := (key.x + r.randf()) * PATCH
+			var z := (key.y + r.randf()) * PATCH
+			if not _outer(x, z) or (meadows and sin(x * 0.045) * sin(z * 0.052 + 1.3) + sin((x + z) * 0.021) < 0.75):
+				continue
+			var y := World.height(x, z)
+			if y < 0.35 or absf(World.height(x + 1.0, z) - y) > 0.8 or absf(World.height(x, z + 1.0) - y) > 0.8 or World.on_road(x, z, false):
+				continue
+			if (_job.kept as Array).any(func(q): return (q as Rect2).has_point(Vector2(x, z))):
+				continue
+			var a := r.randf() * TAU
+			var s := r.randf_range(float(k[3]), float(k[4]))
+			var cs := cos(a) * s
+			var sn := sin(a) * s
+			buf.append_array([cs, 0.0, sn, x, 0.0, s, 0.0, y, -sn, 0.0, cs, z])
+		if not buf.is_empty():
+			_job.list.append(_patch_mesh(buf, k[0], k[1]))
+		_job.stage = int(_job.stage) + 1
+		_job.i = 0
+		_job.buf = PackedFloat32Array()
+	patches[key] = _job.list
+	_job.clear()
+	return true
+
+func _patch_mesh(buf: PackedFloat32Array, file: String, kind: String) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = Props.mesh(file, {})

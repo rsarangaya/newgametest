@@ -336,6 +336,8 @@ func _run() -> void:
 	await wait(0.4)
 	await tap(Settings.keys["map"])
 	check(hud.map_open and hud.mapview.visible, "M opens the full map")
+	await wait(0.2)
+	check(hud.map.modulate.a == 0.0 and not hud.gold_rect.has_area(), "the minimap and the purse are hidden under the full map (their corner is the compass's)")
 	check(Pointer.mode() == Input.MOUSE_MODE_VISIBLE and p.ui_lock and hud.ui_open(), "the mouse is shown and the player is frozen like in the other windows")
 	await wait(0.5)
 	check(hud.mapview.zoom == hud.mapview.min_zoom, "it opens with the whole region in view")
@@ -355,6 +357,7 @@ func _run() -> void:
 	check(absf(p.yaw - yaw0) < 0.001 and p.global_position.distance_to(pos0) < 0.5, "no walking or camera movement while it is open")
 	await tap(Settings.keys["map"])
 	check(not hud.map_open and not hud.mapview.visible and not p.ui_lock, "M closes it")
+	check(hud.map.modulate.a == 1.0, "and the minimap is back")
 	await tap(Settings.keys["map"])
 	check(hud.map_open, "M opens it again")
 	await tap(KEY_ESCAPE)
@@ -603,11 +606,25 @@ func _run() -> void:
 	mv.zoom = 3.0
 	await wait(0.5)
 	await shot("full_ruins")
+	await _zone_names(mv)
 	await _big_map(mv)
 	await tap(Settings.keys["map"])
 	check(not hud.map_open, "closed again")
 	print("---- %s ----" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	quit(fails)
+
+# MX.1 stage B: every zone and the new lake are named, and the two big ones show with the whole map in view
+func _zone_names(mvp) -> void:
+	var want := ["The Crags", "The Downs", "Southfields", "Stillwater"]
+	var have: Array = MapDraw.labels().map(func(l): return l[0])
+	check(want.all(func(n): return n in have), "the zones and the southern lake have names (%s)" % [want])
+	p.fog.fill(255)                                             # names are written over explored land only
+	mvp.zoom = mvp.min_zoom
+	mvp.center = Vector2(224, 0)
+	await wait(0.4)
+	var drawn: Array = mvp.label_rects.map(func(e): return e[0])
+	for n in ["The Crags", "The Downs"]:
+		check(n in drawn, "%s is written on the whole map (%s)" % [n, drawn])
 
 # MX.1: the whole 1024 m map: dragged with the mouse to every corner; no name over a badge or another name, at both sizes and both zooms
 func _big_map(mvp) -> void:

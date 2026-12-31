@@ -5,6 +5,7 @@ extends SceneTree
 const World := preload("res://scripts/world.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Base := preload("res://tests/worldbase.gd")
+const Outskirts := preload("res://scripts/outskirts.gd")
 var fails := 0
 var checks := 0
 var main: Node
@@ -40,24 +41,108 @@ func _run() -> void:
 	_old_area()
 	_scatter_switch()
 	_grounded()
+	_zones()
+	await _roads()
 	await _edges()
 	Settings.defaults()
 	Settings.save_file()
 	print("worldtest: %d/%d passed, %d failed" % [checks - fails, checks, fails])
 	quit(1 if fails > 0 else 0)
 
-# ---- the old area's bushes, rocks, grass, flowers and pebbles are where the old build put them (counts and sums of x + z, from commit 4fdea06) ----
-const OLD_AREA := {"ConvexPolygonShape3D": [128, 1487.0], "bush": [152, -5215.0], "flower": [1934, -137082.0], "grass": [31920, -507856.0],
-	"pebble": [115, 6549.0], "rock": [40, 52.0]}
+# ---- MX.1 stage B: the zones ----
+# every new road starts on the road network of the South Gate and runs on dry, walkable ground with nothing solid on it
+func _roads() -> void:
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var ball := SphereShape3D.new()
+	ball.radius = 0.5
+	var reached := {"south": true, "east": true, "coast": true}          # they leave from the gates (ROADS)
+	for l in World.lines():
+		if reached.has(l[3]):
+			continue
+		var start: Vector2 = l[0][0]
+		for o in World.lines():
+			if o != l and reached.has(o[3]) and Array(o[0]).any(func(q): return start.distance_to(q) < 3.0):
+				reached[l[3]] = true
+				break
+	for r in World.NEW_ROADS:
+		var pts := World.line(r.id)
+		var bad: Array = []
+		var steep := 0.0
+		var length := 0.0
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var n := maxi(int(ceilf(a.distance_to(b))), 1)
+			for k in n:
+				var q := a.lerp(b, float(k) / n)
+				var q2 := a.lerp(b, float(k + 1) / n)
+				var run := q.distance_to(q2)
+				var h := World.height(q.x, q.y)
+				length += run
+				steep = maxf(steep, absf(World.height(q2.x, q2.y) - h) / maxf(run, 0.01))
+				if h < 0.3 and bad.size() < 4:
+					bad.append("wet at %s" % q)
+				if int(length) % 2 == 0:
+					var ask := PhysicsShapeQueryParameters3D.new()
+					ask.shape = ball
+					ask.transform = Transform3D(Basis(), Vector3(q.x, h + 1.0, q.y))
+					ask.collision_mask = 1
+					for hit in space.intersect_shape(ask, 4):
+						var body: Object = hit.collider
+						if body is StaticBody3D and q.distance_to(pts[pts.size() - 1]) > 1.5 and bad.size() < 4:
+							bad.append("blocked at %s" % q)
+		check(reached.has(r.id) and bad.is_empty() and steep < 0.7,
+				"road %s: %.0f m, joined to the South Gate's, dry, clear and walkable (steepest %.2f) %s" % [r.id, length, steep, bad])
+	# the zones are on those roads
+	for z in [["the Crags", "crag", Rect2(240, -480, 460, 340)], ["the Downs", "east_far", Rect2(240, -100, 460, 350)],
+			["Southfields", "south_far", Rect2(-100, 200, 300, 280)], ["the southern lake", "lake", Rect2(120, 290, 60, 60)]]:
+		check(Array(World.line(z[1])).any(func(q): return (z[2] as Rect2).has_point(q)), "%s is reached by the %s road" % [z[0], z[1]])
+	await frames(1)
+
+# the barricade and its sign before each pass; the lake holds water and is closed in by land
+func _zones() -> void:
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for id in World.BARRICADES:
+		var at: Vector2 = Outskirts.barricade(id)[0]
+		var dir: Vector2 = Outskirts.barricade(id)[1]
+		var from := at - dir * 6.0
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(from.x, World.height(from.x, from.y) + 1.0, from.y),
+				Vector3(at.x + dir.x * 4.0, World.height(at.x, at.y) + 1.0, at.y + dir.y * 4.0), 1)
+		var hit := space.intersect_ray(ray)
+		var signs: Array = main.level_node.find_children("*", "Label3D", true, false).filter(func(s):
+			return "ROAD CLOSED" in s.text and Vector2(s.global_position.x, s.global_position.z).distance_to(at) < 12.0)
+		var near: Array = World.PASSES.filter(func(q): return q.distance_to(at) < 25.0)
+		check(not hit.is_empty() and Vector2(hit.position.x, hit.position.z).distance_to(at) < 1.0 and not signs.is_empty() and not near.is_empty(),
+				"the %s road ends before its pass at a barricade with a sign (%s)" % [id, at])
+	var c := Vector2(World.LAKE_S.x, World.LAKE_S.y)
+	var deep := World.height(c.x, c.y)
+	var wet := 0
+	var shut := 0
+	for k in 36:
+		var d := Vector2.from_angle(TAU * k / 36.0)
+		var p1: Vector2 = c + d * (World.LAKE_S.z - 8.0)
+		var p2: Vector2 = c + d * (World.LAKE_S.z + 14.0)
+		wet += 1 if World.height(p1.x, p1.y) < World.SEA_Y else 0
+		shut += 1 if World.height(p2.x, p2.y) > World.SEA_Y + 0.5 else 0
+	check(deep < World.SEA_Y - 1.5 and wet == 36 and shut == 36, "the southern lake holds water (%.1f m at its middle) inside a closed bank (%d, %d of 36)" % [deep, wet, shut])
+
+# ---- the old area's bushes, rocks, grass, flowers and pebbles are where the old build put them (counts and sums of x + z, from commit 4fdea06),
+# but for what stood within 6 m of a road added since (NEW_ROADS) ----
+const OLD_AREA := {"ConvexPolygonShape3D": [121, 1379.0], "bush": [142, -5077.0], "flower": [1714, -131104.0], "grass": [29782, -518084.0],
+	"pebble": [101, 5159.0], "rock": [35, -60.0]}
 
 func _old_area() -> void:
 	var got := {}
 	for k in OLD_AREA:
 		got[k] = [0, 0.0]
 	var lv = main.level_node
+	var near: Array = []
+	for r in World.NEW_ROADS:
+		near.append_array(Array(World.smooth(r.pts)))
+	var off_new := func(x: float, z: float) -> bool: return not near.any(func(q): return Vector2(x, z).distance_squared_to(q) < 36.0)
 	for c in lv.find_children("*", "CollisionShape3D", true, false):
 		var at: Vector3 = c.global_position
-		if c.shape is ConvexPolygonShape3D and Vector2(at.x, at.z).length() < 180.0:
+		if c.shape is ConvexPolygonShape3D and Vector2(at.x, at.z).length() < 180.0 and off_new.call(at.x, at.z):
 			got["ConvexPolygonShape3D"][0] += 1
 			got["ConvexPolygonShape3D"][1] += at.x + at.z
 	for d in lv.detail_nodes:
@@ -66,7 +151,7 @@ func _old_area() -> void:
 		var m: MultiMeshInstance3D = d[0]
 		for i in m.multimesh.instance_count:
 			var at := m.position + m.multimesh.get_instance_transform(i).origin
-			if Vector2(at.x, at.z).length() < 180.0:
+			if Vector2(at.x, at.z).length() < 180.0 and off_new.call(at.x, at.z):
 				got[d[1]][0] += 1
 				got[d[1]][1] += at.x + at.z
 	for k in OLD_AREA:
@@ -137,7 +222,8 @@ func _scatter_switch() -> void:
 	var lv = main.level_node
 	check(not lv._legacy and lv._cells.size() > 0, "built with the web's cells (%d scattered nodes)" % lv._cells.size())
 	var spots := {"town": Vector2(0, 13), "south": Vector2(120, 340), "east": Vector2(450, 60), "north-east": Vector2(430, -300), "pass": Vector2(680, 40),
-		"beach": Vector2(-200, 300), "south pass": Vector2(60, 460), "far south": Vector2(60, 200)}
+		"beach": Vector2(-200, 300), "south pass": Vector2(60, 460), "far south": Vector2(60, 200),
+		"lake": Vector2(128, 319), "crags road": Vector2(262, -128), "coast north": Vector2(-160, -20), "southfields": Vector2(60, 300), "downs road": Vector2(250, 37)}
 	var was: bool = lv._cull_on
 	for q in 3:
 		lv.set_detail(q)

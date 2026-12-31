@@ -752,7 +752,7 @@ Owner, 2026-12-18: "map too small ... doesnt need the full map additions, just e
 
 Target (default, the owner may change it): the world grows from 480 x 480 m (`world.gd` HALF 240) to about 1 x 1 km, about four times the area, still one loaded level. Aldwick stays where it is.
 
-### MX.1 Bigger world and terrain (in progress, planned 2026-12-30)
+### MX.1 Bigger world and terrain (done 2026-12-31, approved; web load not checked)
 Grow the terrain, sea edge, map and fog to the new size; new zones around the town with roads joining them. Built in two stages, each QA'd (the id MX.1b is the class rebalance, so the stages are A and B).
 
 **Layout (Opus 2026-12-30, replaces the first draft's "forest to the west, coast to the east").** The sea, beach, pier and coast road are in the west and the sealed Whisperwood (region 2, DESIGN.md) lies north behind the barrier at z -134, so the map grows east and south, not round the town evenly. New bounds: x -288 to 736, z -512 to 512 (1024 m square, 2 m cells, 513 x 513 nodes; offsets from the old origin are whole 8 m fog cells: 6 in x, 34 in z). Aldwick, every placed building, camp, quest spot and the cave keep their coordinates.

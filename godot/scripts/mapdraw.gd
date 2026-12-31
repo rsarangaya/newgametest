@@ -95,7 +95,8 @@ static func den_known(pl) -> bool:
 static func labels(den := false) -> Array:
 	var out := [["Aldwick", Vector2(0, -74), 0], ["Spire Ruins", Vector2(158, -83), 1], ["Whisperwood", Vector2(0, -170), 0], ["Cave", Vector2(187, -9), 2],
 		["Stone Bridge", Vector2(26, 94), 2], ["Farms", Vector2(34, 156), 1], ["Windmill", Vector2(-34, 118), 2], ["The Coast", Vector2(-205, 30), 1],
-		["Whisper Lake", Vector2(118, 44), 2], ["Brookwater", Vector2(-60, 90), 2]]
+		["Whisper Lake", Vector2(118, 44), 2], ["Brookwater", Vector2(-60, 90), 2],
+		["The Crags", Vector2(460, -320), 0], ["The Downs", Vector2(470, 90), 0], ["Southfields", Vector2(30, 300), 1], ["Stillwater", Vector2(World.LAKE_S.x, World.LAKE_S.y), 1]]
 	if den:
 		out.append(["Goblin Den", Vector2(World.DEN.x - 4.0, World.DEN.y - 15.0), 2])
 	return out
@@ -312,7 +313,7 @@ func _forest(cv: Node2D, level: Node) -> void:
 
 func _fields(cv: Node2D) -> void:
 	var cols := {"wheat": Color(0.88, 0.74, 0.36), "cabbage": Color(0.60, 0.74, 0.40), "tilled": Color(0.62, 0.47, 0.32)}
-	for f in Outskirts.FIELDS:
+	for f in Outskirts.FIELDS + Outskirts.SOUTH_FIELDS:
 		var c: Vector2 = f.c
 		var h: Vector2 = f.h
 		var r := Rect2(_o(c - h), h * 2.0)
