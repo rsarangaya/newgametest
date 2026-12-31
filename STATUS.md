@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**MX.1b Class rebalance: not started.** Next in Phase 4X (owner 2026-12-30): ranged damage far below melee; PLANS.md "MX.1b". Then MX.2, MX.3, MX.4, MX.5.
+**MX.1b Class rebalance: in progress (builder).** Plan in PLANS.md "MX.1b": ranged far below melee, melee guard and stagger, an early-game check for ranged starts. Then MX.2, MX.3, MX.4, MX.5.
 
 ## Most recent approved milestone
 
