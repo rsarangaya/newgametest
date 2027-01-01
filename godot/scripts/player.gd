@@ -207,6 +207,7 @@ var chain_t := 0.0
 var shake := 0.0                       # camera trauma, read and decayed by cam.gd
 var hurt_flash := 0.0                  # 1 when hit, fades: the HUD's red vignette and the character's red flash read it
 var hurt_stun := 0.0                   # after a flinch: no new attacks for this long
+var knock_t := 0.0                     # thrown off your feet (a boar's charge, the giant's slam): no moving or fighting
 var poise_t := 0.0                     # after a flinch: further hits hurt but do not interrupt
 var cast := {}                         # a magic art being cast (_begin_cast): id, tier, t, ct, mp, elem, said, circles
 var tier_override := 0                 # debug/tests: 1-6 casts every magic art at that tier (Shift+F8 cycles it in a debug build)
@@ -371,7 +372,8 @@ func event(n: String) -> void:
 
 func _physics_process(dt: float) -> void:
 	prev_pos = global_position
-	inp = Vector2.ZERO if ui_lock else Input.get_vector("left", "right", "fwd", "back")
+	inp = Vector2.ZERO if ui_lock or knock_t > 0.0 else Input.get_vector("left", "right", "fwd", "back")
+	knock_t -= dt
 	wish = Basis(Vector3.UP, yaw) * Vector3(inp.x, 0.0, inp.y)
 	if Input.is_action_just_pressed("jump") and not ui_lock:
 		jump_buf = BUFFER
@@ -1026,6 +1028,22 @@ func _pay_sp(v: float) -> void:
 	if not godded():
 		stats.sp -= v
 
+# thrown: a swing, a charge or a cast is broken off and you fly `force` m/s along `dir` for a moment with no control
+func knock(dir: Vector3, force: float, secs: float) -> void:
+	if dead_t >= 0.0 or godded():
+		return
+	atk_t = -1.0
+	atk_queued = false
+	charge_t = -1.0
+	bow_live = false
+	bow_hold = false
+	_cancel_cast(false)
+	hurt_stun = maxf(hurt_stun, secs)
+	poise_t = 1.2
+	knock_t = secs
+	velocity = dir.normalized() * force + Vector3.UP * 3.0
+	_act("hit_big")
+
 func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) -> void:
 	if dead_t >= 0.0 or godded():
 		return
@@ -1050,7 +1068,15 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 	var fwd := _guard_dir() if blocking else Basis(Vector3.UP, yaw) * Vector3.FORWARD
 	if blocking and to.normalized().dot(fwd) > -0.2 and stats.sp > 5.0:          # the guard covers the front half
 		play.blocks += 1
-		if block_t < 0.25:                                 # blocked the instant it landed: parry
+		if block_t >= 0.25 and attacker != null and attacker.get("heavy_blow") == true:     # a heavy blow goes through a held guard
+			_pay_sp(stats.sp)                                 # ...and takes all the stamina with it
+			shake = maxf(shake, 0.6)
+			hitstop(0.08)
+			_snd("block", -1.0, 0.6)
+			velocity += -to.normalized() * 4.0
+			FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "GUARD BROKEN", Color(1.0, 0.45, 0.35), 1.3)
+			knock(-to.normalized(), 3.0, 0.45)
+		elif block_t < 0.25:                                 # blocked the instant it landed: parry
 			counter_t = 1.8
 			FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "PARRY", Color(1.0, 0.85, 0.3), 1.4)
 			FX.burst(get_parent(), global_position + Vector3.UP * 1.2 + to.normalized() * 0.6, Color(1.0, 0.9, 0.5), 24, 5.0)
@@ -1061,16 +1087,17 @@ func take_hit(dmg: float, crit: bool, from: Vector3, attacker: Node3D = null) ->
 				attacker.parried(global_position)
 			skill_grow("parry")
 			return
-		_pay_sp(dmg * 1.5 * stats.block_cost() * block_mult())
-		skill_grow("block")
-		dmg = blocked_damage(dmg)
-		_snd("block")
-		shake = maxf(shake, 0.25)
-		hitstop(0.04)
-		velocity += -to.normalized() * 1.8                  # pushed back a step
-		FX.burst(get_parent(), global_position + Vector3.UP * 1.2 + to.normalized() * 0.5, Color(1.0, 0.75, 0.4), 14, 4.0)
-		FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "BLOCK", Color(0.8, 0.85, 0.95), 0.9)
-		block_flash = 1.0
+		else:
+			_pay_sp(dmg * 1.5 * stats.block_cost() * block_mult())
+			skill_grow("block")
+			dmg = blocked_damage(dmg)
+			_snd("block")
+			shake = maxf(shake, 0.25)
+			hitstop(0.04)
+			velocity += -to.normalized() * 1.8                  # pushed back a step
+			FX.burst(get_parent(), global_position + Vector3.UP * 1.2 + to.normalized() * 0.5, Color(1.0, 0.75, 0.4), 14, 4.0)
+			FX.popup(get_parent(), global_position + Vector3.UP * 2.0, "BLOCK", Color(0.8, 0.85, 0.95), 0.9)
+			block_flash = 1.0
 	else:
 		_snd("hurt", -4.0)
 		_chant_hit(dmg)
@@ -1969,6 +1996,8 @@ func _bolt(kind: String, mult: float, effect: Callable) -> Node3D:
 	pr.caster = self
 	pr.kind = kind
 	pr.mult = mult
+	if not is_instance_valid(atk_target):                  # it can die and be freed between the press and the release
+		atk_target = null
 	pr.target = atk_target
 	if effect.is_valid():
 		pr.on_hit = effect
@@ -2907,6 +2936,7 @@ func lucky_crit(dmg: float, crit: bool) -> Array:
 	return [dmg, crit]
 
 const RANGED_SRC := ["arrow", "spell", "holy", "none"]
+const ART_BREAK := ["power_slash", "rising_cut", "sweeping_cut", "palm", "whirlwind", "bash", "cry", "rush", "backstab", "counter"]
 
 # one blow landing on a monster: damage (a counter crits), knockback and launch, sparks, sound, hit-stop and shake
 # `src` names the skill it belongs to (skills.gd DAMAGE); "" reads the weapon in hand, "none" belongs to no skill
@@ -2931,6 +2961,7 @@ func _hit(m: Node3D, mult: float, push: float, lift: float, type := "slash", cri
 	crit = lc[1]
 	m.last_by = "player"
 	m.set("melee_hit", not (src in RANGED_SRC))           # steel and fists stagger longer than arrows and spells (set: a test target has none)
+	m.set("guard_break", src in ["spell", "holy", "arrow"] or (atk_t >= 0.0 and atk_kind in ART_BREAK))   # arts, spells and arrows knock a shield aside
 	var hp_was: float = m.stats.hp
 	m.take_hit(round(dmg), crit, global_position, type, push, lift)
 	last_hit = m

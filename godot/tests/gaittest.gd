@@ -91,7 +91,7 @@ func _run() -> void:
 	root.add_child(cam)
 	cam.current = true
 	await process_frame
-	for kt in [["wolf", false], ["wolf", true], ["rat", false], ["rat", true]]:
+	for kt in [["wolf", false], ["wolf", true], ["rat", false], ["rat", true], ["boar", false], ["boar", true]]:
 		var tamed: bool = kt[1]
 		var kind: String = kt[0]
 		var tag := ("partner" if tamed else "wild") + ("" if kind == "wolf" else " " + kind)

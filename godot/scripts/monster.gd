@@ -123,6 +123,37 @@ const KINDS := {
 	"cob_ferry": {"folk": "folk_scout", "h": 1.9, "lv": 11, "st": {"STR": 14, "VIT": 12, "DEX": 14}, "hp_extra": 320.0, "walk": 1.7, "run": 5.2, "sight": 18.0, "range": 1.7, "mult": 1.3,
 		"xp": 230, "money": 90, "res": {}, "rig": true, "r": 0.38, "hunch": 0.0, "atk_speed": 1.0, "no_town": true, "hand": ["dagger"], "yield": true, "yield_pays": true, "qkind": "ferry_brother", "name": "Cob Ferry", "rank": "D",
 		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01", "yield": "Idle_No"}},
+	# MX.2 stage A: the new species. Each switches its own behaviour on by these keys (old kinds have none of them): "roar"/"swing" sounds, "guard" (a shield:
+	# the share a frontal blow keeps), "leads" (goblins within this are spurred on), "heavy" (a wind-up blow that breaks a block), "rage" (below this share of HP),
+	# "charge" (the boar), "slam"/"boulder" (the giant), "arrow" (a bolt that is an arrow), "keep" (stands off), "melee" (the reach of a tamed one)
+	"boar": {"model": "boar", "h": 1.0, "lv": 5, "st": {"STR": 9, "VIT": 7, "AGI": 8}, "hp_extra": 980.0, "walk": 1.4, "run": 5.6, "sight": 14.0, "range": 1.5, "mult": 1.75,
+		"xp": 52, "money": 0, "res": {"ice": 0.2, "fire": -0.3}, "fur": true, "turn": -PI * 0.5, "r": 0.55, "eye_at": Vector3(2.55, 2.052, 0.312),
+		"fur_cols": [Color(0.19, 0.12, 0.08), Color(0.36, 0.23, 0.14), Color(0.52, 0.37, 0.24)], "roar": "boar_grunt", "swing": "boar_charge",
+		"charge": {"min": 6.0, "max": 14.0, "speed": 10.0, "len": 16.0, "paw": 0.6, "daze": 1.2, "cd": 6.0, "mult": 1.35},
+		"clips": {"idle": "WolfArmature|WolfArmature|Idle", "walk": "WolfArmature|WolfArmature|Trot", "run": "WolfArmature|WolfArmature|Gallop"},
+		"walk_v": 0.9, "run_v": 2.8, "gait_max": 3.6, "gait_up": 1.5, "gait_dn": 1.3},
+	"hobgoblin": {"model": "hobgoblin", "h": 1.7, "lv": 9, "st": {"STR": 17, "VIT": 14, "DEX": 10}, "hp_extra": 970.0, "walk": 1.5, "run": 4.3, "sight": 15.0, "range": 1.9, "mult": 1.5,
+		"xp": 110, "money": 34, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.42, "hunch": 0.0, "atk_speed": 1.0,
+		"tints": [Vector3(1, 1, 1), Vector3(1.10, 0.95, 0.90), Vector3(0.92, 0.98, 0.92)], "weapons": ["Hob_Sword", "Hob_Mace"],
+		"guard": 0.4, "leads": 12.0, "roar": "hob_bark", "swing": "hob_clang",
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
+	"goblin_archer": {"model": "goblin_archer", "h": 1.0, "model_h": 1.3, "lv": 6, "st": {"STR": 8, "VIT": 6, "DEX": 10}, "walk": 1.6, "run": 4.6, "sight": 16.0, "range": 12.0, "mult": 2.0,
+		"xp": 48, "money": 14, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.3, "hunch": 1.0, "atk_speed": 1.0,
+		"tints": [Vector3(0.92, 0.95, 0.85), Vector3(1.05, 1.0, 0.8)], "bolt": 24.0, "arrow": true, "keep": 8.0, "melee": 1.5, "roar": "gob_yip", "swing": "bow_twang",
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Idle", "hit": "Hit_Chest", "death": "Death01"}},
+	"orc": {"model": "orc", "h": 2.1, "lv": 12, "st": {"STR": 20, "VIT": 26, "DEX": 8}, "hp_extra": 5630.0, "walk": 1.5, "run": 4.4, "sight": 15.0, "range": 2.2, "mult": 1.55,
+		"xp": 180, "money": 55, "res": {"dark": 0.2, "light": -0.2}, "rig": true, "vcol": true, "r": 0.55, "hunch": 0.35, "atk_speed": 1.0,
+		"tints": [Vector3(1, 1, 1), Vector3(0.90, 0.95, 1.05), Vector3(1.10, 1.0, 0.85)], "weapons": ["Orc_Cleaver", "Orc_Axe"],
+		"heavy": {"every": 3, "windup": 0.7, "mult": 1.76}, "rage": 0.3, "roar": "orc_roar", "swing": "orc_heave",
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
+	"hill_giant": {"model": "giant", "h": 7.0, "model_h": 7.4, "lv": 14, "st": {"STR": 27, "VIT": 40}, "hp_extra": 17500.0, "walk": 1.6, "run": 3.4, "sight": 20.0, "range": 4.8, "mult": 1.37,
+		# a thick hide turns edges and clubs; arrows find the eye and the soft places
+		"xp": 900, "money": 260, "res": {"fire": -0.2, "earth": 0.4, "ice": 0.2, "slash": 0.3, "blunt": 0.3, "pierce": -0.8}, "big": true, "r": 2.4, "name": "Hill Giant", "rank": "D",
+		"see": 500.0, "hud_clear": true, "leash": 60.0, "rig": true, "vcol": true, "hunch": 0.45, "vary": 0.0, "tints": [Vector3(1, 1, 1)], "atk_speed": 1.0,
+		"walk_v": 3.6, "run_v": 3.6, "gait_min": 0.25,
+		"slam": {"r": 6.0, "windup": 1.0, "cd": 6.0, "mult": 3.2}, "boulder": {"windup": 1.0, "cd": 5.0, "mult": 2.7, "min": 6.0, "max": 26.0},
+		"roar": "giant_roar", "swing": "giant_slam",
+		"clips": {"idle": "Idle", "walk": "Walk", "run": "Walk", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
 }
 
 var kind := ""
@@ -156,6 +187,40 @@ var ally_tag: Label3D
 var ally_bar_col := Color.WHITE
 var last_by := "player"            # who dealt the last blow: "player", "partner" or "ally" (Beast Taming's XP on death)
 const ALLY_CALM := 3.0             # calm after the alliance ends
+# MX.2: the new species' state (all idle for every other kind)
+const GOBLINS := ["goblin", "goblin_scout", "den_goblin", "goblin_archer"]     # a hobgoblin spurs these on
+const LEAD_DMG := 1.15
+const LEAD_RUN := 1.1
+const GUARD_OPEN := 1.6            # a broken guard stays down this long
+const RAGE_SPEED := 1.25
+const Boulder := preload("res://scripts/boulder.gd")
+var atk_kind := ""                 # "" the plain blow; "heavy", "shot", "slam", "boulder"
+var atk_dur := 0.9
+var atk_strike := 0.405
+var anim_at := -1.0                # a wind-up attack starts its clip this far in, so the blow lands on the strike
+var tell_at := 0.0                 # next red flash of a tell
+var atk_n := 0
+var heavy_blow := false            # set while a block-breaking blow lands (player.gd take_hit)
+var raging := false
+var buff_t := 0.0                  # spurred on by a hobgoblin
+var lead_t := 0.0
+var spotted := false               # has barked at the player this chase
+var open_t := 0.0                  # the shield is knocked aside
+var guard_break := false           # set by the player for an art, a spell or an arrow about to land
+var charge := ""                   # "", "paw", "run"
+var charge_t := 0.0
+var charge_dir := Vector3.ZERO
+var charge_from := Vector3.ZERO
+var charge_cd := 0.0
+var daze_t := 0.0
+var slam_cd := 3.0
+var boulder_cd := 0.0
+var ring: Node3D
+var smash_w := 0.0
+var stomp_w := 0.0
+var guard_w := 0.0                 # weights of the pose overlays (a raised shield, a raised weapon, a drawn bow)
+var raise_w := 0.0
+var aim_w := 0.0
 var dead_t := -1.0
 var yaw := 0.0
 var aggro := false
@@ -254,7 +319,8 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 	model.rotation.y = float(spec.get("turn", 0.0))       # models that face +X (the wolf) turned to face +Z like the rest
 	var vary := 1.0
 	if spec.has("rig"):
-		vary = 1.0 + rng.randf_range(-0.08, 0.08)           # each goblin a little taller or shorter
+		var spread := float(spec.get("vary", 0.08))
+		vary = 1.0 + rng.randf_range(-spread, spread)       # each goblin a little taller or shorter (a boss is always the same)
 		size_var = vary
 		_rig(model)
 	var aabb := _aabb(model)
@@ -354,7 +420,7 @@ func _eyes(scale_s: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in [-1.0, 1.0]:
-		var at: Vector3 = EYE_AT * Vector3(1.0, 1.0, side)
+		var at: Vector3 = spec.get("eye_at", EYE_AT) * Vector3(1.0, 1.0, side)
 		var out: Vector3 = rest.basis.inverse() * (at - rest.origin)
 		for k in 2:
 			var sp := SphereMesh.new()
@@ -487,8 +553,14 @@ func _process(dt: float) -> void:
 	ap.advance(dt)
 	hunch_w = move_toward(hunch_w, 1.0 if alive() else 0.0, dt * 4.0)
 	var k := float(spec.get("hunch", 1.0)) * hunch_w
-	if k <= 0.001:
-		return
+	if k > 0.001:
+		_hunch(k)
+	if spec.has("guard") or spec.has("heavy") or spec.has("arrow"):
+		_overlay(dt)
+	if spec.has("slam"):
+		_giant_pose(dt)
+
+func _hunch(k: float) -> void:
 	for h in hunch_idx:
 		var bi: int = h[0]
 		var par := skel.get_bone_parent(bi)
@@ -497,6 +569,79 @@ func _process(dt: float) -> void:
 		var local := skel.get_bone_global_pose(par).basis.inverse() * fixed
 		skel.set_bone_pose_rotation(bi, local.get_rotation_quaternion())
 	skel.set_bone_pose_position(hips_i, skel.get_bone_pose_position(hips_i) - Vector3(0, leg_drop * k, 0))
+
+# MX.2: poses laid over the clip on the arms (skeleton space: front +Z, left +X), blended in and out
+func _overlay(dt: float) -> void:
+	guard_w = move_toward(guard_w, 1.0 if spec.has("guard") and guarding() else 0.0, dt * 6.0)
+	raise_w = move_toward(raise_w, 1.0 if atk_kind == "heavy" and atk_t >= 0.0 and atk_t < atk_strike - 0.12 else 0.0, dt * 7.0)
+	aim_w = move_toward(aim_w, 1.0 if atk_kind == "shot" and atk_t >= 0.0 else 0.0, dt * 6.0)
+	if guard_w > 0.001:                              # the shield arm across the body, the hand set so the shield faces front
+		_aim_bone("LeftUpperArm", "LeftLowerArm", Vector3(0.45, -0.8, 0.40), guard_w)
+		_aim_bone("LeftLowerArm", "LeftHand", Vector3(-0.35, 0.10, 0.93), guard_w)
+		_set_bone_basis("LeftHand", skel.get_bone_global_rest(skel.find_bone("LeftHand")).basis, guard_w)
+	if raise_w > 0.001:                              # the heavy blow's tell: the weapon arm high over the head
+		_aim_bone("RightUpperArm", "RightLowerArm", Vector3(-0.35, 0.92, -0.20), raise_w)
+		_aim_bone("RightLowerArm", "RightHand", Vector3(0.10, 0.85, -0.52), raise_w)
+	if aim_w > 0.001:                                # the bow held out and upright, the other hand drawn back to the chin
+		_aim_bone("LeftUpperArm", "LeftLowerArm", Vector3(0.30, -0.05, 0.95), aim_w)
+		_aim_bone("LeftLowerArm", "LeftHand", Vector3(-0.15, 0.05, 0.99), aim_w)
+		var rest := skel.get_bone_global_rest(skel.find_bone("LeftHand")).basis
+		_set_bone_basis("LeftHand", Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)) * rest, aim_w)
+		var d := clampf(atk_t / maxf(atk_strike, 0.01), 0.0, 1.0) if atk_t >= 0.0 else 1.0       # the string hand starts at the bow and comes back to the chin
+		_aim_bone("RightUpperArm", "RightLowerArm", Vector3(-0.35, -0.05, 0.93).slerp(Vector3(-0.93, 0.05, -0.35).normalized(), d), aim_w)
+		_aim_bone("RightLowerArm", "RightHand", Vector3(0.50, 0.05, 0.86).normalized().slerp(Vector3(0.82, 0.22, 0.52).normalized(), d), aim_w)
+
+# the giant's blows, posed over the standing clip: both arms high then down onto the ground (the slam, and a boulder hoisted and hurled), a knee
+# up and down (the stomp). His bar and plate rise with his arms, or the club would be behind them
+func _giant_pose(dt: float) -> void:
+	var winding := atk_t >= 0.0 and atk_t < atk_strike - 0.2
+	var landing := atk_t >= 0.0 and not winding and atk_t < atk_strike + 0.45
+	var arms := atk_kind == "slam" or atk_kind == "boulder"
+	raise_w = move_toward(raise_w, 1.0 if winding and arms else 0.0, dt * (4.0 if winding else 9.0))
+	smash_w = move_toward(smash_w, 1.0 if landing and arms else 0.0, dt * (9.0 if landing else 2.5))
+	stomp_w = move_toward(stomp_w, 1.0 if winding and atk_kind == "" else 0.0, dt * (4.0 if winding else 12.0))
+	_bend("Spine", -0.10 * raise_w + 0.50 * smash_w)
+	_bend("Chest", -0.10 * raise_w + 0.45 * smash_w)
+	if smash_w > 0.001:                              # he drops into the blow: knees bend, hips down (the hunch's own bend, so the feet stay down)
+		for e in [["LeftUpperLeg", -1.0], ["RightUpperLeg", -1.0], ["LeftLowerLeg", 2.0], ["RightLowerLeg", 2.0], ["LeftFoot", -1.0], ["RightFoot", -1.0]]:
+			_bend(e[0], 0.55 * float(e[1]) * smash_w)
+		var thigh := skel.get_bone_rest(skel.find_bone("LeftLowerLeg")).origin.length() + skel.get_bone_rest(skel.find_bone("LeftFoot")).origin.length()
+		skel.set_bone_pose_position(hips_i, skel.get_bone_pose_position(hips_i) - Vector3(0.0, thigh * (1.0 - cos(0.55)) * smash_w, 0.0))
+	if raise_w > 0.001:
+		for s in [["Right", -1.0], ["Left", 1.0]]:
+			_aim_bone(s[0] + "UpperArm", s[0] + "LowerArm", Vector3(0.42 * s[1], 0.90, 0.10), raise_w)
+			_aim_bone(s[0] + "LowerArm", s[0] + "Hand", Vector3(-0.45 * s[1], 0.80, -0.40), raise_w)
+	if smash_w > 0.001:
+		for s in [["Right", -1.0], ["Left", 1.0]]:
+			_aim_bone(s[0] + "UpperArm", s[0] + "LowerArm", Vector3(0.25 * s[1], -0.72, 0.65), smash_w)
+			_aim_bone(s[0] + "LowerArm", s[0] + "Hand", Vector3(-0.22 * s[1], -0.88, 0.42), smash_w)
+	if stomp_w > 0.001:
+		_aim_bone("RightUpperLeg", "RightLowerLeg", Vector3(-0.20, -0.20, 0.96), stomp_w)
+		_aim_bone("RightLowerLeg", "RightFoot", Vector3(0.0, -1.0, -0.05), stomp_w)
+
+func _bend(bone: String, angle: float) -> void:
+	if absf(angle) < 0.001:
+		return
+	var bi := skel.find_bone(bone)
+	_set_local(bi, Basis(Vector3.RIGHT, angle) * skel.get_bone_global_pose(bi).basis)
+
+# turn `bone` so that it points (towards `child`) along `dir`
+func _aim_bone(bone: String, child: String, dir: Vector3, w: float) -> void:
+	var bi := skel.find_bone(bone)
+	var g := skel.get_bone_global_pose(bi)
+	var cur := (skel.get_bone_global_pose(skel.find_bone(child)).origin - g.origin).normalized()
+	var q := Quaternion().slerp(Quaternion(cur, dir.normalized()), w)
+	_set_local(bi, Basis(q) * g.basis)
+
+func _set_bone_basis(bone: String, to: Basis, w: float) -> void:
+	var bi := skel.find_bone(bone)
+	var g := skel.get_bone_global_pose(bi).basis.orthonormalized()
+	_set_local(bi, Basis(g.get_rotation_quaternion().slerp(to.orthonormalized().get_rotation_quaternion(), w)))
+
+func _set_local(bi: int, global_basis_to: Basis) -> void:
+	var par := skel.get_bone_parent(bi)
+	var local := skel.get_bone_global_pose(par).basis.inverse() * global_basis_to
+	skel.set_bone_pose_rotation(bi, local.get_rotation_quaternion())
 
 # a slime: a translucent, wobbling jelly dome (shaders/jelly.gdshader) with a couple of bubbles inside; no face, no horns
 const JELLY := preload("res://shaders/jelly.gdshader")
@@ -562,6 +707,9 @@ func _toon(n: Node) -> void:
 			m.visibility_range_end_margin = 5.0
 			continue
 		for s in m.mesh.get_surface_count():
+			if str(m.name).ends_with("Trim"):               # the boar's snout, tusks and bristles keep their painted colours
+				m.set_surface_override_material(s, Toon.mat(Color.WHITE, false, {"use_vcol": true, "width": 1.2, "rim": 0.3}))
+				continue
 			if spec.has("vcol"):                       # colours painted in the vertices; a few shared materials differing in skin shade
 				m.set_surface_override_material(s, Toon.mat(Color.WHITE, false, {"use_vcol": true, "vcol_tint": skin_tint, "width": 1.6, "rim": 0.4}))
 				continue
@@ -589,7 +737,7 @@ func _toon(n: Node) -> void:
 				mat.set_shader_parameter("use_tex", true)
 				mat.set_shader_parameter("albedo_tex", tex)
 			m.set_surface_override_material(s, mat)
-		m.visibility_range_end = 80.0 + spec.h * 15.0         # not drawn when far away (bosses stay visible longer)
+		m.visibility_range_end = float(spec.get("see", 80.0 + spec.h * 15.0))   # not drawn when far away (bosses stay visible longer)
 		m.visibility_range_end_margin = 5.0
 
 func _make_bar() -> void:
@@ -670,9 +818,27 @@ var melee_hit := false               # set by the player for the blow about to l
 func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.5, lift := 0.0) -> void:
 	var melee := melee_hit
 	melee_hit = false
+	var breaks := guard_break
+	guard_break = false
 	if not alive():
 		return
+	var shielded := false
+	if spec.has("guard") and guarding():
+		var to_from := from - global_position
+		to_from.y = 0.0
+		if not breaks and Vector3(sin(yaw), 0.0, cos(yaw)).dot(to_from.normalized()) > 0.0:
+			shielded = true
+			dmg = maxf(1.0, round(dmg * float(spec.guard)))
+			_voice("hob_clang", -8.0)
+			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.5), "GUARD", Color(0.75, 0.82, 0.95), 0.9)
+		else:                                              # an art, a spell, an arrow or a blow from behind knocks the shield aside
+			open_t = GUARD_OPEN
+			FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.5), "OPEN!", Color(1.0, 0.75, 0.3), 1.1)
 	stats.hp -= dmg
+	if spec.has("rage") and not raging and stats.hp > 0.0 and stats.hp <= stats.max_hp() * float(spec.rage):
+		raging = true
+		FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.7), "ENRAGED!", Color(1.0, 0.35, 0.2), 1.4)
+		_voice("orc_roar", 0.0)
 	if spec.has("summons") and not summoned and stats.hp > 0.0 and stats.hp <= stats.max_hp() * 0.5:
 		summoned = true
 		_summon.call_deferred()                            # not while the blow that called them is being dealt
@@ -703,7 +869,11 @@ func take_hit(dmg: float, crit: bool, from: Vector3, type := "slash", push := 3.
 		velocity += away.normalized() * push * (0.2 if heavy else 1.4) + Vector3.UP * (lift + 2.0 if not heavy else 0.0)   # sent flying
 		_down()
 		return
-	if not heavy:
+	if shielded:                                           # the shield takes it: no flinch, a little push
+		velocity += away.normalized() * push * 0.2
+	elif charge == "run":                                  # a charging boar is not stopped by a blow
+		pass
+	elif not heavy:
 		stagger = (0.35 + push * 0.04 + lift * 0.08) * (MELEE_STAGGER if melee else 1.0)
 		atk_t = -1.0
 		velocity += away.normalized() * push
@@ -907,6 +1077,8 @@ func _name_plate() -> void:
 	name_lbl.modulate = Color(1.0, 0.82, 0.62)
 	name_lbl.render_priority = 15
 	name_lbl.position = Vector3(0.0, float(spec.h) + 0.62, 0.0)
+	if spec.get("hud_clear", false):
+		name_lbl.offset = Vector2(0.0, 50.0)            # seen from afar the 0.27 m to the bar shrinks to nothing: keep the name above it
 	name_lbl.visibility_range_end = 60.0               # not through the hills from across the map (it is drawn on top of everything)
 	name_lbl.add_to_group("plate")                     # popups keep off it (hud.gd world_obstacles)
 	add_child(name_lbl)
@@ -918,6 +1090,13 @@ func _die() -> void:
 	stats.hp = 0.0
 	collision_layer = 0
 	collision_mask = 1
+	_end_attack()
+	charge = ""
+	daze_t = 0.0
+	if spec.has("leads"):                                  # without him the goblins lose heart at once
+		for m in get_tree().get_nodes_in_group("monsters"):
+			if m != self and m.buff_t > 0.0:
+				m.buff_t = 0.0
 	bar.visible = false
 	if name_lbl != null:                                  # a named monster's plate goes with it
 		name_lbl.visible = false
@@ -1013,6 +1192,18 @@ func _physics_process(dt: float) -> void:
 	blind_t -= dt
 	soothed_t -= dt
 	bar_t -= dt
+	buff_t -= dt
+	open_t -= dt
+	charge_cd -= dt
+	slam_cd -= dt
+	boulder_cd -= dt
+	if atk_t < 0.0 and atk_kind != "":                        # cut short by a blow, a parry or a calm
+		_end_attack()
+	if spec.has("leads") and not tamed and ally_t <= 0.0:
+		lead_t -= dt
+		if lead_t <= 0.0:
+			lead_t = 0.4
+			_lead()
 	if ally_t > 0.0:
 		_temp_ally_step(dt)
 		return
@@ -1043,24 +1234,33 @@ func _physics_process(dt: float) -> void:
 		sight *= tgt.notice_mult()                         # Sneak
 	if state != "chase" and player_ok and blind_t <= 0.0 and soothed_t <= 0.0 and dist < sight:
 		state = "chase"
+	if state != "chase":
+		spotted = false
+		if charge != "":
+			charge = ""
+	elif not spotted:
+		spotted = true
+		_voice(str(spec.get("roar", "")))
+	if daze_t > 0.0 or charge != "":
+		if _charge_step(dt, tgt, to_p, player_ok):
+			return
 	if state == "chase":
-		if not player_ok or dist > spec.sight * 2.0 or global_position.distance_to(home) > 40.0 or (spec.get("no_town", false) and World.in_town(global_position.x, global_position.z, -6.0)):
+		if not player_ok or dist > spec.sight * 2.0 or global_position.distance_to(home) > float(spec.get("leash", 40.0)) or (spec.get("no_town", false) and World.in_town(global_position.x, global_position.z, -6.0)):
 			state = "return"                                  # (bandits never come within the wall)
 			aggro = false
+			raging = false
+			atk_n = 0
 		elif atk_t >= 0.0:
 			pass
+		elif spec.has("charge") and charge_cd <= 0.0 and stagger <= 0.0 and dist >= float(spec.charge.min) and dist <= float(spec.charge.max) and _sees(tgt):
+			_start_paw(tgt)
+		elif (spec.has("slam") and atk_cd <= 0.0 and stagger <= 0.0 and _giant_attack(tgt, dist)):
+			pass
 		elif dist <= spec.range and atk_cd <= 0.0 and stagger <= 0.0:
-			atk_t = 0.0
-			atk_hit = false
-			atk_cd = 1.4 + rng.randf() * 0.8
-			if clips.has("attack"):
-				_anim("attack", float(spec.get("atk_speed", 1.0)), true)
-			else:
-				_bite()
-			if tgt == player:                                    # the tell: block or dodge now (not when it is after the partner)
-				FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.35), "!", Color(1.0, 0.3, 0.2), 1.4)
-			if spec.get("lunge", false):
-				lunge = 0.25
+			_start_attack(tgt, "heavy" if spec.has("heavy") and atk_n % int(spec.heavy.every) == int(spec.heavy.every) - 1 else ("shot" if spec.has("arrow") else ""))
+		elif spec.has("keep") and dist < float(spec.keep):
+			want = -to_p.normalized()                        # an archer backs off
+			speed = spec.run * 0.8
 		elif dist > spec.range * 0.8:
 			want = to_p.normalized()
 			speed = spec.run
@@ -1084,7 +1284,7 @@ func _physics_process(dt: float) -> void:
 			target = _wander_point()
 		else:
 			want = tw.normalized()
-	# attacking: wind-up, strike at 45%, recover
+	# attacking: wind-up, strike, recover
 	if atk_t >= 0.0:
 		atk_t += dt
 		if to_p.length() > 0.1:
@@ -1093,25 +1293,318 @@ func _physics_process(dt: float) -> void:
 			lunge -= dt
 			want = to_p.normalized() * 2.2
 			speed = spec.run
-		var dur := 0.9 if not spec.get("big", false) else 1.4
-		if not atk_hit and atk_t > dur * 0.45:
+		if atk_kind != "" or spec.has("slam"):
+			_windup_step()
+		if not atk_hit and atk_t > atk_strike:
 			atk_hit = true
+			_strike(tgt, dist, player_ok)
+		if atk_t > atk_dur:
+			atk_t = -1.0
+			_end_attack()
+	_locomote(dt, want, speed)
+
+# a wild monster begins a blow: its length, when it lands and what it looks like
+func _start_attack(tgt: Node3D, how: String) -> void:
+	atk_kind = how
+	atk_t = 0.0
+	atk_hit = false
+	atk_cd = 1.4 + rng.randf() * 0.8
+	atk_n += 1
+	var big: bool = spec.get("big", false)
+	atk_dur = 0.9 if not big else 1.4
+	atk_strike = atk_dur * 0.45
+	anim_at = -1.0
+	tell_at = 0.0
+	var speed_k := RAGE_SPEED if raging else 1.0
+	match how:
+		"heavy":
+			atk_strike = float(spec.heavy.windup)
+			atk_dur = atk_strike + 0.55
+			anim_at = maxf(atk_strike - 0.40 / float(spec.atk_speed), 0.0)
+			_voice(str(spec.swing), 0.0)
+		"shot":
+			atk_strike = 0.75
+			atk_dur = 1.1
+			atk_cd = 2.0 + rng.randf() * 0.7
+		"slam":
+			atk_strike = float(spec.slam.windup)
+			atk_dur = atk_strike + 0.9
+			slam_cd = float(spec.slam.cd)
+			_voice(str(spec.roar), -2.0)
+			_ground_ring(float(spec.slam.r))
+		"boulder":
+			atk_strike = float(spec.boulder.windup)
+			atk_dur = atk_strike + 0.7
+			boulder_cd = float(spec.boulder.cd)
+			_voice(str(spec.roar), -4.0)
+	if spec.has("slam") and how == "":                     # the stomp at its feet
+		atk_strike = 0.65
+		atk_dur = 1.2
+	atk_dur /= speed_k
+	atk_strike /= speed_k
+	atk_cd /= speed_k
+	if how == "heavy":
+		_anim("idle")
+		anim_at /= speed_k
+	elif spec.has("slam"):
+		_anim("idle")                                       # his blows are posed (_giant_pose)
+	elif clips.has("attack"):
+		_anim("attack", float(spec.get("atk_speed", 1.0)) * speed_k, true)
+	else:
+		_bite()
+	if tgt == player:                                      # the tell: block or dodge now (not when it is after the partner)
+		var strong := how == "heavy" or how == "slam" or how == "boulder"
+		var at := global_position + Vector3.UP * ((3.0 if spec.has("slam") else float(spec.h)) + 0.35)
+		var cam := get_viewport().get_camera_3d()
+		if spec.has("slam") and cam != null:                  # a giant's mark floats beside him, not on his belly
+			at += cam.global_basis.x * (radius + 1.0)
+		FX.popup(get_parent(), at, "!!" if strong else "!", Color(1.0, 0.3, 0.2), 1.8 if strong else 1.4)
+	if spec.get("lunge", false):
+		lunge = 0.25
+
+# the wind-up of a heavy blow, a slam or a boulder: red pulses and the delayed clip
+func _windup_step() -> void:
+	if (atk_kind == "heavy" or atk_kind == "slam" or atk_kind == "boulder") and not atk_hit and atk_t >= tell_at:
+		tell_at = atk_t + 0.24
+		_flash(Color(1.0, 0.12, 0.08), 0.75)
+	if anim_at >= 0.0 and atk_t >= anim_at:
+		anim_at = -1.0
+		_anim("attack", float(spec.atk_speed) * (RAGE_SPEED if raging else 1.0), true)
+
+# the tells go when an attack ends or is cut short
+func _end_attack() -> void:
+	atk_kind = ""
+	anim_at = -1.0
+	heavy_blow = false
+	if ring != null and is_instance_valid(ring):
+		ring.queue_free()
+	ring = null
+
+# the damage multiplier of the blow in hand
+func _power() -> float:
+	var k := float(spec.mult)
+	match atk_kind:
+		"heavy":
+			k *= float(spec.heavy.mult)
+		"slam":
+			k = float(spec.slam.mult)
+		"boulder":
+			k = float(spec.boulder.mult)
+	return k * (LEAD_DMG if buff_t > 0.0 else 1.0)
+
+# the blow lands (or the shot, slam or boulder goes)
+func _strike(tgt: Node3D, dist: float, player_ok: bool) -> void:
+	match atk_kind:
+		"slam":
+			_slam()
+		"boulder":
+			if player_ok:
+				_throw(tgt)
+		_:
 			if spec.has("bolt"):
 				if player_ok:
 					_bolt(tgt)
 			elif player_ok and dist < spec.range * 1.3:
-				var r: Array = Stats.roll(stats, tgt.stats, spec.mult, "blunt")
-				if tgt == player:
-					if cheap:
-						_cheap_shot(r)
-					else:
-						player.take_hit(r[0], r[1], global_position, self)
-				else:                                          # the partner: a monster's hit, and it fights back
-					tgt.take_hit(r[0], r[1], global_position, "blunt", 3.5)
-					tgt.on_attacked(self)
-		if atk_t > dur:
-			atk_t = -1.0
-	_locomote(dt, want, speed)
+				heavy_blow = atk_kind == "heavy"
+				_hit_foe(tgt, _power())
+				heavy_blow = false
+			if spec.has("slam"):                               # a stomp: the ground shakes
+				FX.burst(get_parent(), global_position + Vector3(sin(yaw), 0.1, cos(yaw)) * radius, Color(0.6, 0.5, 0.35), 24, 5.0)
+				_voice(str(spec.swing), -8.0)
+
+# a monster's blow against the player or the partner
+func _hit_foe(tgt: Node3D, mult: float) -> void:
+	var r: Array = Stats.roll(stats, tgt.stats, mult, "blunt")
+	if tgt == player:
+		if cheap:
+			_cheap_shot(r)
+		else:
+			player.take_hit(r[0], r[1], global_position, self)
+	else:                                          # the partner: a monster's hit, and it fights back
+		tgt.take_hit(r[0], r[1], global_position, "blunt", 3.5)
+		tgt.on_attacked(self)
+
+# whether the shield is up: in a fight, not swinging, not staggered and not knocked aside (the hobgoblin only)
+func guarding() -> bool:
+	return alive() and not tamed and ally_t <= 0.0 and state == "chase" and atk_t < 0.0 and stagger <= 0.0 and open_t <= 0.0
+
+# the hobgoblin's goblins: those near him hit harder and run faster (refreshed several times a second, so it lapses when he goes)
+func _lead() -> void:
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if m != self and GOBLINS.has(m.kind) and m.alive() and m.global_position.distance_to(global_position) <= float(spec.leads):
+			m.buff_t = 0.8
+
+# a sound that fades with distance (the player's sound node); nothing beyond 55 m
+func _voice(name: String, db := -4.0) -> void:
+	if name == "" or player == null or not is_instance_valid(player) or not player.has_method("_snd"):
+		return
+	var d := global_position.distance_to(player.global_position)
+	if d > 55.0:
+		return
+	player._snd(name, db - maxf(d - 5.0, 0.0) * 0.45, randf_range(0.94, 1.06))
+
+# ---------- the boar's charge ----------
+
+# nothing solid between it and the foe
+func _sees(tgt: Node3D) -> bool:
+	if not is_on_floor():
+		return false
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.6, tgt.global_position + Vector3.UP * 0.6, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+func _start_paw(tgt: Node3D) -> void:
+	charge = "paw"
+	charge_t = 0.0
+	tell_at = 0.0
+	_voice(str(spec.swing), 0.0)
+	if tgt == player:
+		FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.45), "!!", Color(1.0, 0.3, 0.2), 1.6)
+
+# stand-and-paw, the straight run, or the daze after a miss; true when this step is all done here
+func _charge_step(dt: float, tgt: Node3D, to_p: Vector3, player_ok: bool) -> bool:
+	var want := Vector3.ZERO
+	var speed := 0.0
+	if daze_t > 0.0:
+		daze_t -= dt
+		velocity.x *= exp(-dt * 8.0)
+		velocity.z *= exp(-dt * 8.0)
+		if daze_t <= 0.0:
+			pivot.rotation.z = 0.0
+		else:
+			pivot.rotation.z = sin(daze_t * 14.0) * 0.09       # reeling
+		_locomote(dt, want, speed)
+		return true
+	if charge == "paw":
+		if stagger > 0.0:                                     # a blow while it paws breaks the charge off
+			charge = ""
+			charge_cd = 2.0
+			pivot.position.z = 0.0
+			return false
+		charge_t += dt
+		yaw = lerp_angle(yaw, atan2(to_p.x, to_p.z), 1.0 - exp(-dt * 10.0))
+		pivot.position.z = -0.14 * absf(sin(charge_t * 10.0))   # stamping back
+		if charge_t >= tell_at:
+			tell_at = charge_t + 0.2
+			_flash(Color(1.0, 0.25, 0.1), 0.6)
+			FX.burst(get_parent(), global_position + Vector3(-sin(yaw) * 0.5, 0.15, -cos(yaw) * 0.5), Color(0.62, 0.5, 0.34), 8, 2.5)
+		if charge_t >= float(spec.charge.paw):
+			pivot.position.z = 0.0
+			charge = "run"
+			charge_t = 0.0
+			charge_from = global_position
+			charge_dir = to_p.normalized() if to_p.length() > 0.1 else Vector3(sin(yaw), 0.0, cos(yaw))
+			yaw = atan2(charge_dir.x, charge_dir.z)
+		_locomote(dt, want, speed)
+		return true
+	# running: straight on, no steering
+	charge_t += dt
+	speed = float(spec.charge.speed)
+	velocity.x = charge_dir.x * speed
+	velocity.z = charge_dir.z * speed
+	stagger = 0.0
+	if _foe_in_path(tgt, player_ok):
+		_end_charge(false)
+	elif Vector2(global_position.x - charge_from.x, global_position.z - charge_from.z).length() >= float(spec.charge.len) or _edge_ahead():
+		_end_charge(true)
+	_locomote(dt, charge_dir if charge == "run" else Vector3.ZERO, speed)
+	if charge == "run":
+		for i in get_slide_collision_count():
+			var c := get_slide_collision(i)
+			var other = c.get_collider()
+			if other != player and other is Node and not (other as Node).is_in_group("allies") and c.get_normal().dot(charge_dir) < -0.6:
+				_end_charge(true)                               # into a wall, a tree or another beast
+				break
+	return true
+
+# the player or the partner run over
+func _foe_in_path(tgt: Node3D, player_ok: bool) -> bool:
+	var hit := false
+	var list: Array = [player]
+	var pt = player.get("partner") if player else null
+	if pt != null and is_instance_valid(pt):
+		list.append(pt)
+	for e in list:
+		var n: Node3D = e
+		if n == null or not n.is_alive():
+			continue
+		var d := n.global_position - global_position
+		if Vector2(d.x, d.z).length() < radius + 0.55 and absf(d.y) < 1.6:
+			var was: float = n.stats.hp
+			_hit_foe(n, float(spec.charge.mult) * float(spec.mult))
+			if n == player and player.stats.hp < was and not player.blocking:
+				player.knock(charge_dir, 9.0, 0.6)
+			hit = true
+	return hit
+
+# a drop, a cliff edge or water just ahead: stop short of it
+func _edge_ahead() -> bool:
+	var at := global_position + charge_dir * (radius + 0.9)
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.4, at + Vector3.DOWN * 1.6, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or (hit.position as Vector3).y < World.SEA_Y + 0.05
+
+func _end_charge(missed: bool) -> void:
+	charge = ""
+	charge_cd = float(spec.charge.cd)
+	atk_cd = 1.2
+	velocity.x *= 0.2
+	velocity.z *= 0.2
+	if missed:
+		daze_t = float(spec.charge.daze)
+		FX.popup(get_parent(), global_position + Vector3.UP * (spec.h + 0.5), "Dazed!", Color(1.0, 0.85, 0.4), 1.2)
+
+# ---------- the Hill Giant ----------
+
+# the slam when something is in its ring, a boulder from below half health; false to fall through to the stomp or the walk
+func _giant_attack(tgt: Node3D, dist: float) -> bool:
+	if slam_cd <= 0.0 and dist <= float(spec.slam.r):
+		_start_attack(tgt, "slam")
+		return true
+	var b: Dictionary = spec.boulder
+	if boulder_cd <= 0.0 and stats.hp < stats.max_hp() * 0.5 and dist >= float(b.min) and dist <= float(b.max):
+		_start_attack(tgt, "boulder")
+		return true
+	return false
+
+# the ring on the ground where the slam will land, draped over the terrain
+func _ground_ring(r: float) -> void:
+	ring = Boulder.ground_ring(global_position, r)
+	get_parent().add_child(ring)
+
+func _slam() -> void:
+	var r: float = float(spec.slam.r)
+	_voice(str(spec.swing), 4.0)
+	FX.ring(get_parent(), global_position, Color(0.85, 0.65, 0.4), r * 2.0, 0.45)
+	for i in 12:
+		var a := TAU * i / 12.0
+		FX.burst(get_parent(), global_position + Vector3(cos(a) * r * 0.8, 0.3, sin(a) * r * 0.8), Color(0.62, 0.52, 0.36), 7, 4.0)
+	var list: Array = [player]
+	var pt = player.get("partner") if player else null
+	if pt != null and is_instance_valid(pt):
+		list.append(pt)
+	for e in list:
+		var n: Node3D = e
+		if n == null or not n.is_alive():
+			continue
+		var d := n.global_position - global_position
+		if Vector2(d.x, d.z).length() > r or absf(d.y) > 4.0:
+			continue
+		var was: float = n.stats.hp
+		_hit_foe(n, _power())
+		if n == player and player.stats.hp < was:
+			var away := Vector3(d.x, 0.0, d.z).normalized()
+			player.knock(away, 8.0, 1.2)
+	if player and player.has_method("_snd") and player.global_position.distance_to(global_position) < 20.0:
+		player.shake = maxf(player.shake, 0.8)
+
+# a boulder lobbed at where the foe stands now
+func _throw(tgt: Node3D) -> void:
+	var b: Node3D = Boulder.new()
+	b.caster = self
+	b.player = player
+	b.mult = _power()
+	get_parent().add_child(b)
+	b.launch(global_position + Vector3.UP * float(spec.h) * 0.85, tgt.global_position)
 
 # a spell thrown at the foe (the grimoire): a real projectile, so it can be dodged, blocked or parried
 func _bolt(tgt: Node3D) -> void:
@@ -1120,10 +1613,14 @@ func _bolt(tgt: Node3D) -> void:
 	p.foe = tgt
 	p.kind = "arcane"
 	p.speed = float(spec.bolt)
-	p.mult = float(spec.mult)
+	p.mult = float(spec.mult) * (LEAD_DMG if buff_t > 0.0 else 1.0)
 	p.life = 2.0
+	if spec.has("arrow"):
+		p.kind = "arrow"
+		p.dtype = "pierce"
+		_voice(str(spec.swing), -4.0)
 	get_parent().add_child(p)
-	var from := global_position + Vector3.UP * 0.45
+	var from := global_position + Vector3.UP * (0.75 if spec.has("arrow") else 0.45)
 	p.launch(from, (tgt.global_position + Vector3.UP * 1.0 - from).normalized())
 
 # down to about 40% of max HP, never below 1 (already lower: an ordinary blow); it stays armed until a blow really hurts
@@ -1147,7 +1644,7 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 	var grip := 8.0 if stagger <= 0.0 else 2.5                # staggered: the knockback slides them further
 	if not is_on_floor() and not spec.has("fly"):
 		grip = 0.5                                             # launched: carried by the blow
-	var h := Vector3(velocity.x, 0, velocity.z).lerp(want * speed * (slow_mult if slow_t > 0.0 else 1.0), 1.0 - exp(-dt * grip))
+	var h := Vector3(velocity.x, 0, velocity.z).lerp(want * speed * (slow_mult if slow_t > 0.0 else 1.0) * (LEAD_RUN if buff_t > 0.0 else 1.0), 1.0 - exp(-dt * grip))
 	velocity.x = h.x
 	velocity.z = h.z
 	if spec.has("fly"):
@@ -1182,7 +1679,7 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 		if spec.has("walk_v") and hs > 0.3:                # a measured clip: the rate follows the real ground speed so the feet do not skate
 			gait_run = hs > float(spec.get("gait_dn", spec.walk * 1.2) if gait_run else spec.get("gait_up", spec.walk * 1.4))
 			var cv: float = float(spec.run_v) if gait_run else float(spec.walk_v)
-			_anim("run" if gait_run else "walk", clampf(hs / cv, 0.6, float(spec.get("gait_max", 1.8))))
+			_anim("run" if gait_run else "walk", clampf(hs / cv, float(spec.get("gait_min", 0.6)), float(spec.get("gait_max", 1.8))))
 		elif hs > spec.walk * 1.4:
 			_anim("run", hs / spec.run * 1.2)
 		elif hs > 0.3:
@@ -1195,6 +1692,10 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 		name_lbl.visible = player == null or player.lock_target != self
 	if tamed:                                            # the HUD frame has its HP: the bar only in a fight or just after a hurt or a heal
 		showbar = not leaving and not fainted and (bar_t > 0.0 or (Tamer.valid(foe) and foe.alive()))
+	if spec.get("hud_clear", false):                      # back to its place over the head (raised with the arms) before it is fitted to the screen
+		bar.position = Vector3(0.0, float(spec.h) + 0.35 + 4.6 * raise_w, 0.0)
+		if name_lbl != null:
+			name_lbl.position = Vector3(0.0, float(spec.h) + 0.62 + 4.6 * raise_w, 0.0)
 	bar.visible = showbar and (vcam == null or Screen.depth(vcam, bar.global_position) > 0.5)   # not behind or at the camera
 	var bk := _bar_scale(vcam)
 	if tamed:
@@ -1229,6 +1730,15 @@ func _bar_scale(vcam: Camera3D) -> float:
 func _keep_off_player(vcam: Camera3D) -> void:
 	if vcam == null or player == null or not (bar.visible or (name_lbl != null and name_lbl.visible)):
 		return
+	if spec.get("hud_clear", false):                      # a giant's plate is high up: it stays on the screen and off the HUD
+		var hud := get_tree().get_first_node_in_group("hud")
+		if hud != null:
+			var panels: Array = hud.ui_rects().values()
+			_fit_plate(vcam, panels)
+			if bar.visible and not Screen.clear(bar_rect(vcam), panels):
+				bar.visible = false
+			if name_lbl != null and name_lbl.visible and not Screen.clear(Screen.label_rect(vcam, name_lbl), panels):
+				name_lbl.visible = false
 	var body := Screen.body_rect(vcam, player)
 	if not body.has_area():
 		return
@@ -1236,6 +1746,51 @@ func _keep_off_player(vcam: Camera3D) -> void:
 		bar.visible = false
 	if name_lbl != null and name_lbl.visible and not tamed and Screen.label_rect(vcam, name_lbl).intersects(body):
 		name_lbl.visible = false
+
+# a giant's head can be far above the view: the bar and name move as one, down from the top edge and out from under
+# the HUD, at the same depth so they keep their size. Not for a giant who is off to a side or behind.
+func _fit_plate(vcam: Camera3D, panels: Array) -> void:
+	var named := name_lbl != null and name_lbl.visible
+	var mid := global_position + Vector3.UP * float(spec.h) * 0.5
+	if Screen.depth(vcam, mid) < 0.5:
+		return
+	var vs := vcam.get_viewport().get_visible_rect().size
+	var x := vcam.unproject_position(mid).x
+	if x < 0.0 or x > vs.x:
+		return
+	var box := bar_rect(vcam) if bar.visible else Rect2()
+	if named:
+		var lr := Screen.label_rect(vcam, name_lbl)
+		box = box.merge(lr) if box.has_area() else lr
+	if not box.has_area():
+		return
+	var margin := 8.0 * Screen.ui_scale(vs)
+	var to := box
+	to.position.x = clampf(to.position.x, margin, maxf(vs.x - margin - to.size.x, margin))
+	to.position.y = maxf(to.position.y, margin)
+	for i in 4:                                           # the shortest way out of each panel: below it, or to a side
+		for r in panels:
+			var pr: Rect2 = r
+			if not pr.has_area() or not to.intersects(pr):
+				continue
+			var best := Vector2(0.0, pr.end.y + margin - to.position.y)
+			var left := pr.position.x - margin - to.end.x
+			var right := pr.end.x + margin - to.position.x
+			if to.position.x + left >= margin and absf(left) < best.length():
+				best = Vector2(left, 0.0)
+			if to.end.x + right <= vs.x - margin and absf(right) < best.length():
+				best = Vector2(right, 0.0)
+			to.position += best
+	var shift := to.position - box.position
+	if shift.length() < 0.5:
+		return
+	var parts: Array = [bar] if bar.visible else []
+	if named:
+		parts.append(name_lbl)
+	for n: Node3D in parts:
+		var d := Screen.depth(vcam, n.global_position)
+		if d > 0.5:
+			n.global_position = vcam.project_position(vcam.unproject_position(n.global_position) + shift, d)
 
 # the bar's box on screen
 func bar_rect(vcam: Camera3D) -> Rect2:
@@ -1345,7 +1900,7 @@ func _temp_ally_step(dt: float) -> void:
 		pass
 	elif fw:
 		state = "chase"
-		var reach: float = float(spec.range) + float(ally_foe.radius)
+		var reach: float = float(spec.get("melee", spec.range)) + float(ally_foe.radius)
 		if df <= reach and atk_cd <= 0.0 and stagger <= 0.0:
 			atk_t = 0.0
 			atk_hit = false
@@ -1378,7 +1933,7 @@ func _temp_ally_step(dt: float) -> void:
 		var dur := 0.9 if not spec.get("big", false) else 1.4
 		if not atk_hit and atk_t > dur * 0.45:
 			atk_hit = true
-			if fw and df < (float(spec.range) + float(ally_foe.radius)) * 1.3:
+			if fw and df < (float(spec.get("melee", spec.range)) + float(ally_foe.radius)) * 1.3:
 				var r: Array = Stats.roll(stats, ally_foe.stats, float(spec.mult), "blunt")
 				var f: Node3D = ally_foe
 				f.last_by = "ally"
@@ -1737,7 +2292,7 @@ func _ally_step(dt: float) -> void:
 		pass
 	elif fw:
 		state = "chase"
-		var reach: float = float(spec.range) + float(foe.radius)
+		var reach: float = float(spec.get("melee", spec.range)) + float(foe.radius)
 		if df <= reach and atk_cd <= 0.0 and stagger <= 0.0:
 			atk_t = 0.0
 			atk_hit = false
@@ -1786,7 +2341,7 @@ func _ally_step(dt: float) -> void:
 		var dur := 0.9 if not spec.get("big", false) else 1.4
 		if not atk_hit and atk_t > dur * 0.45:
 			atk_hit = true
-			if fw and df < (float(spec.range) + float(foe.radius)) * 1.3:
+			if fw and df < (float(spec.get("melee", spec.range)) + float(foe.radius)) * 1.3:
 				_ally_strike()
 		if atk_t > dur:
 			atk_t = -1.0

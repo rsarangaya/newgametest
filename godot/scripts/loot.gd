@@ -29,6 +29,12 @@ const TABLES := {
 	"goblin_scout": [["goblin_ear", 0.80, 1, 1], ["rusty_blade", 0.35, 1, 1], ["club_scrap", 0.40, 1, 1], ["jerky", 0.20, 1, 1], ["stone", 0.22, 1, 1], ["potion_hp", 0.12, 1, 1], ["potion_mp", 0.06, 1, 1]],
 	"den_goblin": [["goblin_ear", 0.85, 1, 1], ["rusty_blade", 0.35, 1, 1], ["club_scrap", 0.40, 1, 1], ["jerky", 0.20, 1, 1], ["stone", 0.25, 1, 1], ["potion_hp", 0.14, 1, 1], ["potion_mp", 0.07, 1, 1]],
 	"goblin_chief": [["goblin_ear", 1.0, 2, 3], ["rusty_blade", 0.6, 1, 1], ["stone", 1.0, 1, 2], ["potion_hp", 0.8, 1, 2], ["potion_mp", 0.4, 1, 1], ["jerky", 0.5, 1, 2]],
+	# MX.2: the new species
+	"boar": [["boar_hide", 0.75, 1, 1], ["boar_tusk", 0.40, 1, 2], ["jerky", 0.35, 1, 2], ["stone", 0.15, 1, 1]],
+	"hobgoblin": [["hob_badge", 0.70, 1, 1], ["goblin_ear", 0.40, 1, 1], ["rusty_blade", 0.35, 1, 1], ["stone", 0.35, 1, 1], ["potion_hp", 0.20, 1, 1], ["potion_mp", 0.10, 1, 1]],
+	"goblin_archer": [["goblin_ear", 0.80, 1, 1], ["jerky", 0.15, 1, 1], ["stone", 0.20, 1, 1], ["potion_hp", 0.10, 1, 1]],
+	"orc": [["orc_tusk", 0.70, 1, 2], ["orc_hide", 0.45, 1, 1], ["stone", 0.45, 1, 1], ["potion_hp", 0.30, 1, 1], ["potion_mp", 0.15, 1, 1], ["jerky", 0.30, 1, 2]],
+	"hill_giant": [["giant_horn", 1.0, 2, 3], ["giant_eye", 0.6, 1, 1], ["stone", 1.0, 2, 3], ["potion_hp", 1.0, 2, 3], ["potion_mp", 0.6, 1, 2]],
 	"skeleton": [["old_bone", 0.85, 1, 3], ["skull_shard", 0.25, 1, 1], ["stone", 0.20, 1, 1], ["potion_mp", 0.08, 1, 1]],
 	"bat": [["bat_wing", 0.80, 1, 2], ["stone", 0.08, 1, 1]],
 	"yeti": [["yeti_fur", 1.0, 2, 3], ["frost_core", 0.5, 1, 1], ["stone", 1.0, 1, 2], ["potion_hp", 0.6, 1, 2], ["potion_mp", 0.4, 1, 1]],
@@ -58,6 +64,11 @@ const GEAR := {
 	"den_goblin": [0.16, ["weapon"]],
 	"goblin_chief": [0.65, ["weapon"]],
 	"skeleton": [0.06, ["heavy", "medium", "mace", "shield", "sword"]],
+	"boar": [0.05, ["light", "cloak", "accessory"]],
+	"hobgoblin": [0.22, ["weapon", "shield", "medium"]],
+	"goblin_archer": [0.16, ["bow", "shortbow", "light"]],
+	"orc": [0.28, ["weapon", "heavy", "medium"]],
+	"hill_giant": [0.9, []],
 	"bat": [0.04, ["accessory", "cloak", "wand"]],
 	"yeti": [0.7, []],
 	"goblin_warlord": [0.6, ["weapon"]],
@@ -93,7 +104,7 @@ static func gear_roll(kind: String, level: int, rng: RandomNumberGenerator, mult
 	var pool: Array = Gear.pool(GEAR[kind][1], level)
 	if pool.is_empty():
 		return ""
-	var w: Array = GEAR_WEIGHT_BIG if kind == "yeti" else GEAR_WEIGHT
+	var w: Array = GEAR_WEIGHT_BIG if kind == "yeti" or kind == "hill_giant" else GEAR_WEIGHT
 	var total := 0.0
 	for id in pool:
 		total += float(w[Gear.info(id).rar])

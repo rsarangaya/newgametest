@@ -242,9 +242,10 @@ func _touch_foe(next: Vector3) -> bool:
 	var p := Geometry3D.get_closest_point_to_segment(c, global_position, next)
 	if c.distance_to(p) > 0.7:
 		return false
-	var r: Array = Stats.roll(caster.stats, foe.stats, mult, "arcane")
+	var t := dtype if dtype != "" else "arcane"            # an archer's arrow is steel, not magic
+	var r: Array = Stats.roll(caster.stats, foe.stats, mult, t)
 	if foe.has_method("on_attacked"):                    # the partner
-		foe.take_hit(r[0], r[1], global_position, "arcane", push)
+		foe.take_hit(r[0], r[1], global_position, t, push)
 		foe.on_attacked(caster)
 	else:
 		foe.take_hit(r[0], r[1], global_position, caster)

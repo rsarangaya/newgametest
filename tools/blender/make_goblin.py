@@ -385,7 +385,10 @@ def fist(sd, s):
         blob(BODY, pc + Vector((s * 0.014 * (k - 1) * 0.0, -0.034, 0.016 - 0.016 * k)), (0.014, 0.012, 0.012), SKIN_D, wt, segs=6, rings=4)
     return pc
 
-claw_hand("l", 1)
+if len(args) > 2 and args[2] == "bow":
+    fist("l", 1)                                    # the archer's bow hand closes round the grip
+else:
+    claw_hand("l", 1)
 FIST = fist("r", -1)
 
 # ------------------------------------------------ legs and feet
@@ -542,6 +545,24 @@ def combine(name, a, b):
     return c
 
 VARIANTS = [combine("Goblin_Club", BODY, CLUB), combine("Goblin_Knife", BODY, KNIFE)]
+if len(args) > 2 and args[2] == "bow":        # the goblin archer (MX.2): one mesh, a short bow in the left hand and a quiver on the back
+    BOW = Builder("Goblin_Bow")
+    lh = head_of("hand_l") + Vector((0.035, 0.0, 0.0))
+    HL = {"hand_l": 1.0}
+    # the limbs curve away (+y, the back) from the grip; the bow lies along y so it hangs fore-and-aft in a lowered arm
+    limbs = [lh + Vector((0, y, z)) for y, z in ((-0.33, 0.085), (-0.22, 0.035), (-0.09, 0.0), (0.0, -0.005), (0.09, 0.0), (0.22, 0.035), (0.33, 0.085))]
+    tube(BOW, limbs, [0.007, 0.012, 0.016, 0.022, 0.016, 0.012, 0.007], [0.007, 0.012, 0.016, 0.022, 0.016, 0.012, 0.007],
+         lambda p, c, i, th: LEATHER if i == 3 else WOOD, HL, segs=6, hint=(1, 0, 0), caps=("flat", "flat"))
+    tube(BOW, [limbs[0], limbs[-1]], 0.0028, 0.0028, ROPE, HL, segs=4, hint=(1, 0, 0), caps=("flat", "flat"))
+    q = skin(TORSO_BONES, 2.0)
+    a, b = Vector((-0.07, 0.135, 0.60)), Vector((0.07, 0.150, 0.88))
+    tube(BOW, [a, b], [0.035, 0.042], [0.030, 0.036], LEATHER, q, segs=8, hint=(1, 0, 0), caps=("flat", "flat"))
+    for dx in (-0.022, 0.0, 0.022):
+        s0 = b + Vector((dx, 0.0, 0.0))
+        s1 = s0 + (b - a).normalized() * 0.13 + Vector((dx * 0.4, 0.0, 0.0))
+        tube(BOW, [s0, s1], 0.0045, 0.0045, WOOD_D, q, segs=4, hint=(1, 0, 0), caps=("flat", "flat"))
+        spike(BOW, s1 - (b - a).normalized() * 0.02, s1 + (b - a).normalized() * 0.045, 0.016, ROPE, q, segs=4)
+    VARIANTS = [combine("Goblin_Bow", BODY, BOW)]
 objs = [make_object(b) for b in VARIANTS]
 bpy.ops.object.select_all(action='DESELECT')
 arm.select_set(True)

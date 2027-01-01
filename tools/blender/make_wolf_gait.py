@@ -6,7 +6,9 @@
 import bpy, sys, math
 from mathutils import Matrix, Vector, Quaternion
 
-IN, OUT = sys.argv[sys.argv.index("--") + 1:][:2]
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+IN, OUT = ARGS[:2]
+K = float(ARGS[2]) if len(ARGS) > 2 else 1.0      # leg length against the wolf's (make_boar.py: 0.72): the stride, the lift and the body's bob scale with it
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=IN)
 arm = bpy.data.objects["WolfArmature"]
@@ -67,6 +69,7 @@ def frame_pose(gait, phi):
 	Mc = {}
 	root = order[0].name
 	body = gait["body"](phi)
+	body["dz"] *= K
 	targets = {}
 	for leg in LEGS:
 		targets[leg] = leg_target(leg, (phi - gait["phase"][leg]) % 1.0, gait)
@@ -170,6 +173,9 @@ TROT = {"frames": 16, "S": 2.0, "duty": 0.55, "lift": 0.55, "body": trot_body,
 GALLOP = {"frames": 10, "S": 2.4, "duty": 0.33, "lift": 0.75, "body": gallop_body,
 		"phase": {bl: 0.0, br: 0.10, fl: 0.47, fr: 0.57}}
 
+for _g in (TROT, GALLOP):
+	_g["S"] *= K
+	_g["lift"] *= K
 arm.animation_data_create()
 key_action("WolfArmature|WolfArmature|Trot", TROT)
 key_action("WolfArmature|WolfArmature|Gallop", GALLOP)

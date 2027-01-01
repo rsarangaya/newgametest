@@ -4,7 +4,7 @@ The current state, kept short. Replace lines rather than adding a log: the histo
 
 ## Current milestone
 
-**MX.2 Things to fight in progress (builder, stage A: the species).** Planned 2026-12-31 in PLANS.md "MX.2": hobgoblin, orc, wild boar, Hill Giant (+ goblin archer variant), then stage B camps, packs, elites and the old fights retuned. Then MX.3, MX.4, MX.5.
+**MX.2 Things to fight in progress (builder, stage B: camps, packs, elites, old fights).** Stage A (hobgoblin, orc, wild boar, Hill Giant, goblin archer variant) approved 2026-12-31, committed, not pushed. PLANS.md "MX.2". Then MX.3, MX.4, MX.5.
 
 ## Most recent approved milestone
 
