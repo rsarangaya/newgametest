@@ -458,11 +458,13 @@ var res_fps0 := 0.0
 var res_wait := 0
 
 const Monster := preload("res://scripts/monster.gd")
+const ZoneCamps := preload("res://scripts/zonecamps.gd")
 const Quests := preload("res://scripts/quests.gd")
 const Pointer := preload("res://scripts/pointer.gd")
 # monster camps (world.gd CAMPS): slimes by the fields, wolves at the forest edge, goblins, skeletons and bats round the ruins and the
 # cave, the yeti alone in the southern meadow. None inside the town wall.
 var camps: Array = []
+var zones_node: Node                                # zonecamps.gd (MX.2 stage B)
 var camp_t := 0.0
 var cave_close_pending := false
 var cave_chk := 0.0
@@ -488,6 +490,13 @@ var bounty_mobs := {}                               # quest id -> its named mons
 var bounty_wait := false                            # a spawn is due but a building is shown: it waits for the street
 var was_captured := false
 func _spawn_monsters() -> void:
+	zones_node = ZoneCamps.new()                          # the new land's camps and packs (they fill as you come near)
+	zones_node.main = self
+	add_child(zones_node)
+	for def in World.CAMPS:
+		if ZoneCamps.is_zone(def):
+			for k in def[6].mix:
+				Monster.warm(str(k))
 	for i in World.CAMPS.size():
 		camps.append({"def": World.CAMPS[i], "alive": []})
 		_fill_camp(i, true)
@@ -505,6 +514,9 @@ func _camp_open(def: Array) -> bool:
 func _fill_camp(i: int, initial: bool) -> void:
 	var c: Dictionary = camps[i]
 	var def: Array = c.def
+	if ZoneCamps.is_zone(def):
+		zones_node.fill(c)
+		return
 	if not _camp_open(def):
 		return
 	c.alive = c.alive.filter(func(m): return is_instance_valid(m) and m.alive() and not m.tamed)     # a tamed one is the player's: its camp fills as if it had died

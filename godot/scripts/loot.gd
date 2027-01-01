@@ -73,6 +73,8 @@ const GEAR := {
 	"yeti": [0.7, []],
 	"goblin_warlord": [0.6, ["weapon"]],
 }
+const ELITE_GEAR := 3.0                                          # an elite drops gear this much more often, and better (MX.2)
+const GEAR_WEIGHT_ELITE := [0.5, 1.0, 0.7, 0.25]
 const GEAR_WEIGHT := [1.0, 0.6, 0.25, 0.06]                     # a common piece is likelier than an epic one
 const GEAR_WEIGHT_BIG := [0.2, 1.0, 1.2, 0.5]                   # ... except from the yeti
 
@@ -98,13 +100,13 @@ static func roll(kind: String, level: int, rng: RandomNumberGenerator, mult := 1
 	return out
 
 # the piece of gear a monster of this kind and level leaves, or "" (its own roll, so the material tables above stay as they were)
-static func gear_roll(kind: String, level: int, rng: RandomNumberGenerator, mult := 1.0) -> String:
-	if not GEAR.has(kind) or rng.randf() >= float(GEAR[kind][0]) * mult:
+static func gear_roll(kind: String, level: int, rng: RandomNumberGenerator, mult := 1.0, elite := false) -> String:
+	if not GEAR.has(kind) or rng.randf() >= float(GEAR[kind][0]) * mult * (ELITE_GEAR if elite else 1.0):
 		return ""
 	var pool: Array = Gear.pool(GEAR[kind][1], level)
 	if pool.is_empty():
 		return ""
-	var w: Array = GEAR_WEIGHT_BIG if kind == "yeti" or kind == "hill_giant" else GEAR_WEIGHT
+	var w: Array = GEAR_WEIGHT_BIG if kind == "yeti" or kind == "hill_giant" else (GEAR_WEIGHT_ELITE if elite else GEAR_WEIGHT)
 	var total := 0.0
 	for id in pool:
 		total += float(w[Gear.info(id).rar])
@@ -116,11 +118,11 @@ static func gear_roll(kind: String, level: int, rng: RandomNumberGenerator, mult
 	return pool[pool.size() - 1]
 
 # the monster died at `at`: roll its table and put what it left on the ground round that spot
-func drop(kind: String, at: Vector3, level: int, rng: RandomNumberGenerator) -> Array:
+func drop(kind: String, at: Vector3, level: int, rng: RandomNumberGenerator, elite := false) -> Array:
 	var made: Array = []
 	var mult := Cheats.num(player.cheat, "drop_mult", 1.0) if player != null else 1.0      # Lucky Star
 	var items := roll(kind, level, rng, mult)
-	var g := gear_roll(kind, level, rng, mult)
+	var g := gear_roll(kind, level, rng, mult, elite)
 	if g != "":
 		items.append([g, 1])
 	for i in items.size():

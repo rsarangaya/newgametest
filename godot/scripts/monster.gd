@@ -141,17 +141,17 @@ const KINDS := {
 		"xp": 48, "money": 14, "res": {"dark": 0.3, "light": -0.3}, "rig": true, "vcol": true, "r": 0.3, "hunch": 1.0, "atk_speed": 1.0,
 		"tints": [Vector3(0.92, 0.95, 0.85), Vector3(1.05, 1.0, 0.8)], "bolt": 24.0, "arrow": true, "keep": 8.0, "melee": 1.5, "roar": "gob_yip", "swing": "bow_twang",
 		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Idle", "hit": "Hit_Chest", "death": "Death01"}},
-	"orc": {"model": "orc", "h": 2.1, "lv": 12, "st": {"STR": 20, "VIT": 26, "DEX": 8}, "hp_extra": 5630.0, "walk": 1.5, "run": 4.4, "sight": 15.0, "range": 2.2, "mult": 1.55,
+	"orc": {"model": "orc", "h": 2.1, "lv": 12, "st": {"STR": 20, "VIT": 26, "DEX": 8}, "hp_extra": 5630.0, "walk": 1.5, "run": 4.4, "sight": 15.0, "range": 2.2, "mult": 1.48,
 		"xp": 180, "money": 55, "res": {"dark": 0.2, "light": -0.2}, "rig": true, "vcol": true, "r": 0.55, "hunch": 0.35, "atk_speed": 1.0,
 		"tints": [Vector3(1, 1, 1), Vector3(0.90, 0.95, 1.05), Vector3(1.10, 1.0, 0.85)], "weapons": ["Orc_Cleaver", "Orc_Axe"],
 		"heavy": {"every": 3, "windup": 0.7, "mult": 1.76}, "rage": 0.3, "roar": "orc_roar", "swing": "orc_heave",
 		"clips": {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
-	"hill_giant": {"model": "giant", "h": 7.0, "model_h": 7.4, "lv": 14, "st": {"STR": 27, "VIT": 40}, "hp_extra": 17500.0, "walk": 1.6, "run": 3.4, "sight": 20.0, "range": 4.8, "mult": 1.37,
+	"hill_giant": {"model": "giant", "h": 7.0, "model_h": 7.4, "lv": 14, "st": {"STR": 27, "VIT": 40}, "hp_extra": 15500.0, "walk": 1.6, "run": 3.4, "sight": 20.0, "range": 4.8, "mult": 1.37,
 		# a thick hide turns edges and clubs; arrows find the eye and the soft places
 		"xp": 900, "money": 260, "res": {"fire": -0.2, "earth": 0.4, "ice": 0.2, "slash": 0.3, "blunt": 0.3, "pierce": -0.8}, "big": true, "r": 2.4, "name": "Hill Giant", "rank": "D",
 		"see": 500.0, "hud_clear": true, "leash": 60.0, "rig": true, "vcol": true, "hunch": 0.45, "vary": 0.0, "tints": [Vector3(1, 1, 1)], "atk_speed": 1.0,
 		"walk_v": 3.6, "run_v": 3.6, "gait_min": 0.25,
-		"slam": {"r": 6.0, "windup": 1.0, "cd": 6.0, "mult": 3.2}, "boulder": {"windup": 1.0, "cd": 5.0, "mult": 2.7, "min": 6.0, "max": 26.0},
+		"slam": {"r": 6.0, "windup": 1.0, "cd": 7.0, "mult": 3.2}, "boulder": {"windup": 1.0, "cd": 5.0, "mult": 2.4, "min": 6.0, "max": 26.0},
 		"roar": "giant_roar", "swing": "giant_slam",
 		"clips": {"idle": "Idle", "walk": "Walk", "run": "Walk", "attack": "Sword_Attack", "hit": "Hit_Chest", "death": "Death01"}},
 }
@@ -224,6 +224,11 @@ var aim_w := 0.0
 var dead_t := -1.0
 var yaw := 0.0
 var aggro := false
+# zone camps (zonecamps.gd): how far it wanders (0: the kind's), and a pack member's place by the shared point (`home`)
+var wander_r := 0.0
+var tether := false
+var pack_off := Vector2.ZERO
+var sleep_far := 90.0               # farther than this from the player, a wandering one stands still
 var model: Node3D
 var ap: AnimationPlayer
 var clips := {}
@@ -287,11 +292,37 @@ const FOE_SECS := 4.0
 
 # the humanoid clips each rigged kind uses, built once per kind against its own skeleton (the pack's posture corrected for it)
 static var rig_libs := {}
+# model and weapon scenes kept once loaded: when the last one of a kind is freed the engine drops the file, and the next spawn reads it again
+static var scenes := {}
+static var born := 0                  # spreads the far monsters' one-in-three physics steps over the ticks
 
-func setup(k: String, at: Vector3, seed: int) -> void:
+static func _scene(path: String) -> PackedScene:
+	if not scenes.has(path):
+		scenes[path] = load(path)
+	return scenes[path]
+
+# loads what a kind needs (model, clip library, weapons) ahead of its first spawn, which would otherwise stall a frame
+static func warm(k: String) -> void:
+	var s: Dictionary = KINDS[k]
+	if s.has("jelly") or s.has("folk") or s.has("object"):
+		return
+	var m: Node = _scene("res://assets/monsters/" + s.model + ".glb").instantiate()
+	if s.has("rig") and not rig_libs.has(k):
+		var sk := m.find_child("GeneralSkeleton", true, false) as Skeleton3D
+		if sk != null:
+			rig_libs[k] = _rig_clips(sk, s.clips.values())
+	for w in s.get("hand", []):
+		var path: String = Character.WEAPON_DIR + str(w) + ".glb"
+		if ResourceLoader.exists(path):
+			_scene(path)
+	m.free()
+
+func setup(k: String, at: Vector3, seed: int, elite := false) -> void:
 	kind = k
 	seed_v = seed
-	spec = KINDS[k]
+	far_n = born
+	born += 1
+	spec = _elite_spec(k) if elite else KINDS[k]
 	rng.seed = seed
 	stats = Stats.new(spec.lv, spec.st)
 	if spec.has("hp_extra"):                                  # health without the defence a high VIT would add (Brann)
@@ -310,11 +341,11 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 		var folk := str(spec.folk)
 		if spec.has("folks"):                                 # a few looks for one kind (the bandits), by the seed
 			folk = str(spec.folks[posmod(seed, (spec.folks as Array).size())])
-		model = (load("res://models/" + folk + ".glb") as PackedScene).instantiate()
+		model = _scene("res://models/" + folk + ".glb").instantiate()
 	elif spec.has("object"):
 		model = Critters.book() if str(spec.object) == "grimoire" else Critters.possessed(seed)
 	else:
-		model = _jelly() if spec.has("jelly") else (load("res://assets/monsters/" + spec.model + ".glb") as PackedScene).instantiate()
+		model = _jelly() if spec.has("jelly") else _scene("res://assets/monsters/" + spec.model + ".glb").instantiate()
 	pivot.add_child(model)
 	model.rotation.y = float(spec.get("turn", 0.0))       # models that face +X (the wolf) turned to face +Z like the rest
 	var vary := 1.0
@@ -391,10 +422,39 @@ func setup(k: String, at: Vector3, seed: int) -> void:
 		_eyes(s)
 	if spec.has("name"):
 		_name_plate()
-	set_process(spec.has("rig"))
+	if ap:                                                   # every kind's clips are advanced in _process (a far stroller's at a lower rate)
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	anim_n = far_n
+	set_process(ap != null)
 	_make_bar()
 	_anim("idle")
 	target = _wander_point()
+
+# an elite (MX.2, zone camps): a bigger one of its kind with a name, which pays better and cannot be tamed
+const ELITE_SIZE := 1.2
+const ELITE_HP := 2.5
+const ELITE_PAY := 2.5
+
+static func _elite_spec(k: String) -> Dictionary:
+	var s: Dictionary = KINDS[k].duplicate(true)
+	s["elite"] = true
+	s["name"] = "Elite %s" % Tamer.name_of(k).replace("_", " ")
+	for key in ["h", "model_h", "r", "walk_v", "run_v"]:
+		if s.has(key):
+			s[key] = float(s[key]) * ELITE_SIZE
+	s.range = float(s.range) * 1.1
+	s.xp = int(round(float(s.xp) * ELITE_PAY))
+	s.money = maxi(int(round(float(s.money) * ELITE_PAY)), 12)
+	return s
+
+# a zone camp's level (an elite's is already two over the camp's): stats grown as a partner's, and an elite's health
+func set_camp_level(lv: int) -> void:
+	_set_level(lv)
+	var hp: float = stats.max_hp()                       # a whole number: the target frame would show "101 / 100" otherwise
+	stats.gear_hp += ceilf(hp * (ELITE_HP if spec.get("elite", false) else 1.0)) - hp
+	stats.full()
+	if name_lbl != null and spec.get("elite", false):
+		name_lbl.text = "%s  Lv %d" % [spec.name, lv]
 
 # eyes for the wolf (its mesh has none): two small spheres on the head bone, so they turn with the head
 func _eyes(scale_s: float) -> void:
@@ -458,7 +518,7 @@ func _hand_weapon() -> void:
 	att.add_child(slot)
 	slot.position = Vector3(0.0, 0.06, 0.02)
 	slot.basis = Character.SLOT_TURN
-	var m: Node3D = (load(Character.WEAPON_DIR + w + ".glb") as PackedScene).instantiate()
+	var m: Node3D = _scene(Character.WEAPON_DIR + w + ".glb").instantiate()
 	slot.add_child(m)
 	var hold: Array = Character.HOLD_R.get(w, [])
 	if hold.size() == 2:
@@ -545,7 +605,17 @@ static func _rig_clips(tsk: Skeleton3D, want: Array) -> AnimationLibrary:
 
 # every frame: advance the clip, then lay the hunch over it (a rotation about the skeleton's side axis on each bone, in skeleton space)
 func _process(dt: float) -> void:
-	if ap == null or not ap.active or skel == null:
+	if ap == null or not ap.active:
+		return
+	anim_dt += dt
+	if not spec.get("big", false) and _calm_beyond(FAR_LOD):
+		anim_n += 1
+		if anim_n % 3 != 0:
+			return
+	dt = anim_dt
+	anim_dt = 0.0
+	if skel == null:
+		ap.advance(dt)
 		return
 	for h in hunch_idx:                                         # back to rest first, so a clip without a track for a bone can't pile the hunch up
 		skel.set_bone_pose_rotation(h[0], skel.get_bone_rest(h[0]).basis.get_rotation_quaternion())
@@ -645,16 +715,35 @@ func _set_local(bi: int, global_basis_to: Basis) -> void:
 
 # a slime: a translucent, wobbling jelly dome (shaders/jelly.gdshader) with a couple of bubbles inside; no face, no horns
 const JELLY := preload("res://shaders/jelly.gdshader")
+# shared by all slimes: a mesh or material of its own is uploaded again by the first draw of each new one
+static var jelly_mesh: SphereMesh = null
+static var bubble_mesh: SphereMesh = null
+static var bubble_mat: StandardMaterial3D = null
+
+static func _jelly_shared() -> void:
+	if jelly_mesh != null:
+		return
+	jelly_mesh = SphereMesh.new()
+	jelly_mesh.radius = 0.55
+	jelly_mesh.height = 0.95
+	jelly_mesh.radial_segments = 24
+	jelly_mesh.rings = 14
+	bubble_mesh = SphereMesh.new()                          # of radius 1: each bubble is scaled to its size
+	bubble_mesh.radius = 1.0
+	bubble_mesh.height = 2.0
+	bubble_mesh.radial_segments = 8
+	bubble_mesh.rings = 4
+	bubble_mat = StandardMaterial3D.new()
+	bubble_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bubble_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bubble_mat.albedo_color = Color(1, 1, 1, 0.35)
+
 func _jelly() -> Node3D:
 	var root := Node3D.new()
 	var col := Color.from_hsv(fposmod(float(spec.get("hue", 0.4)) + rng.randf_range(-0.1, 0.1), 1.0), 0.6, 1.0)
 	var body := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.55
-	sm.height = 0.95
-	sm.radial_segments = 24
-	sm.rings = 14
-	body.mesh = sm
+	_jelly_shared()
+	body.mesh = jelly_mesh
 	var m := ShaderMaterial.new()
 	m.shader = JELLY
 	m.set_shader_parameter("tint", col)
@@ -662,19 +751,11 @@ func _jelly() -> Node3D:
 	body.material_override = m
 	body.position.y = 0.22
 	root.add_child(body)
-	var bm := StandardMaterial3D.new()                      # bubbles floating inside
-	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bm.albedo_color = Color(1, 1, 1, 0.35)
-	for i in 3:
+	for i in 3:                                             # bubbles floating inside
 		var b := MeshInstance3D.new()
-		var bs := SphereMesh.new()
-		bs.radius = rng.randf_range(0.04, 0.08)
-		bs.height = bs.radius * 2.0
-		bs.radial_segments = 8
-		bs.rings = 4
-		b.mesh = bs
-		b.material_override = bm
+		b.mesh = bubble_mesh
+		b.scale = Vector3.ONE * rng.randf_range(0.04, 0.08)
+		b.material_override = bubble_mat
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		b.position = Vector3(rng.randf_range(-0.22, 0.22), rng.randf_range(0.1, 0.45), rng.randf_range(-0.22, 0.22))
 		root.add_child(b)
@@ -791,7 +872,7 @@ func _bite() -> void:
 
 func _wander_point() -> Vector3:
 	var a := rng.randf() * TAU
-	var far := float(spec.get("wander", 9.0))                 # the possessed things in town keep close to their spot
+	var far := wander_r if wander_r > 0.0 else float(spec.get("wander", 9.0))                 # the possessed things in town keep close to their spot
 	return home + Vector3(cos(a), 0, sin(a)) * rng.randf_range(minf(2.0, far * 0.4), far)
 
 func alive() -> bool:
@@ -1077,6 +1158,10 @@ func _name_plate() -> void:
 	name_lbl.modulate = Color(1.0, 0.82, 0.62)
 	name_lbl.render_priority = 15
 	name_lbl.position = Vector3(0.0, float(spec.h) + 0.62, 0.0)
+	if spec.get("elite", false):                        # gold, and lifted in its own pixels so the bar stays under it from afar
+		name_lbl.modulate = Color(1.0, 0.82, 0.22)
+		name_lbl.outline_modulate = Color(0.16, 0.09, 0.0)
+		name_lbl.offset = Vector2(0.0, 46.0)              # the plate is taller than the bar gap at any distance
 	if spec.get("hud_clear", false):
 		name_lbl.offset = Vector2(0.0, 50.0)            # seen from afar the 0.27 m to the bar shrinks to nothing: keep the name above it
 	name_lbl.visibility_range_end = 60.0               # not through the hills from across the map (it is drawn on top of everything)
@@ -1110,9 +1195,17 @@ func _die() -> void:
 			player.quest_kill(qk)
 	var loot = player.get("loot") if player else null          # what it carried lies on the ground (loot.gd)
 	if loot != null:
-		loot.drop(kind, global_position, int(stats.level), rng)
+		loot.drop(kind, global_position, int(stats.level), rng, spec.get("elite", false))
 
-const FAR_LOD := 45.0                    # beyond this a wandering monster steps every third physics tick (see _physics_process)
+const FAR_LOD := 25.0                    # beyond this a calm, wandering monster steps and is posed at a third of the rate
+const BIG_LOD := 45.0                    # the same for the steps of the big ones, which show it from farther (their pose stays at full rate)
+var anim_dt := 0.0
+var anim_n := 0
+
+# only strolling, nothing on it and not the partner, farther than `from`
+func _calm_beyond(from: float) -> bool:
+	return state == "wander" and player != null and not aggro and not tamed and ally_t <= 0.0 and stagger <= 0.0 and atk_t < 0.0 and burn_t <= 0.0 \
+			and slow_t <= 0.0 and dead_t < 0.0 and global_position.distance_squared_to(player.global_position) > from * from
 var far_dt := 0.0
 var far_n := 0
 var far_step := false
@@ -1155,7 +1248,8 @@ func _physics_process(dt: float) -> void:
 	# each step is a collision sweep over the ground). Anything that touches the monster (a hit, burn, chill, a chase) makes it step normally.
 	far_step = false
 	if state == "wander" and player != null and stagger <= 0.0 and atk_t < 0.0 and burn_t <= 0.0 and slow_t <= 0.0 and not aggro:
-		if global_position.distance_squared_to(player.global_position) > FAR_LOD * FAR_LOD and is_on_floor():
+		var lod := BIG_LOD if spec.get("big", false) else FAR_LOD
+		if _calm_beyond(lod) and is_on_floor():
 			far_dt += dt
 			far_n += 1
 			if far_n % 3 != 0:
@@ -1219,7 +1313,7 @@ func _physics_process(dt: float) -> void:
 	var to_p := pp - global_position
 	to_p.y = 0
 	var dist := to_p.length()
-	if dist > 90.0 and state == "wander" and is_on_floor():     # far from the player: sleep (saves physics and animation)
+	if dist > sleep_far and state == "wander" and (is_on_floor() or (wander_r > 0.0 and spec.has("fly"))):   # (a zone camp's bats too)     # far from the player: sleep (saves physics and animation)
 		if ap:
 			ap.active = false
 		return
@@ -1274,6 +1368,11 @@ func _physics_process(dt: float) -> void:
 		else:
 			want = th.normalized()
 			speed = spec.run * 0.7
+	elif tether:                                           # a pack member keeps its place by the moving point
+		var th := home - global_position
+		th.y = 0
+		if th.length() > 0.7:
+			want = th.normalized() * minf(th.length() * 0.7, 1.0)
 	else:
 		var tw := target - global_position
 		tw.y = 0
@@ -1652,7 +1751,10 @@ func _locomote(dt: float, want: Vector3, speed: float) -> void:
 		velocity.y = (gy - global_position.y) * 2.0
 	else:
 		velocity.y = -1.0 if is_on_floor() and velocity.y <= 0.0 else velocity.y - 19.0 * dt
-	if far_step:                                             # move_and_slide covers one physics tick: stretch the velocity over the three
+	if state == "wander" and want == Vector3.ZERO and is_on_floor() and velocity.y <= 0.0 and stagger <= 0.0 and not tamed and h.length_squared() < 0.0025:
+		velocity.x = 0.0                                     # standing about: nothing to collide with, the floor stays under it
+		velocity.z = 0.0
+	elif far_step:                                           # move_and_slide covers one physics tick: stretch the velocity over the three
 		var k := dt / get_physics_process_delta_time()
 		velocity *= k
 		move_and_slide()
@@ -1730,6 +1832,14 @@ func _bar_scale(vcam: Camera3D) -> float:
 func _keep_off_player(vcam: Camera3D) -> void:
 	if vcam == null or player == null or not (bar.visible or (name_lbl != null and name_lbl.visible)):
 		return
+	if spec.get("elite", false):                          # an elite's plate stays off the HUD
+		var h := get_tree().get_first_node_in_group("hud")
+		if h != null:
+			var rs: Array = h.ui_rects().values()
+			if bar.visible and not Screen.clear(bar_rect(vcam), rs):
+				bar.visible = false
+			if name_lbl != null and name_lbl.visible and not Screen.clear(Screen.label_rect(vcam, name_lbl), rs):
+				name_lbl.visible = false
 	if spec.get("hud_clear", false):                      # a giant's plate is high up: it stays on the screen and off the HUD
 		var hud := get_tree().get_first_node_in_group("hud")
 		if hud != null:

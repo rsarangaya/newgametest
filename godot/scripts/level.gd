@@ -101,6 +101,7 @@ const SPOTS := {
 }
 
 var solid_body: StaticBody3D
+var terrain_body: StaticBody3D                        # the ground alone (zonecamps.gd: nothing over a spawn spot)
 var batches := {}
 var batch_mats := {}
 var kit_batches := {}
@@ -233,6 +234,7 @@ func _collider() -> void:
 	var gb := StaticBody3D.new()
 	gb.add_child(cs)
 	add_child(gb)
+	terrain_body = gb
 	var faces := PackedVector3Array()                      # the same surface as triangles over every cell the sunk nodes touch, but not the mouth's two cells
 	for j in range(j0, j1):
 		for i in range(i0, i1):

@@ -110,7 +110,45 @@ const BRIDGE_Y := 0.8                           # the levelled ground at the bri
 const CAMPS := [["slime", Vector2(56, 153), 5], ["slime", Vector2(-30, 152), 4], ["wolf", Vector2(-20, -116), 3], ["goblin", Vector2(138, -24), 4],
 	["skeleton", Vector2(174, -30), 3], ["bat", Vector2(172, -66), 3], ["yeti", Vector2(-60, 168), 1],
 	["goblin_scout", Vector2(99, 15), 3], ["rat", Vector2(205, -27), 4, CAVE_Y, "cave"], ["bat", Vector2(209, -25), 3, CAVE_Y, "cave"],
-	["den_goblin", DEN, 5, null, "den", Vector2(2.5, 5.5)], ["goblin_chief", DEN_CHIEF, 1, null, "den", Vector2(0.0, 0.4)]]
+	["den_goblin", DEN, 5, null, "den", Vector2(2.5, 5.5)], ["goblin_chief", DEN_CHIEF, 1, null, "den", Vector2(0.0, 0.4)],
+	# MX.2 stage B: the camps of the new land (zonecamps.gd). Same six fields (no floor, no gate) and a seventh: "zone", "mix" (a kind per place, its size the
+	# count), "elite" (the place that is one), "wander" (m), "path" (a pack's loop: the centre is its middle), "lv" (a fixed level, else camp_level of the
+	# centre) and "respawn" (s after a death). Added at the end: the indexes above are used by name.
+	# the Crags
+	["skeleton", Vector2(350, -200), 5, null, "", Vector2(0.0, 6.0), {"zone": "crags", "mix": ["skeleton", "skeleton", "bat", "bat", "goblin"]}],
+	["goblin", Vector2(400, -330), 5, null, "", Vector2(0.0, 6.0), {"zone": "crags", "mix": ["goblin", "goblin", "goblin_archer", "hobgoblin", "bat"], "elite": 3}],
+	["orc", Vector2(480, -310), 4, null, "", Vector2(0.0, 6.0), {"zone": "crags", "mix": ["orc", "goblin", "goblin", "bat"]}],
+	["orc", Vector2(515, -390), 6, null, "", Vector2(0.0, 6.0), {"zone": "crags", "mix": ["orc", "orc", "skeleton", "skeleton", "bat", "bat"], "elite": 0}],
+	# the Downs, with the Hill Giant alone on his hill
+	["goblin", Vector2(330, 5), 5, null, "", Vector2(0.0, 6.0), {"zone": "downs", "mix": ["goblin", "goblin", "goblin", "goblin_archer", "wolf"], "elite": 0}],
+	["goblin", Vector2(385, 145), 4, null, "", Vector2(0.0, 6.0), {"zone": "downs", "mix": ["goblin", "goblin", "hobgoblin", "goblin_archer"]}],
+	["wolf", Vector2(480, -15), 5, null, "", Vector2(0.0, 7.0), {"zone": "downs", "mix": ["wolf", "wolf", "wolf", "boar", "boar"], "elite": 0}],
+	["hobgoblin", Vector2(565, 130), 5, null, "", Vector2(0.0, 6.0), {"zone": "downs", "mix": ["hobgoblin", "goblin", "goblin", "goblin_archer", "goblin_archer"]}],
+	["hill_giant", Vector2(496, 128), 1, null, "", Vector2(0.0, 0.5), {"zone": "downs", "mix": ["hill_giant"], "lv": 14, "respawn": 900.0, "wander": 4.0}],
+	# Southfields
+	["boar", Vector2(-30, 290), 5, null, "", Vector2(0.0, 7.0), {"zone": "southfields", "mix": ["boar", "boar", "wolf", "wolf", "wolf"], "elite": 0}],
+	["rat", Vector2(125, 380), 6, null, "", Vector2(0.0, 6.0), {"zone": "southfields", "mix": ["rat", "rat", "rat", "slime", "slime", "slime"]}],
+	["wolf", Vector2(-60, 390), 4, null, "", Vector2(0.0, 6.0), {"zone": "southfields", "mix": ["wolf", "wolf", "boar", "boar"]}],
+	# the coast, north and south (a narrow strip of beach: small rings, short wanders, off the coast road)
+	["slime", Vector2(-182, -33), 5, null, "", Vector2(0.0, 3.0), {"zone": "coast_north", "mix": ["slime", "slime", "slime", "rat", "rat"], "wander": 3.0}],
+	["rat", Vector2(-182, 15), 5, null, "", Vector2(0.0, 3.0), {"zone": "coast_north", "mix": ["rat", "rat", "rat", "slime", "slime"], "wander": 3.0}],
+	["slime", Vector2(-188, 200), 5, null, "", Vector2(0.0, 5.0), {"zone": "coast_south", "mix": ["slime", "slime", "slime", "boar", "boar"], "wander": 4.0}],
+	["rat", Vector2(-184, 320), 5, null, "", Vector2(0.0, 4.0), {"zone": "coast_south", "mix": ["rat", "rat", "rat", "boar", "boar"], "wander": 3.0}],
+	["boar", Vector2(-184, 430), 5, null, "", Vector2(0.0, 4.0), {"zone": "coast_south", "mix": ["boar", "boar", "boar", "rat", "rat"], "elite": 0, "wander": 3.0}],
+	# roaming packs: a loop off the roads, walked and fought as one
+	["wolf", Vector2(450, 96), 4, null, "", Vector2(0.0, 4.0), {"zone": "downs", "mix": ["wolf", "wolf", "wolf", "wolf"],
+		"path": [Vector2(432, 80), Vector2(468, 80), Vector2(468, 112), Vector2(432, 112)]}],
+	["boar", Vector2(10, 326), 3, null, "", Vector2(0.0, 4.0), {"zone": "southfields", "mix": ["boar", "boar", "boar"],
+		"path": [Vector2(-8, 310), Vector2(28, 310), Vector2(28, 342), Vector2(-8, 342)]}],
+	["orc", Vector2(620, -250), 3, null, "", Vector2(0.0, 4.0), {"zone": "crags", "mix": ["orc", "orc", "goblin"],
+		"path": [Vector2(607, -263), Vector2(633, -263), Vector2(633, -237), Vector2(607, -237)]}]]
+# where the new zones lie (x, z): camps and packs stay in theirs
+const ZONES := {"crags": Rect2(280, -440, 380, 260), "downs": Rect2(280, -65, 380, 280), "southfields": Rect2(-115, 235, 330, 190),
+	"coast_north": Rect2(-215, -135, 65, 170), "coast_south": Rect2(-215, 150, 65, 320)}
+
+# a zone camp's level by how far from the fountain it is (1 to 12)
+static func camp_level(p: Vector2) -> int:
+	return clampi(roundi(1.0 + (p.length() - 60.0) / 60.0), 1, 12)
 
 static var grid := PackedFloat32Array()          # heights, row by row (z), N x N
 static var shore := PackedFloat32Array()         # 1 at river, lake and beach sand, 0 away from water

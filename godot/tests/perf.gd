@@ -29,5 +29,25 @@ func _initialize() -> void:
 			if mat and mat.next_pass: outlined += 1
 		if n is StaticBody3D: bodies += 1
 		if n is CollisionShape3D: shapes += 1
+	var CampSpot = load("res://tests/campspot.gd")                      # the new camps' spot (MX.2 stage B)
+	main.hud_node.playing = true
+	CampSpot.stand(main)
+	for i in 200:
+		await physics_frame
+	var extra: Array = CampSpot.top_up(main)
+	for i in 30:
+		await physics_frame
+	var seen: Array = CampSpot.in_view(main)
+	var mm := 0
+	var mt := 0
+	for m in seen:
+		for g in m.find_children("*", "MeshInstance3D", true, false):
+			if g.is_visible_in_tree() and g.mesh != null:
+				mm += 1
+				for s in g.mesh.get_surface_count():
+					var a: Array = g.mesh.surface_get_arrays(s)
+					var ix = a[Mesh.ARRAY_INDEX]
+					mt += (ix.size() if ix != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+	print("camps spot: %d monsters in view (%d topped up), %d mesh instances, %d triangles" % [seen.size(), extra.size(), mm, mt])
 	print("mesh instances %d (with an outline pass %d)  triangles %d  static bodies %d  collision shapes %d" % [mi, outlined, tris, bodies, shapes])
 	quit()

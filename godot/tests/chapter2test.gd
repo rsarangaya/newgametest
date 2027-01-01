@@ -1,4 +1,5 @@
 extends SceneTree
+# Needs a window
 # Windowed: the end of the opening chapter (M4.3a) played with real key presses and mouse clicks, from a save with the delivery done: the cave is
 # boarded shut ("CLOSED", a collider: W into it goes nowhere), the board's Squeaks in the Cave job opens it (and it stays open after a save and a
 # reload, and shuts again when the job is dropped), W through the mouth into the chamber, 4 rats and 3 bats with the attack key, hand in, the

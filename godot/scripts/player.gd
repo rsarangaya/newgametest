@@ -1699,7 +1699,7 @@ func _refuse_art(short: String, line: String) -> void:
 	_snd("ui_back", -6.0)
 
 func _calmable(m: Node3D) -> bool:
-	return Tamer.valid(m) and m.alive() and not m.tamed and not m.spec.has("folk") and not m.spec.get("big", false) and not m.spec.has("name") \
+	return Tamer.valid(m) and m.alive() and not m.tamed and not m.spec.has("folk") and not m.spec.get("big", false) and (not m.spec.has("name") or m.spec.get("elite", false)) \
 		and m.global_position.distance_to(global_position) <= float(Arts.ARTS.calm_beast.range) + float(m.radius)
 
 # Calm Beast's target: the locked or aimed one, else the nearest that is after you, else the nearest

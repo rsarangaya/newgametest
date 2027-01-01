@@ -70,6 +70,16 @@ const HUNTS := [
 		["Restless Bones", "The graves by the ruins are open again, reports %g. Put %d skeletons back to rest."]]},
 	{"kind": "bat", "rank": "E", "n": [4, 7], "what": "bats", "text": [
 		["Bat Swarm at the Ruins", "%s's hunters came back bitten. Clear %d bats from the hill."]]},
+	{"kind": "boar", "rank": "E", "n": [3, 5], "what": "wild boars", "text": [
+		["Boars in the Barley", "%s says wild boars are rooting up whatever they like. Bring down %d of them."]]},
+	{"kind": "goblin_archer", "rank": "E", "n": [2, 4], "what": "goblin archers", "text": [
+		["Arrows from the Brush", "Travellers on the Downs come home full of holes, says %g. Deal with %d goblin archers."]]},
+	{"kind": "hobgoblin", "rank": "D", "n": [2, 3], "what": "hobgoblins", "text": [
+		["The Goblins Have Captains", "%s reports shields and helmets among the goblins. Defeat %d hobgoblins."]]},
+	{"kind": "orc", "rank": "D", "n": [2, 3], "what": "orcs", "text": [
+		["Orcs in the Crags", "%s saw big grey shapes coming down from the Crags. Kill %d orcs."]]},
+	{"kind": "hill_giant", "rank": "D", "n": [1, 1], "what": "Hill Giant", "text": [
+		["The Giant on the Downs", "The ground shakes on the Downs, says %g. Bring down the Hill Giant."]]},
 	{"kind": "yeti", "rank": "D", "n": [1, 1], "what": "yeti", "text": [
 		["The Meadow Yeti", "A great white beast stalks the southern meadow, warns %g. Slay the yeti."]]},
 ]
@@ -90,6 +100,10 @@ const GATHERS := [
 		["Wings for the Potion-Maker", "%s brews with bat wings. Gather %d."]]},
 	{"item": "old_bone", "rank": "E", "n": [4, 7], "from": "skeleton", "text": [
 		["Old Bones for the Sculptor", "%s carves with old bone. Fetch %d."]]},
+	{"item": "boar_hide", "rank": "E", "n": [3, 5], "from": "boar", "text": [
+		["Hides for the Saddler", "%s is cutting harness from boar hide. Bring %d."]]},
+	{"item": "orc_tusk", "rank": "D", "n": [2, 4], "from": "orc", "text": [
+		["Tusks for the Collector", "%s pays well for orc tusks. Fetch %d."]]},
 	{"item": "goblin_ear", "rank": "D", "n": [8, 12], "from": "goblin", "text": [
 		["A Sack of Goblin Ears", "%s is stuffing a scarecrow, or so it says. Bring %d goblin ears."]]},
 	{"item": "wolf_pelt", "rank": "D", "n": [7, 10], "from": "wolf", "text": [
@@ -233,10 +247,24 @@ static func camp_at(kind: String, rng: RandomNumberGenerator) -> Vector2:
 	var open: Array = []
 	var gated: Array = []
 	for c in World.CAMPS:
-		if str(c[0]) == kind:
+		if c.size() <= 6 and str(c[0]) == kind:                  # the old camps first: a mark for an old kind stays where it was
 			(gated if c.size() > 4 and str(c[4]) != "" else open).append(c[1])
 	var l: Array = open if not open.is_empty() else gated
+	if l.is_empty():
+		l = zone_camps(kind)
 	return _pick(rng, l) if not l.is_empty() else Vector2.ZERO
+
+# the centres of the new land's camps with this kind, those near its own level (all of them if none is)
+static func zone_camps(kind: String) -> Array:
+	var own := int(load("res://scripts/monster.gd").KINDS[kind].lv)
+	var near: Array = []
+	var all: Array = []
+	for c in World.CAMPS:
+		if c.size() > 6 and (c[6].mix as Array).has(kind):
+			all.append(c[1])
+			if int(c[6].get("lv", World.camp_level(c[1]))) <= own + 2:
+				near.append(c[1])
+	return near if not near.is_empty() else all
 
 # what a recipe is about, to avoid giving the same job twice in one set: "hunt:slime", "gather:wolf_pelt", "bounty:greyfang"
 static func key_of(r: Dictionary) -> String:

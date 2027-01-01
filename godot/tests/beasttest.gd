@@ -566,8 +566,8 @@ func ttk(kind: String, lv: int) -> float:
 	return took
 
 # the share of a level-matched Swordsman's HP one blow takes (guard and defence included)
-func blow_pct(kind: String, lv: int, mult: float, type := "blunt") -> float:
-	await level_of("swordsman", lv)
+func blow_pct(kind: String, lv: int, mult: float, type := "blunt", cls := "swordsman") -> float:
+	await level_of(cls, lv)
 	var m := Monster.new()
 	main.add_child(m)
 	m.setup(kind, ahead(40.0), 5)
@@ -615,6 +615,10 @@ func tuning() -> void:
 			var b: float = await blow_pct(k, lv, float(spec.boulder.mult)) * 100.0
 			row += "  slam %4.1f%%  boulder %4.1f%%" % [s, b]
 			band("giant slam", s, 25.0, 35.0, "%")
+		if k != "hill_giant":                              # stage B 8a: a grown Mage of the kind's level lives through two of its ordinary blows
+			var mg: float = await blow_pct(k, lv, float(spec.mult), "pierce" if k == "goblin_archer" else "blunt", "mage") * 100.0
+			row += "  mage %4.1f%%" % mg
+			check(mg < 50.0, "a grown Mage survives 2 ordinary %s blows (%.1f%% each)" % [k, mg])
 		rows.append(row)
 	print("\nTUNING (Swordsman at the kind's level, grown stats; share of his HP)")
 	for r in rows:
@@ -660,7 +664,7 @@ func clear_of_rocks() -> void:
 			await tap(KEY_R, 3)
 
 func fight(cls: String, kind: String, sd: int, limit: float) -> Dictionary:
-	await level_of(cls, int(LEVEL[kind]))
+	await level_of(cls, int(LEVEL.get(kind, Monster.KINDS[kind].lv)))
 	seed(sd)
 	var m := live(kind, flat(ahead(11.0)), sd)
 	m.anger()
@@ -668,6 +672,11 @@ func fight(cls: String, kind: String, sd: int, limit: float) -> Dictionary:
 	var t0 := clock
 	var shooting := false
 	var keep := 14.0 if kind == "hill_giant" else 8.0
+	var hp_end := [1.0]                                     # his HP while the foe still lives: the kill's XP can level the bot up, which heals it
+	var sample := func():
+		if is_instance_valid(m) and m.alive():
+			hp_end[0] = maxf(p.stats.hp, 0.0) / p.stats.max_hp()
+	physics_frame.connect(sample)
 	while clock - t0 < limit:
 		await physics_frame
 		if p.dead_t >= 0.0 or not m.alive():
@@ -710,6 +719,10 @@ func fight(cls: String, kind: String, sd: int, limit: float) -> Dictionary:
 				if kind == "hill_giant":                          # the same wide circle and roll out of the ring as the mage's
 					kite(m, d < keep or slam)
 					await clear_of_rocks()
+					if m.atk_t >= m.atk_strike - 0.18 and m.atk_t < m.atk_strike and m.atk_kind != "boulder" and d < 6.0 and not m.atk_hit:
+						key(KEY_F, false)                 # the draw is given up: roll through the blow, as the sword and the mage do
+						shooting = false
+						await tap(KEY_R, 3)
 				if not shooting and p.atk_t < 0.0:
 					key(KEY_F, true)
 					shooting = true
@@ -743,8 +756,9 @@ func fight(cls: String, kind: String, sd: int, limit: float) -> Dictionary:
 					await tap(KEY_F, 3)                       # out of MP: the staff
 				await frames(2)
 	keys_up()
+	physics_frame.disconnect(sample)
 	var win: bool = p.dead_t < 0.0 and not m.alive()
-	var out := {"win": win, "secs": clock - t0, "hp": maxf(p.stats.hp, 0.0) / p.stats.max_hp() if p.dead_t < 0.0 else 0.0,
+	var out := {"win": win, "secs": clock - t0, "hp": float(hp_end[0]) if p.dead_t < 0.0 else 0.0,
 		"left": maxf(m.stats.hp, 0.0) / m.stats.max_hp()}
 	m.queue_free()
 	for n in main.get_children():

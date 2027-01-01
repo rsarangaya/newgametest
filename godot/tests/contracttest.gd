@@ -289,7 +289,7 @@ func part_data() -> void:
 								if d.has("wanted") or d.has("culprit"):
 									continue
 								bad_if(not Monster.KINDS.has(str(o.kind)) or str(o.kind) in ["den_goblin", "goblin_chief", "goblin_scout", "bully"], "kill kind " + str(o.kind))
-								bad_if(not World.CAMPS.any(func(cm): return str(cm[0]) == str(o.kind)) and not bool(d.get("bounty", false)), "no camp for " + str(o.kind))
+								bad_if(not World.CAMPS.any(func(cm): return str(cm[0]) == str(o.kind) or (cm.size() > 6 and (cm[6].mix as Array).has(str(o.kind)))) and not bool(d.get("bounty", false)), "no camp for " + str(o.kind))
 								kinds_seen[str(o.kind)] = true
 								if str(o.kind) == "rat":
 									rat_when_open += 1 if cave else 0
@@ -317,8 +317,10 @@ func part_data() -> void:
 				dup += 0
 	check(bad == 0, "%d sets (200 seeds x 4 ranks x cave shut and open): no invalid def (%d problems)" % [sets, bad])
 	check(rat_when_shut == 0 and rat_when_open > 0, "rats only while the cave is open (shut: %d, open: %d)" % [rat_when_shut, rat_when_open])
-	for k in ["slime", "wolf", "goblin", "skeleton", "bat", "yeti", "greyfang", "king_wobble", "skrag", "old_rattlebones", "healing_herb", "slime_jelly", "wolf_pelt", "goblin_ear", "bat_wing", "old_bone", "rat_tail"]:
+	for k in ["slime", "wolf", "goblin", "skeleton", "bat", "yeti", "greyfang", "king_wobble", "skrag", "old_rattlebones", "healing_herb", "slime_jelly", "wolf_pelt", "goblin_ear", "bat_wing", "old_bone", "rat_tail",
+			"boar", "goblin_archer", "hobgoblin", "orc", "hill_giant", "boar_hide", "orc_tusk"]:
 		check(kinds_seen.has(k), "the generator uses %s" % k)
+	new_land_jobs()
 	var avg := float(rank_pts.sum) / float(rank_pts.n)
 	var need := 280.0 / avg
 	check(need >= 9.0 and need <= 15.0, "pace: from rank E with 120 points, 400 takes about %.1f contracts (%.1f points each, half below rank)" % [need, avg])
@@ -336,6 +338,25 @@ func part_data() -> void:
 	var ex: Dictionary = Quests.def("exam_d")
 	check(ex.title == "D-rank Exam: The Ashen Alpha" and ex.giver == "The guild" and ex.rank == "E" and ex.exam == "D" and ex.min_points == 400 and ex.prereq == "exam_e" and not ex.repeatable and ex.reward.rank_up == "D"
 		and int(ex.reward.gold) == 300 and int(ex.reward.xp) == 400 and int(ex.reward.points) == 40, "exam_d: data (E, after exam_e, 400 points, 300 G, 400 XP, 40 points, rank D)")
+
+# MX.2 stage B: the jobs for the new species, marked at the zone camps that hold them
+func new_land_jobs() -> void:
+	for e in [["hunt", "boar", "E", "boar", 3], ["hunt", "goblin_archer", "E", "goblin_archer", 2], ["hunt", "hobgoblin", "D", "hobgoblin", 2],
+			["hunt", "orc", "D", "orc", 2], ["hunt", "hill_giant", "D", "hill_giant", 1], ["gather", "boar_hide", "E", "boar", 3], ["gather", "orc_tusk", "D", "orc", 2]]:
+		var rec := {"t": e[0], "id": "c_900", "rank": e[2], "n": e[4], "seed": 1}
+		rec["kind" if e[0] == "hunt" else "item"] = e[1]
+		var bad_mark := 0
+		var n := 0
+		for sd in 30:
+			rec.seed = sd
+			var d: Dictionary = Contracts.build(rec)
+			if d.is_empty():
+				bad_mark += 1
+				continue
+			n = int(d.objectives[0].n)
+			if not World.CAMPS.any(func(cm): return cm.size() > 6 and cm[1] == d.mark and (cm[6].mix as Array).has(e[3])):
+				bad_mark += 1
+		check(bad_mark == 0 and n >= 1 and (e[1] != "hill_giant" or n == 1), "%s %s (rank %s): builds, and its map mark is a zone camp with the %s (%d bad)" % [e[0], e[1], e[2], e[3], bad_mark])
 
 # ---------- M4.5b: escorts, wanted bandits, investigations ----------
 
